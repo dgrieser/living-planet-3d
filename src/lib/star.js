@@ -17,6 +17,7 @@ export function createStar(scene) {
   });
   const starMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 80), starMaterial);
   starMesh.name = 'star';
+  starMesh.add(createProminences(uniforms));
   const corona = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
     uniforms, vertexShader: CORONA_VERTEX, fragmentShader: CORONA_FRAGMENT,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -123,7 +124,9 @@ const STAR_FRAGMENT = /* glsl */ `
 
     // Bright cell interiors, cooler intergranular lanes and a mottled chromosphere.
     float network = smoothstep(.40, .65, g1 + .2 * (big - .5));
-    vec3 col = uColor * granules * mix(.91, 1.36, network);
+    vec3 col = uColor * granules * mix(.81, 1.45, network);
+    float plages = smoothstep(.40,.69,big + .13*g2);
+    col *= mix(vec3(1.,.84,.70),vec3(1.19,1.14,1.04),plages);
     float warm = 1. - smoothstep(.60, .98, uColor.b);
     col *= mix(vec3(1.), vec3(1.,.72,.46), warm * (1. - smoothstep(.04,.96,mu)));
     col *= 1.0 - 0.28 * penumbra - 0.5 * umbra;
@@ -167,16 +170,72 @@ const CORONA_FRAGMENT = /* glsl */ `
     float structure = (.20 + 1.7 * fan) * (.45 + fine) * (.4 + rays * 1.45);
     float burst = flareBurst(uTime) * uFlare;
     float glow = structure * exp(-rr * 6.) * (1. + 2. * burst);
-    // Fine arching loops above active regions, in the same angular coordinates as the rays.
-    float h = rr + .012 * (rays - .5);
-    float arc = abs(sin(a * 12. + fine * 2. + uTime * .07));
-    float loop = exp(-abs(length(vec2(arc, h * 15.)) - .64) * 19.) * fan;
     float rim = exp(-rr * 60.);
     vec3 col = uColor * mix(vec3(1.,.32,.09), vec3(1.,.77,.55), fan);
     col = mix(col, uColor * vec3(.68,.85,1.), smoothstep(.62,.98,uColor.b));
-    col += vec3(.32,.08,.01) * (rim + loop);
-    float power = (.42 * glow + .8 * rim + .8 * loop) * inner * (1. - smoothstep(.65,1.,rr));
+    col += vec3(.45,.06,.008) * rim;
+    // The hot inner corona has a broader, softer component around the streamers.
+    float scatter = .24 * exp(-rr*4.) + .18 * exp(-rr*17.);
+    float power = (.39 * glow + .68 * rim + scatter) * inner * (1. - smoothstep(.65,1.,rr));
     gl_FragColor = vec4(col, min(1., power));
     #include <colorspace_fragment>
   }
 `;
+
+// Magnetically confined plasma, drawn as nested strands of an arch. Footpoints
+// are fixed in the rotating photosphere. The disc occludes the far side.
+function createProminences(uniforms) {
+  const regions = 54;
+  const strands = 5;
+  const geometry = new THREE.TorusGeometry(1, .028, 6, 32, Math.PI);
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uSpots;
+      varying float vLight;
+      varying float vHeight;
+
+      void main() {
+        float group = float(gl_InstanceID / ${strands});
+        float strand = float(gl_InstanceID % ${strands}) / ${strands - 1}.;
+        float phase = group * 2.39996323;
+        float longitude = phase + .02*uTime;
+        float lat = .78*sin(group*1.854 + .34);
+        vec3 up = vec3(cos(lat)*cos(longitude),sin(lat),cos(lat)*sin(longitude));
+        vec3 east = vec3(-sin(longitude),0.,cos(longitude));
+        vec3 north = cross(east,up);
+        float tilt = sin(phase*7.)*1.5;
+        vec3 tangent = east*cos(tilt) + north*sin(tilt);
+        vec3 side = cross(up,tangent);
+        float size = .026 + .107*pow(.5+.5*cos(phase*4.),3.);
+        float cycle = .5+.5*sin(uTime*.36 + phase);
+        float along = position.x * size * (.84+.16*strand);
+        float bend = .27*sin(uv.x*6.28 + phase + uTime*.24);
+        float height = position.y * size * (.61 + cycle + strand*.42);
+        vec3 base = normalize(up + along*tangent);
+        vec3 p = base*(.997+height) + side*(position.z*size + height*(bend+.13*strand));
+        vHeight = position.y;
+        vLight = (.29+.71*cycle) * (.49 + uSpots) *
+          (.48+.52*pow(.5+.5*sin(uv.x*14. - uTime*2.6 + phase + strand),3.));
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor;
+      varying float vLight;
+      varying float vHeight;
+      void main() {
+        vec3 plasma = mix(vec3(1.,.51,.103),vec3(1.,.054,.007),vHeight);
+        gl_FragColor = vec4(plasma * uColor, vLight);
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  const loops = new THREE.InstancedMesh(geometry, material, regions * strands);
+  loops.frustumCulled = false;
+  loops.renderOrder = 3;
+  material.addEventListener('dispose', () => loops.dispose());
+  return loops;
+}

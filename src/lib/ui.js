@@ -16,6 +16,8 @@ const uid = (prefix) => `${prefix}-${++idCounter}`;
 // the walls of the house – while the light bits above it (the viewfinder bump, the neck,
 // the roof ridge) are allowed to overhang.
 export const ICONS = Object.freeze({
+  expand: '<path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/>',
+  contract: '<path d="M8 3v6H2m20 0h-6V3m0 18v-6h6M2 15h6v6"/>',
   home: '<path d="M3.4 11.3 12 4l8.6 7.3"/><path d="M5.9 10V20h12.2V10"/><path d="M9.9 20v-5.2h4.2V20"/>',
   camera: '<rect x="2.6" y="5.9" width="18.8" height="12.6" rx="2.2"/><path d="M8.4 5.9 9.9 3.3h4.2l1.5 2.6"/><circle cx="12" cy="12.2" r="3.4"/>',
   flask: '<path d="M8.6 3h6.8"/><path d="M9.9 3v6.2L4.2 17.8A1.7 1.7 0 0 0 5.6 20.5h12.8a1.7 1.7 0 0 0 1.4-2.7L14.1 9.2V3"/><path d="M7.2 15h9.6"/>',

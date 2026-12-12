@@ -106,10 +106,16 @@ function renderHome(main) {
   const grid = el('div', 'lp-grid');
   for (const sim of listSimulations({ includeHidden: showHidden })) {
     const card = el('a', 'lp-card', { href: `#/sim/${sim.id}` });
-    const icon = el('div', 'lp-card__icon', { 'aria-hidden': 'true' });
-    icon.textContent = sim.icon ?? '✦';
+    if (sim.preview) {
+      const art = el('div', 'lp-card__art');
+      art.append(el('img', '', { src: sim.preview, alt: '', width: 908, height: 604 }));
+      card.append(art);
+    } else {
+      const icon = el('div', 'lp-card__icon', { 'aria-hidden': 'true' });
+      icon.textContent = sim.icon ?? '✦';
+      card.append(icon);
+    }
     card.append(
-      icon,
       bindText(el('h2', 'lp-card__title'), sim.titleKey),
       bindText(el('p', 'lp-card__desc'), sim.descriptionKey),
       bindText(el('span', 'lp-card__cta'), 'home.open'),

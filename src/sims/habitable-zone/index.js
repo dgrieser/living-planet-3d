@@ -22,6 +22,8 @@
  */
 import { createStar, CORONA_EXTENT, NOISE_GLSL } from '../../lib/star.js';
 import * as THREE from 'three';
+import { addCinema } from '../../lib/cinema.js';
+import { addOptics } from '../../lib/optics.js';
 import { addSky, earthMaps, EARTH_LIGHT, LIMB } from '../../lib/space.js';
 import { createScene, visibilityPastSphere } from '../../lib/scene.js';
 import { createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, el } from '../../lib/ui.js';
@@ -57,11 +59,11 @@ const STAR_DRAG_TRAVEL_PX = Object.freeze({ min: 260, max: 900 }); // ... but ne
  * gives way towards the edge when a distant star would otherwise fall outside `starFrame`.
  */
 const PLANET_VIEW = Object.freeze({
-  dist: 5.2, // camera distance from the planet, in planet radii
+  dist: 4.1, // camera distance from the planet, in planet radii
   fov: 66, // wider than the scene's own: it takes room to hold a lit planet and its star at once
   swing: 70, // degrees off the anti-star direction at most – see planetView() for what sets it
-  tilt: 12, // degrees of extra height on a wide frame, so the view looks down on the orbital plane
-  frame: 0.45, // the planet sits this far from the centre towards the edge, the star the other way
+  tilt: 24, // degrees of extra height on a wide frame, so the view looks down on the orbital plane
+  frame: 0.40, // the planet sits this far from the centre towards the edge, the star the other way
   starFrame: 0.75,
   edge: 0.72, // the planet's centre never goes further out than this, so its disc stays whole
   margin: 0.9, // ... and the swing stops short of the very limit, so neither body sits on an edge
@@ -168,7 +170,8 @@ export default function mount(container, meta) {
   const { scene, camera, renderer, controls } = sim;
   camera.lookAt(0, 0, 0);
   const labelFont = getComputedStyle(document.documentElement).getPropertyValue('--lp-font') || 'sans-serif';
-  addSky(sim);
+  addOptics(sim, 0.7);
+  addSky(sim, { skyRotation: [0.48, 0.5, 0.7] });
 
   // --- star ------------------------------------------------------------------------------
   const { starMesh, starMaterial, corona } = createStar(scene);
@@ -583,14 +586,17 @@ export default function mount(container, meta) {
     const halfAngle = THREE.MathUtils.lerp(halfV, Math.atan(Math.tan(halfV) * camera.aspect), wide);
     const covered = camera.view?.enabled ? (2 * camera.view.offsetX) / (camera.view.fullWidth || 1) : 0;
     const usable = clamp(1 - covered, 0.35, 1) * Math.tan(halfAngle);
-    const edgeLimit = Math.atan(PLANET_VIEW.edge * usable); // the planet's disc stays whole inside this
+    // Leave space for the projected limb, including the atmosphere, beside the panel.
+    const distance = THREE.MathUtils.lerp(5.85, PLANET_VIEW.dist, wide);
+    const room = Math.atan(0.94 * usable) - Math.asin(1.075 / distance);
+    const edgeLimit = Math.min(Math.atan(PLANET_VIEW.edge * usable), Math.max(0, room));
     const starLimit = Math.atan(PLANET_VIEW.starFrame * usable); // and the star inside this, the other way
     const swing = Math.min(THREE.MathUtils.degToRad(PLANET_VIEW.swing), (edgeLimit + starLimit) * PLANET_VIEW.margin);
     const axis = new THREE.Vector3().copy(THREE.Object3D.DEFAULT_UP).multiplyScalar(-wide).addScaledVector(across, 1 - wide).normalize();
     const dir = outward.clone()
       .applyAxisAngle(axis, swing) // sideways on a wide frame, upwards on a tall one
       .applyAxisAngle(across, THREE.MathUtils.degToRad(PLANET_VIEW.tilt) * wide); // a little above the plane either way
-    const position = planetPos.clone().addScaledVector(dir, PLANET_VIEW.dist * PLANET_RADIUS);
+    const position = planetPos.clone().addScaledVector(dir, distance * PLANET_RADIUS);
     // a swollen star could otherwise reach past the camera – stand clear of its drawn disc
     const clearance = model.starRadius * PLANET_VIEW.starClearance;
     if (position.length() < clearance) position.addScaledVector(outward, clearance - position.length());
@@ -917,9 +923,16 @@ export default function mount(container, meta) {
     controls.removeEventListener('start', onControlsStart);
   });
   // a rotated phone or a resized window changes what fits on screen
-  const onWindowResize = () => fitViewIfAuto(FIT_TOLERANCE_PLAYING);
-  window.addEventListener('resize', onWindowResize);
-  disposers.push(() => window.removeEventListener('resize', onWindowResize));
+  const frameObserver = new ResizeObserver(() => {
+    fitViewIfAuto(FIT_TOLERANCE_PLAYING);
+    if (state.cameraMode === 'follow' && followAutopilot) {
+      applyCamera();
+      updateOverlay();
+      sim.requestRender();
+    }
+  });
+  frameObserver.observe(viewport);
+  disposers.push(() => frameObserver.disconnect());
 
   // --- state setters ---------------------------------------------------------------------------------------------------------------
   /** Leaving evolution mode: the star stays where the Sun's track had put it. */
@@ -1345,6 +1358,7 @@ export default function mount(container, meta) {
   container.append(panel.el);
   viewShift.attach(panel);
   disposers.push(viewShift.dispose);
+  disposers.push(addCinema(sim, panel, viewShift, [orbitLine, gridGroup, todayGroup, starMarker]));
 
   const hint = el('div', 'lp-sim__hint', { 'aria-hidden': 'true' });
   hint.append(bindText(el('span'), 'panel.hint'), document.createTextNode(' · '), bindText(el('span'), `${KEYS}.hint`));
@@ -1796,17 +1810,25 @@ const PLANET_FRAGMENT = /* glsl */ `
       float relief = (uLoaded) ? clamp(dot(dayTex, vec3(0.33)) * 4.0, 0.0, 1.0) : detail;
       // sea ice: gently mottled, criss-crossed by thin leads where it has cracked open again
       float leadField = fbm(p * 7.0 + vec3(21.0, 3.0, 8.0), 4);
-      float leads = pow(1.0 - abs(leadField * 2.0 - 1.0), 18.0);
+      // Pressure ridges catch the low Sun beside the fractures. Smaller
+      // cracks break up each floe without changing the modelled ice line.
+      float frost = fbm(p * 54. + detail * 3., 3);
+      float edge = abs(leadField * 2. - 1. + (frost - .5)*.045);
+      float leads = exp(-34.*edge);
+      float ridges = exp(-pow(abs(edge - .058)*40., 2.));
+      float fissure = exp(-45.*abs(frost - .5)) * (1.-smoothstep(.0,.28,edge));
       vec3 seaIce = mix(SEA_ICE, SEA_ICE_DARK, smoothstep(0.4, 0.7, fbm(p * 3.5 + vec3(9.0), 3)) * 0.6);
       // young ice is thin enough for the water below to darken it, and the leads open right through
       // to it; the deeper the freeze, the more it piles up until nothing shows through at all
       float pack = mix(0.80, 1.0, uCold) * (1.0 - leads * 0.85);
       vec3 iced = mix(mix(bare, LEAD, leads * 0.5), seaIce, pack);
+      iced *= .76 + .47*frost + .35*ridges - .36*fissure;
+      iced += vec3(.01,.08,.105) * ridges;
       // snow on land: it takes to the high ground first and covers everything as the cold deepens
       float cover = clamp(mix(0.50, 1.0, uCold) + (relief - 0.5) * 0.35, 0.0, 1.0);
       vec3 snowy = mix(bare, mix(ICE_SHADE, ICE, 0.45 + 0.55 * relief), cover);
       // just past the ice edge, ground near the equator stays clear of it
-      float clear = (1.0 - uCold) * smoothstep(0.4, 0.08, lat) * smoothstep(0.42, 0.55, detail);
+      float clear = (1.0 - uCold) * (1. - smoothstep(0.08, 0.4, lat)) * smoothstep(0.42, 0.55, detail);
       snowy = mix(snowy, mix(bare, TUNDRA, 0.45), clear * 0.9);
       vec3 surface = mix(iced, snowy, land);
       surface = mix(surface, vec3(0.62, 0.74, 0.92), uCold * 0.28); // deep freeze: thicker, bluer ice
@@ -1833,11 +1855,11 @@ const PLANET_FRAGMENT = /* glsl */ `
       // field of their own: the shallows go first and the water pulls back into the deep ones,
       // which is the shape a drying ocean takes.
       float depth = smoothstep(0.35, 0.68, fbm(p * 1.7 + vec3(19.0, 4.0, 27.0), 4));
-      float exposed = smoothstep(fall + 0.12, fall - 0.12, depth);
+      float exposed = 1. - smoothstep(fall - 0.12, fall + 0.12, depth);
       // the floor it leaves behind: pale on the shelves, dark in the basins, and crusted with salt
       // where the water has only just gone
       float pans = smoothstep(0.45, 0.85, fbm(p * 4.5 + vec3(13.0, 2.0, 6.0), 3));
-      float justLeft = smoothstep(0.30, 0.0, abs(depth - fall));
+      float justLeft = 1. - smoothstep(0.0, 0.30, abs(depth - fall));
       vec3 seabed = mix(SEABED, SEABED_PALE, 1.0 - depth);
       seabed = mix(seabed, SALT, pans * (0.20 + 0.80 * justLeft));
       vec3 shrinking = mix(mix(bare, BRINE, fall * 0.75), seabed, exposed); // what is left turns briny
@@ -1870,7 +1892,12 @@ const PLANET_FRAGMENT = /* glsl */ `
       float rafts = smoothstep(0.38, 0.62, cells);
       float seams = pow(1.0 - abs(cells * 2.0 - 1.0), 6.0);
       float shimmer = fbm(p * 15.0 + vec3(t * 0.35, 0.0, t * 0.22), 2);
-      float seaHeat = mix(1.0, 0.16, rafts) * (0.62 + 0.40 * shimmer) + seams * 0.7;
+      // Flakes of rapidly cooled crust collect in the convective eddies.
+      float scoria = fbm(p * 64. + 5.*warp + vec3(cells*7., t*.28, shimmer), 3);
+      float cooled = smoothstep(.44,.67, scoria) * smoothstep(.3,.72,cells);
+      float seaHeat = mix(1.,.11,rafts)*(.47 + .56*shimmer) + seams*(.38 + .72*scoria);
+      seaHeat *= 1. - .82 * cooled;
+      crack *= .74 + .51 * scoria;
       // vents that flare every few seconds, the way a lava lake spatters
       float vents = pow(smoothstep(0.66, 0.98, fbm(p * 3.2 + vec3(31.0, 5.0, 12.0), 3)), 2.0);
       float burst = flareBurst(t * 0.7 + 4.0) * vents * uHeat;
@@ -1879,7 +1906,7 @@ const PLANET_FRAGMENT = /* glsl */ `
       // else sits in the orange half of the ramp, or the planet turns into one blown-out lamp.
       vec3 surface = mix(rock, LAVA_DARK * 0.4, sea);
       emissive = glow(0.25 + 0.60 * crack) * crack * (1.0 - sea * 0.85) * 0.85
-        + glow(clamp(seaHeat * 0.55, 0.0, 1.0)) * sea * (0.5 + 0.35 * uHeat)
+        + glow(clamp(seaHeat * 0.55, 0.0, 1.0)) * sea * (0.5 + 0.35 * uHeat) * (1. - .82*cooled)
         + glow(1.0) * burst * 0.9;
 
       // Venus-like cloud deck: it is the oceans, now in the air, so it thickens as the last of them
@@ -1898,7 +1925,7 @@ const PLANET_FRAGMENT = /* glsl */ `
     vec3 albedo = mix(frozen, temperate, mThaw);
     albedo = mix(albedo, scorched, mScorch);
     // the front itself: where the scorched belt is passing over, the oceans are going up in steam
-    float front = smoothstep(0.06, 0.40, mScorch) * smoothstep(0.94, 0.60, mScorch) * uThaw;
+    float front = smoothstep(0.06, 0.40, mScorch) * (1. - smoothstep(0.60, 0.94, mScorch)) * uThaw;
     float steam = smoothstep(0.40, 0.72, fbm(rotateY(p, uTime * 0.03) * 5.0 + vec3(0.0, uTime * 0.06, 3.0), 3));
     albedo = mix(albedo, STEAM, front * steam * 0.8);
     emissive *= mScorch;
@@ -1937,8 +1964,8 @@ const ATMOSPHERE_FRAGMENT = /* glsl */ `
   void main() {
     vec3 N = normalize(vNormalW);
     float depth = atmosphereDepth(N, normalize(vViewDir), 1.075);
-    float lit = smoothstep(-.30,.25,dot(N, normalize(-vWorldPos)));
-    gl_FragColor = vec4(uColor, depth * (.15 + .85 * lit) * uStrength);
+    vec3 color = skyLimb(N,normalize(vViewDir),normalize(-vWorldPos),uColor,depth);
+    gl_FragColor = vec4(color, depth * uStrength);
     #include <colorspace_fragment>
   }
 `;

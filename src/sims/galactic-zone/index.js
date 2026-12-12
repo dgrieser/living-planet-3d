@@ -44,12 +44,15 @@
  * Everything quantitative lives in ./model.js; this module maps it to pixels.
  */
 import * as THREE from 'three';
+import { addCinema } from '../../lib/cinema.js';
+import { addOptics } from '../../lib/optics.js';
 import { fitPortrait, addSky } from '../../lib/space.js';
 import { createScene } from '../../lib/scene.js';
 import { createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, el } from '../../lib/ui.js';
 import { createViewPrefs } from '../../lib/prefs.js';
 import { t, bindText, bindAttr, onLanguageChange, formatNumber } from '../../lib/i18n.js';
 import * as M from './model.js';
+import { createDisc, createInterior } from './disc.js';
 
 const KEYS = 'sims.galacticZone';
 const HIT_LAYER = 1;
@@ -114,7 +117,7 @@ const VIEW_DEFAULTS = Object.freeze({
 
 // dead centre on the galactic centre – the panel is made room for by shifting the
 // projection instead (see panelShiftPx below), which leaves the camera where it belongs
-const CAMERA_OVERVIEW = Object.freeze({ position: [33, 76, 91], target: [0, 0, 0] });
+const CAMERA_OVERVIEW = Object.freeze({ position: [44, 60, 86], target: [0, 0, 0] });
 /**
  * Sun preset: down at the Sun's own height, a step outside it, looking back at it along the
  * radius – the disc lies across the frame as the band we see from Earth and the bulge glows
@@ -181,6 +184,7 @@ export default function mount(container, meta) {
   });
   const { scene, camera, renderer, controls } = sim;
   disposers.push(fitPortrait(sim, viewport, 1.04));
+  addOptics(sim, 1.25);
   addSky(sim, { brightness: 0.4, milkyWay: false });
   controls.target.set(...CAMERA_OVERVIEW.target);
   controls.update();
@@ -244,7 +248,7 @@ export default function mount(container, meta) {
   noise.needsUpdate = true;
   disposers.push(() => noise.dispose());
   const hazeData = M.generateHaze(CONFIG, hazeCount);
-  const hazeUniforms = { uNoise: { value: noise }, uOpacity: { value: isSmallScreen ? 0.145 : 0.074 }, uFade: { value: 1 } };
+  const hazeUniforms = { uNoise: { value: noise }, uOpacity: { value: isSmallScreen ? 0.111 : 0.049 }, uFade: { value: 1 } };
   const haze = createBillboardCloud({
     count: hazeData.count,
     attributes: { aOffset: [hazeData.positions, 3], aColor: [hazeData.colors, 3], aSize: [hazeData.sizes, 1], aFlat: [hazeData.flats, 1] },
@@ -259,11 +263,12 @@ export default function mount(container, meta) {
     }),
   });
   haze.mesh.renderOrder = 0;
-  galaxy.add(haze.mesh);
+  const interior = createInterior(CONFIG, noise, hazeUniforms.uFade);
+  galaxy.add(haze.mesh, createDisc(CONFIG, noise, hazeUniforms.uFade), interior);
 
   // --- dust lanes: extinction (optical depth buffer + one transmission pass) ------------------------
   const dustData = M.generateDust(CONFIG, dustCount);
-  const dustUniforms = { uNoise: { value: noise }, uFade: { value: 1 }, uStrength: { value: 0.60 } };
+  const dustUniforms = { uNoise: { value: noise }, uFade: { value: 1 }, uStrength: { value: 0.87 } };
   const dust = createDustExtinction({
     renderer,
     follow: galaxy,
@@ -437,6 +442,7 @@ export default function mount(container, meta) {
     // (uDustSplit, full inside the disc) already keeps the nearby stars in front of it
     const camHeight = Math.abs(camera.position.y);
     hazeUniforms.uFade.value = clamp((camHeight - 1.0) / 10, 0.12, 1);
+    interior.visible = hazeUniforms.uFade.value < 0.96;
     dustUniforms.uFade.value = clamp((camHeight - 1.0) / 12, 0.4, 1);
     pointUniforms.uDustSplit.value = 1 - smoothstep(2, 10, camHeight);
     const near = clamp(camDist * 0.01, 0.05, 4);
@@ -706,6 +712,7 @@ export default function mount(container, meta) {
   container.append(panel.el);
   viewShift.attach(panel);
   disposers.push(viewShift.dispose);
+  disposers.push(addCinema(sim, panel, viewShift, [orbitRing, sunCore, sunGlow]));
 
   // --- on-canvas: schematic badge, tooltip, hint ---------------------------------------------------
   const badge = el('div', 'lp-schematic-badge', { role: 'note' });
@@ -1535,7 +1542,12 @@ const GALAXY_VERTEX = /* glsl */ `
     gl_PointSize = clamp(px, 1.4, 12.) * uPixelRatio;
     // The nucleus contains thousands of unresolved sources per pixel.
     if (bulge) weight *= .006 + .38 * smoothstep(0.,8.,length(position));
-    if (nebula) weight *= .60;
+    // A group of young stars illuminates a common cloud complex.
+    if (nebula || young) {
+      float cluster = sin(dot(position.xz,vec2(.55,.22))) * sin(dot(position.xz,vec2(.17,.61)));
+      weight *= mix(.24,1.15,smoothstep(-.6,.7,cluster));
+    }
+    if (nebula) weight *= .78;
     weight *= mix(.43, 1.5, smoothstep(6.,35.,length(position.xz)));
     weight *= .28 + 1.45 * aPhase * aPhase;
     // Maintain contrast at the wider angles used for portrait layouts.
@@ -1632,10 +1644,10 @@ const HAZE_VERTEX = /* glsl */ `
     vColor = aColor * (young ? vec3(.12,.45,1.35) : vec3(1.,.50,.24));
     // Projected density rises sharply inwards in this exponential disc.
     vNear *= mix(.13, 1.6, smoothstep(5.,37.,r));
-    if (aFlat > .7) vNear *= .49;
+    if (aFlat > .7) vNear *= .30;
     else if (!young) vNear *= .70;
     if (young) {
-      vNear *= (.45 + 1.5 * fract(aOffset.z * 12.35)) * mix(2.4, .82, smoothstep(13.,32.,r));
+      vNear *= (.1 + 1.95 * fract(aOffset.z * 12.35)) * mix(1.45, .68, smoothstep(13.,32.,r));
     }
   }
 `;

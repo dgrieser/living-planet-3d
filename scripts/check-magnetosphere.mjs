@@ -7,6 +7,7 @@
 // energy-limited stripping, the grey greenhouse + Budyko ice line, the triple point and
 // the timeline helpers.
 import * as P from '../src/sims/magnetosphere/physics.js';
+import { createEmissionHistory } from '../src/sims/magnetosphere/escape.js';
 
 let failed = 0;
 const check = (label, actual, expected, tolerance, digits = 4) => {
@@ -544,6 +545,24 @@ assert('a strong wind on a planet without a carbon cycle strips it to a Mars-lik
 const quietRun = at({ ...S_DEAD, carbonCycle: true }, 1e9, false);
 between('a billion years of the quiet wind take only ≈ 1 % of the air – volcanic N₂ refills the rest', (1 - quietRun.fraction) * 100, 0.5, 2);
 assert('nitrogen never overshoots today\'s inventory', at(S_ON, 5e9, true).pressureHPa < 1013.25 + 1);
+
+// Render-time history is indexed by the integrated flow phase. The picture
+// must retain material already in flight when the gas supply is cut.
+const plume = createEmissionHistory();
+const halfway = plume.values.length / 2;
+plume.advance(0, 1);
+assert('a newly exposed atmosphere starts with an empty wake', plume.values[0] === 1 && plume.values[1] === 0);
+plume.advance(0.5, 1);
+plume.advance(0.5, 0);
+assert('changing the source at rest leaves the wake in place', plume.values[0] === 0 && plume.values[halfway] === 1);
+plume.advance(0.75, 0);
+assert('a detached parcel continues downwind', plume.values[halfway / 2] === 0 && plume.values[halfway] === 1);
+plume.advance(2, 0);
+assert('a full crossing clears all old emissions', plume.values.every(v => v === 0));
+plume.advance(2, 0.5, true);
+assert('reduced motion shows the steady plume', plume.values.every(v => v === 0.5));
+plume.advance(0, 0);
+assert('clock reset clears the wake', plume.values.every(v => v === 0));
 
 console.log(failed === 0 ? '\nAll magnetosphere physics checks passed.' : `\n${failed} check(s) FAILED.`);
 process.exit(failed ? 1 : 0);

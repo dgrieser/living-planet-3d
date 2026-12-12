@@ -51,7 +51,7 @@ export function fitPortrait(sim, viewport, minAspect) {
 
 // Celestial sphere at infinity. Translation is deliberately excluded even on long camera flights.
 // The extragalactic view has only faint points, never a second Milky Way.
-export function addSky(sim, { brightness = 0.78, milkyWay = true } = {}) {
+export function addSky(sim, { brightness = 0.78, milkyWay = true, skyRotation = [0.18, 0.2, -0.68] } = {}) {
   const uniforms = {
     uBrightness: { value: brightness },
     uRatio: { value: sim.renderer.getPixelRatio() },
@@ -80,11 +80,16 @@ export function addSky(sim, { brightness = 0.78, milkyWay = true } = {}) {
         void main() {
           // Display-referred sky photograph. Preserve faint blue dust against deep space.
           vec3 sky = texture2D(uSky, vUv).rgb;
-          gl_FragColor = vec4(vec3(.006, .012, .036) + sky * vec3(1.35, 1.65, 2.15) * uBrightness, 1.);
+          vec3 diffuse = texture2D(uSky, vUv, 3.).rgb;
+          // Warm old populations in the bulge, cooler blue light along the plane.
+          float core = smoothstep(.02, .10, diffuse.b);
+          vec3 light = sky * mix(vec3(1.0,1.43,2.1), vec3(2.4,1.61,1.95), core);
+          light += diffuse * vec3(.55,.17,.6);
+          gl_FragColor = vec4(vec3(.004, .011, .028) + light * uBrightness, 1.);
         }`,
     }));
     sky.material.addEventListener('dispose', () => sky.material.uniforms.uSky.value.dispose());
-    sky.rotation.set(0.25, 0.6, -0.52);
+    sky.rotation.set(...skyRotation);
     sky.frustumCulled = false;
     sky.renderOrder = -10;
     sim.scene.add(sky);
@@ -115,7 +120,7 @@ export function addSky(sim, { brightness = 0.78, milkyWay = true } = {}) {
         gl_Position = toSky(position);
         vPower = pow(aSeed, 9.);
         vTint = mix(vec3(.51, .71, 1.), vec3(1., .81, .61), fract(aSeed*327.));
-        gl_PointSize = (2.1 + 8.5 * vPower * vPower) * uRatio;
+        gl_PointSize = (2.1 + 7. * vPower * vPower + 16.*smoothstep(.96,1.,vPower)) * uRatio;
       }`,
     fragmentShader: /* glsl */ `
       uniform float uBrightness;
@@ -124,8 +129,10 @@ export function addSky(sim, { brightness = 0.78, milkyWay = true } = {}) {
       void main() {
         vec2 p = gl_PointCoord * 2. - 1.;
         float r2 = dot(p,p);
-        float core = exp(-r2 * (3. + 27. * vPower));
-        float glow = exp(-r2 * 4.) * vPower * .22;
+        float bright = smoothstep(.96,1.,vPower);
+        float core = exp(-r2 * (3. + 25. * vPower + 110. * bright));
+        float glow = exp(-r2 * 5.) * vPower * .18;
+        glow += bright*.36*exp(-min(abs(p.x),abs(p.y))*38. - r2*4.);
         gl_FragColor = vec4(vTint, (core + glow) * (.28 + vPower) * uBrightness);
       }`,
   }));
@@ -156,35 +163,63 @@ export const EARTH_LIGHT = /* glsl */ `
     float rim = pow(max(1. - mu, 0.), 3.);
     vec3 sunset = mix(vec3(1.), vec3(1., .50, .24), air * (1. - smoothstep(.0, .24, sun)));
     vec3 direct = sunlight * sunset;
-    vec3 ambient = mix(vec3(.006), vec3(.012, .024, .061), air);
-    vec3 base = albedo * mix(vec3(1.), vec3(.45, .78, .82), water);
+    vec3 ambient = mix(vec3(.006), vec3(.009, .021, .055), air);
+    vec3 base = albedo * mix(vec3(1.), vec3(.14, .56, .79), water);
     vec3 ground = base * (ambient + direct * (diffuse + .065 * air * day));
 
-    // Broad wave lobe around the specular image of the star.
-    float spec = max(0., dot(N, normalize(L + V)));
-    float glint = pow(spec, 390.) + .13 * pow(spec, 38.);
-    ground += water * glint * (.55 + 1.9 * rim) * direct * smoothstep(0., .1, sun);
+    // Scale wave reflection with the view angle. The narrow solar image sits
+    // inside a broader lobe from wave facets tilted toward the observer.
+    vec3 H = normalize(L+V);
+    float spec = clamp(dot(N,H),0.,1.);
+    float fresnel = .024 + .976 * pow(1. - clamp(dot(H,V),0.,1.),5.);
+    float glitter = pow(spec,620.) * 15. + pow(spec,96.) * 2.8 + .5 * pow(spec,20.);
+    ground += water * glitter * fresnel * direct * smoothstep(.0,.13,sun);
 
-    // Advect the cloud atlas independently of the rotating ground. Project both
-    // eye and sunlight onto a thin deck, with bounded offsets near the horizon.
+    // Low clouds and high cirrus have different advection rates. Offsets
+    // are in tangent-space radians projected back to the equirectangular map.
     vec2 uv = vUv + vec2(uTime * .00068, 0.);
     vec2 scale = vec2(.00039 / max(.18, sin(vUv.y * 3.14159265)), .00078);
     vec2 eye = vec2(dot(east,V), dot(north,V)) / max(.16, mu);
     vec2 light = vec2(dot(east,L), dot(north,L)) / max(.14, sun);
-    float cloud = texture2D(uCloudMap, uv + scale * eye).r * cover;
+    vec2 low = uv + scale * eye;
+    vec2 high = uv + scale * (eye * 1.85 + vec2(3.*sin(uTime*.09+uv.y*23.),1.));
+    float lowDeck = texture2D(uCloudMap, low).r;
+    float highDeck = texture2D(uCloudMap, high).r;
+    float cloud = cover * (lowDeck*.84 + .23*highDeck);
     float shadow = texture2D(uCloudMap, uv + scale * light).r * cover;
-    ground *= 1. - shadow * .58 * day;
-    vec3 night = texture2D(uNightMap, vUv).rgb;
-    vec3 bloom = texture2D(uNightMap, vUv, 2.5).rgb;
-    ground += (night * 1.85 + bloom * vec3(1., .55, .28)) * cities * (1. - day);
-    vec3 cloudLight = direct * (.17 + .83 * max(sun, 0.)) * smoothstep(-.09,.09,sun)
-                    + vec3(.002, .005, .015);
-    ground = mix(ground, cloudLight, min(.94, cloud * (1. + rim * .55)));
+    float selfShadow = texture2D(uCloudMap, low + .85 * scale * light).r;
+    float relief = clamp(.78 + .96*(lowDeck-selfShadow),.27,1.28);
+    float slant = 1. / max(.44, mu);
+    float opacity = 1. - exp(-1.75 * cloud * cloud * slant - .24*cloud);
+    ground *= exp(-shadow * 1.45 * day);
 
-    // Blue airlight increases with path length, warming close to the terminator.
-    float limb = smoothstep(-.28, .32, sun);
-    ground += air * haze * (.028 * day + rim * (.046 + .84 * limb));
-    ground += air * rim * vec3(.75,.24,.055) * exp(-sun*sun*105.);
+    // Attenuate direct city lights through cloud and scatter a little
+    // of their light into the low deck. The night atlas also contains terrain.
+    vec3 night = texture2D(uNightMap,vUv).rgb;
+    vec3 glow = texture2D(uNightMap,vUv,2.5).rgb;
+    vec3 city = (night * vec3(2.8,1.98,1.37) + glow * vec3(2.,.95,.36))
+              * cities * (1.-smoothstep(-.15,.04,sun));
+    ground += city * (1.-.33*opacity);
+    float dawn = smoothstep(-.078,.105,sun);
+    vec3 skyLight = mix(vec3(.015,.042,.14), vec3(.13,.21,.38),mu);
+    vec3 cloudLight = direct * (.095 + .92*max(sun,0.)) * relief * dawn
+                    + skyLight * (.017 + .32*dawn);
+    cloudLight += city * (.33 + .23*highDeck);
+    ground = mix(ground,cloudLight,opacity);
+
+    // Approximate optical path through a spherical atmosphere. Red sunlit
+    // cloud tops persist a little beyond ground sunset. Blue twilight extends
+    // further into darkness as the direct beam drops below the horizon.
+    float daylight = smoothstep(-.19,.25,sun);
+    float path = 1. / sqrt(.026 + mu*mu);
+    float dusk = exp(-pow(abs(sun+.015)*13.,2.));
+    float forward = pow(max(dot(-L,V),0.),6.);
+    vec3 tau = vec3(.024,.058,.103)*air*path;
+    ground *= exp(-tau);
+    ground += air*haze * ((.012*path + .86*rim) * daylight + rim * .041);
+    ground += air*vec3(.010,.060,.24) * exp(-pow(abs(sun+.105)*10.,2.)) * (.32+rim);
+    ground += air*vec3(.9,.19,.031) * dusk * (.024 + .11*cloud + .62*rim);
+    ground += air * sunlight * (.6+.4*sunset) * forward * rim * daylight * .68;
     return ground;
   }
 `;
@@ -195,6 +230,19 @@ export const LIMB = /* glsl */ `
   float atmosphereDepth(vec3 N, vec3 V, float radius) {
     float cosine = clamp(-dot(N,V), 0., 1.);
     float altitude = (radius * sqrt(1. - cosine*cosine) - 1.) / (radius - 1.);
-    return exp(-4.3 * max(0., altitude)) * smoothstep(0., .06, cosine);
+    return exp(-5.1 * max(0., altitude)) * smoothstep(0., .06, cosine);
+  }
+
+  // Evaluate illumination on the tangent ray rather than the back of the shell.
+  vec3 skyLimb(vec3 N, vec3 V, vec3 L, vec3 tint, float depth) {
+    vec3 tangent = normalize(N - V*dot(N,V));
+    float mu = dot(tangent,L);
+    float sun = smoothstep(-.24,.23,mu);
+    float twilight = exp(-mu*mu*94.);
+    float scatter = .22 + 1.1 * sun;
+    vec3 color = tint * scatter * mix(vec3(.56,.64,1.),vec3(1.),depth);
+    color += vec3(.17,.49,.59) * depth*depth * sun;
+    color += vec3(1.,.32,.048)*twilight*depth;
+    return color;
   }
 `;

@@ -121,10 +121,10 @@ a:hover { color: #a9d9ff; }
 /* ---------- home ---------- */
 .lp-home {
   flex: 1;
-  width: min(1100px, 100%);
+  width: min(1392px, 100%);
   margin: 0 auto;
   padding: clamp(24px, 5vw, 56px) clamp(16px, 4vw, 32px) 64px;
-  position: relative;
+  position: relative; isolation: isolate;
 }
 .lp-home::before {
   content: "";
@@ -134,16 +134,24 @@ a:hover { color: #a9d9ff; }
     radial-gradient(ellipse at 85% 80%, rgba(120, 60, 180, 0.18), transparent 50%);
 }
 .lp-home__heading { font-size: clamp(1.8rem, 4vw, 2.6rem); margin: 0 0 8px; letter-spacing: -0.01em; }
-.lp-home__intro { color: var(--lp-text-muted); max-width: 60ch; margin: 0 0 32px; font-size: 1.05rem; }
+.lp-home__intro { color: var(--lp-text-muted); max-width: 80ch; margin: 0 0 32px; font-size: 1.05rem; }
 .lp-grid {
   display: grid; gap: 18px;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 1150px) {
+  .lp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 610px) {
+  .lp-grid { grid-template-columns: minmax(0, 1fr); }
 }
 .lp-card {
   position: relative;
   display: flex; flex-direction: column; gap: 10px;
-  padding: 22px;
-  background: var(--lp-bg-elevated);
+  --pad: clamp(16px, 1.5vw, 24px);
+  padding: var(--pad);
+  overflow: hidden;
+  background: linear-gradient(165deg, #121e35, #0a1020 85%);
   border: 1px solid var(--lp-border);
   border-radius: var(--lp-radius);
   box-shadow: var(--lp-shadow);
@@ -151,10 +159,24 @@ a:hover { color: #a9d9ff; }
   transition: transform 160ms ease, border-color 160ms ease;
 }
 .lp-card:hover { transform: translateY(-2px); border-color: rgba(124, 196, 255, 0.5); color: inherit; }
+.lp-card__art {
+  margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 8px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--lp-border);
+}
+.lp-card__art img {
+  display: block; width: 100%; height: auto;
+  transition: transform 650ms cubic-bezier(.2,.7,.25,1);
+}
+.lp-card:is(:hover, :focus-visible) img { transform: scale(1.075); }
 .lp-card__icon { font-size: 2rem; line-height: 1; }
-.lp-card__title { margin: 0; font-size: 1.2rem; }
+.lp-card__title { margin: 0; font-size: 1.26rem; line-height: 1.3; letter-spacing: -.015em; text-wrap: balance; }
+@media (min-width: 611px) {
+  .lp-card__title { min-height: 2.6em; }
+}
 .lp-card__desc { margin: 0; color: var(--lp-text-muted); font-size: 0.95rem; flex: 1; }
-.lp-card__cta { color: var(--lp-accent); font-weight: 600; font-size: 0.9rem; }
+.lp-card__cta::after { content: "→"; font-size: 1.2rem; }
+.lp-card__cta { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; color: var(--lp-accent); font-weight: 600; font-size: 0.9rem; }
 .lp-card__badge {
   position: absolute; top: 12px; right: 12px;
   padding: 2px 8px; border-radius: 999px;
@@ -866,4 +888,20 @@ a:hover { color: #a9d9ff; }
 
 .lp-earth-building dd {
   overflow-wrap: anywhere;
+}
+
+/* Cinema view uses the entire viewport and keeps the original orbit controls. */
+#app:has(.is-cinema) .lp-header { display: none; }
+.lp-sim.is-cinema { height: 100dvh; }
+.is-cinema > :is(.lp-panel, .lp-sim__hint, .lp-tooltip, .lp-schematic-badge) { display: none; }
+.is-cinema > .lp-cinema {
+  position: absolute; z-index: 15; top: 16px; right: 16px;
+  width: 40px; height: 40px; color: white; background: rgba(3, 8, 24, .65);
+  opacity: .48; transition: opacity .25s;
+}
+.is-cinema > .lp-cinema:is(:hover, :focus-visible) { opacity: 1; }
+.is-cinema .lp-sim__credit { bottom: 10px; top: auto; }
+.lp-panel:has(.lp-cinema) .lp-panel__announce { right: 165px; }
+@media (max-width: 370px) {
+  .lp-panel:has(.lp-cinema) .lp-panel__actions { gap: 4px; }
 }

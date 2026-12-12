@@ -34,19 +34,23 @@
  * All quantitative work lives in ./physics.js; this module only maps it to pixels.
  */
 import * as THREE from 'three';
-import { fitPortrait, addSky, earthMaps, EARTH_LIGHT } from '../../lib/space.js';
+import { addCinema } from '../../lib/cinema.js';
+import { addOptics } from '../../lib/optics.js';
+import { fitPortrait, addSky, earthMaps, EARTH_LIGHT, LIMB } from '../../lib/space.js';
 import { createScene, visibilityPastSphere } from '../../lib/scene.js';
 import { createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createToggle, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, el } from '../../lib/ui.js';
 import { createViewPrefs } from '../../lib/prefs.js';
 import { t, bindText, bindAttr, onLanguageChange, formatNumber } from '../../lib/i18n.js';
 import * as P from './physics.js';
+import { ESCAPE_PATH, addEscapeFilaments, addVapour, createEmissionHistory } from './escape.js';
+import { addTrails, WIND_STREAM } from './trails.js';
 
 const KEYS = 'sims.magnetosphere';
 const DEG = Math.PI / 180;
 
 const EARTH_RADIUS = 1;
 const ATMOSPHERE_RADIUS = 1.045;
-/** How long the ion tail is drawn at the strongest wind, in Earth radii (Venus's and Mars's reach several). */
+/** Wind-dependent contribution to the reach and spread of the illustrated plume. */
 const ION_TAIL_MAX = 3.2;
 /** log₁₀ of the ram-pressure range the sliders cover; the wind's "lean" on the ionosphere is scaled by it. */
 const PRESSURE_DECADES = Math.log10(2500);
@@ -78,21 +82,21 @@ const DEFLECTION_OFFSET = 0.28; // the flow starts turning 0.28·r₀ sunward of
 const MERIDIAN_FRACTION = 0.72;
 const MERIDIAN_SPREAD = 0.3; // rad
 
-const SURFACE_NX = 56; // paraboloid grid
-const SURFACE_NTHETA = 72;
+const SURFACE_NX = 96; // paraboloid grid
+const SURFACE_NTHETA = 144;
 const SURFACE_TAIL = 5.2; // drawn tail length in units of the nose distance
 const FAR_AWAY = 1e4; // stand-in standoff (R_E) for the shaders when there is no wind and the real one is infinite
 const BOUNDARY_FADE_START = 20; // the boundaries fade out as the nose recedes from here…
 const BOUNDARY_FADE_END = 60; // …to here, well outside the scene
 
 const COLORS = Object.freeze({
-  fieldInner: 0x5fd0ff,
-  fieldOuter: 0x7a6cff,
+  fieldInner: 0x2fe5ff,
+  fieldOuter: 0x994bff,
   fieldCompressed: 0xffb057,
   magnetopause: 0x6fe3ff,
   bowShock: 0xffb45c,
   windCold: 0x6f9dff,
-  windHot: 0xfff1b8,
+  windHot: 0xffce73,
   cmeCold: 0xff8f6a,
   cmeHot: 0xffe6b0,
   erosion: 0xff9d5c,
@@ -134,13 +138,14 @@ const VIEW_DEFAULTS = Object.freeze({
 // middle of the picture and dragging turns it rather than swinging it out of frame. The tail
 // view only moves the camera downstream, so the stretched lobes lead away from Earth.
 const CAMERA_PRESETS = Object.freeze({
-  side: { position: [4, 10, 34], target: [0, 0, 0] },
-  polar: { position: [0.22, 5.3, 0.6], target: [0, 0, 0] },
+  side: { position: [-6, 8.5, 39], target: [0, 0, 0] },
+  polar: { position: [-1.42, 4.12, 0.64], target: [0, 0, 0] },
+  atmosphere: { position: [1.35, 1.1, 6.1], target: [0, 0, 0] },
   tail: { position: [-38, 13, 34], target: [0, 0, 0] },
 });
 /** The views in the order the panel's header button steps through them. */
 const CAMERA_VIEWS = Object.freeze(
-  ['side', 'polar', 'tail'].map((id) => ({ id, labelKey: `${KEYS}.controls.camera${id[0].toUpperCase()}${id.slice(1)}` })),
+  ['side', 'polar', 'tail', 'atmosphere'].map((id) => ({ id, labelKey: `${KEYS}.controls.camera${id[0].toUpperCase()}${id.slice(1)}` })),
 );
 
 const { clamp } = P;
@@ -156,6 +161,7 @@ export default function mount(container, meta) {
   // Integrated per frame so the flow only ever runs downwind, whatever the speed does.
   let windPhase = 0;
   let erosionPhase = 0;
+  const emissionHistory = createEmissionHistory();
   let cme = null; // { t, x, impacted, sinceImpact }
   let staticStorm = false; // reduced-motion fallback for the CME button
   let model = null;
@@ -184,7 +190,8 @@ export default function mount(container, meta) {
     controls: { minDistance: 1.6, maxDistance: 400 },
   });
   const { scene, camera, controls } = sim;
-  disposers.push(fitPortrait(sim, viewport, 0.96));
+  disposers.push(fitPortrait(sim, viewport, 1.04));
+  addOptics(sim, 1.05);
   addSky(sim, { brightness: 0.36 });
   controls.target.set(...CAMERA_PRESETS.side.target);
   controls.update();
@@ -216,29 +223,26 @@ export default function mount(container, meta) {
   earthSpin.add(earth);
   scene.add(earthSpin);
 
-  // The shell's geometry is the unit sphere; its height, dayside compression and tail are set in
-  // the vertex shader (see ATMOSPHERE_VERTEX), so nothing is rebuilt as the air goes.
+  // The bound atmosphere stays close to Earth. Only the escaping population
+  // is carried into the wake.
   const atmosphereMaterial = new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: new THREE.Color(COLORS.atmosphere) },
-      uHotColor: { value: new THREE.Color(0xff8a5c) },
       uErosion: { value: 0 },
       uOpacity: { value: 1 },
       uHeight: { value: ATMOSPHERE_RADIUS - EARTH_RADIUS },
       uSquash: { value: 0 },
       uTail: { value: 0 },
-      uTailGlow: { value: 0 },
-      uRip: { value: 0 },
-      uTime: { value: 0 },
+      uPhase: { value: 0 },
     },
     vertexShader: ATMOSPHERE_VERTEX,
     fragmentShader: ATMOSPHERE_FRAGMENT,
+    side: THREE.BackSide,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
   const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS, 128, 96), atmosphereMaterial);
-  atmosphere.frustumCulled = false; // the tail reaches well outside the sphere's bounds
   atmosphere.renderOrder = 2;
   scene.add(atmosphere);
 
@@ -378,17 +382,33 @@ export default function mount(container, meta) {
   }
 
   // --- boundary surfaces (magnetopause + bow shock) ---------------------------------------------
+  // A single repeatable noise tile for advected fine structure in both layers.
+  let seed = 5731;
+  const noise = new THREE.DataTexture(
+    Uint8Array.from({ length: 256 * 256 }, () => (seed = seed * 16807 % 2147483647) % 256),
+    256, 256, THREE.RedFormat,
+  );
+  noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
+  noise.magFilter = THREE.LinearFilter;
+  noise.minFilter = THREE.LinearMipmapLinearFilter;
+  noise.generateMipmaps = true;
+  noise.needsUpdate = true;
+  disposers.push(() => noise.dispose());
+  const vapour = addVapour(earth, earthMaterial.uniforms, noise);
+  const flow = {
+    uNoise: { value: noise }, uFlow: { value: 0 },
+    uLoad: { value: 0 }, uImpact: { value: -1 },
+  };
   const magnetopause = createParaboloidSurface({
     color: COLORS.magnetopause,
-    opacity: 0.15,
-    rings: 7,
-    meridians: 16,
+    opacity: 0.23,
+    flow,
   });
   const bowShock = createParaboloidSurface({
     color: COLORS.bowShock,
-    opacity: 0.12,
-    rings: 6,
-    meridians: 14,
+    opacity: 0.17,
+    flow,
+    shock: true,
   });
   scene.add(magnetopause.mesh, bowShock.mesh);
 
@@ -419,6 +439,10 @@ export default function mount(container, meta) {
   });
   cmeCloud.uniforms.uOpacity.value = 0;
   erosion.uniforms.uOpacity.value = 0;
+  for (const system of [wind, cmeCloud, erosion]) system.uniforms.uEmission = { value: emissionHistory.values };
+  addEscapeFilaments(erosion, window.innerWidth < 720 ? 260 : 460);
+  addTrails(wind, window.innerWidth < 720 ? 1000 : 2400);
+  addTrails(cmeCloud, window.innerWidth < 720 ? 360 : 900);
   scene.add(wind.points, cmeCloud.points, erosion.points);
 
   // --- Sun + labels -----------------------------------------------------------------------------
@@ -519,6 +543,7 @@ export default function mount(container, meta) {
     eu.uRust.value = vis.rust;
     eu.uHaze.value = vis.haze;
     eu.uSteam.value = steam;
+    vapour.visible = steam > 0.005;
     eu.uTime.value = time;
     // The shell. Its visible top follows the barometric law – one scale height lower per e-folding
     // of lost mass, reaching the ground at the triple point – so it thins slowly at first and
@@ -529,30 +554,23 @@ export default function mount(container, meta) {
     // How hard the wind leans on the ionosphere, 0 for the quiet wind … 1 at the top of the sliders
     // (log scale of the ram pressure, CME sheath included).
     const lean = clamp(Math.log10(Math.max(m.pressureRatio, 1e-3)) / PRESSURE_DECADES, 0, 1);
+    flow.uFlow.value = windPhase;
+    flow.uLoad.value = lean + 0.5 * m.envelope;
+    flow.uImpact.value = cme?.impacted ? cme.sinceImpact : -1;
     // What still feeds the plume: the air, or – once it is gone – the sublimating ice.
-    const plume = vis.atm + (1 - vis.atm) * 0.08 * m.world.water;
+    const sublimation = 1 - P.smoothstep(0, P.TRIPLE_POINT_FRACTION, vis.atm);
+    const plume = vis.atm + sublimation * 0.08 * m.world.water;
     const au = atmosphereMaterial.uniforms;
-    au.uErosion.value = shield ? 0 : presence;
+    au.uErosion.value = shield ? 0 : presence * (0.56 + 0.44 * lean);
     au.uOpacity.value = Math.pow(vis.atm, 0.6);
     // a CO₂ sky scatters paler and warmer than ours
     au.uColor.value.set(COLORS.atmosphere).lerp(hazeColor, vis.haze * 0.7);
     au.uHeight.value = height;
-    au.uTime.value = time;
-    if (shield) {
-      au.uSquash.value = 0;
-      au.uTail.value = 0;
-      au.uTailGlow.value = 0;
-      au.uRip.value = 0;
-    } else {
-      // the ionopause is pushed down on the dayside; a thinner ionosphere holds less pressure against the wind
-      au.uSquash.value = (0.35 + 0.65 * lean) * (0.6 + 0.4 * (1 - vis.atm)) * presence;
-      // the ion tail grows with the wind and lives on what is being stripped
-      au.uTail.value = ION_TAIL_MAX * (0.2 + 0.8 * lean) * Math.pow(plume, 0.35) * presence;
-      au.uTailGlow.value = (0.45 + 0.55 * lean) * presence;
-      // plasma clouds torn off the flanks – more of them the harder the wind leans and the less air is left
-      au.uRip.value = (0.3 + 0.7 * lean) * (0.55 + 0.45 * (1 - vis.atm)) * presence;
-    }
-    atmosphere.visible = vis.atm > 0.002 || (!shield && plume > 0.005);
+    au.uPhase.value = erosionPhase;
+    au.uSquash.value = shield ? 0 : (0.35 + 0.65 * lean) * (0.6 + 0.4 * (1 - vis.atm)) * presence;
+    // Gas already downstream continues travelling even if the source dries up.
+    au.uTail.value = shield ? 0 : ION_TAIL_MAX * (0.2 + 0.8 * lean) * presence;
+    atmosphere.visible = height > 0;
     const absorbRadius = EARTH_RADIUS + height;
 
     // particles – positions come from the phases integrated in `frame`, never from `time × rate`
@@ -568,7 +586,7 @@ export default function mount(container, meta) {
     wind.uniforms.uPhase.value = windPhase;
     wind.uniforms.uSpeed.value = m.speed / P.WIND_NOMINAL.speed;
     erosion.uniforms.uSpeed.value = wind.uniforms.uSpeed.value;
-    wind.uniforms.uOpacity.value = clamp(0.4 + 0.5 * Math.min(m.density / 30, 1), 0.4, 0.9);
+    wind.uniforms.uOpacity.value = Math.min(0.95, 0.28 + 0.11 * Math.sqrt(m.density));
     wind.uniforms.uBoost.value = shield ? 1 : 1.3; // with nothing to light the sheath, the stream itself has to show
     wind.points.visible = m.density > 0 && m.speed > 0; // a wind that does not blow is no wind
 
@@ -577,11 +595,12 @@ export default function mount(container, meta) {
     cmeCloud.points.visible = m.cmeOpacity > 0.01;
 
     erosion.uniforms.uPhase.value = erosionPhase;
-    // the plume of escaping gas: brighter, bigger and longer the harder the wind strips; dwindling with the air
+    // Retain the brightness at launch as each parcel travels downstream.
     erosion.uniforms.uOpacity.value = shield ? 0 : (0.35 + 0.65 * lean) * plume * presence;
     erosion.uniforms.uBoost.value = 1 + 0.9 * lean;
     erosion.uniforms.uTail.value = au.uTail.value;
-    erosion.points.visible = !shield && plume > 0.005;
+    emissionHistory.advance(erosionPhase, erosion.uniforms.uOpacity.value, sim.reducedMotion || shield || !hasWind);
+    erosion.points.visible = !shield && hasWind && emissionHistory.values.some(value => value > 0.001);
 
     // labels
     const showLabels = state.showLabels;
@@ -600,6 +619,8 @@ export default function mount(container, meta) {
   function updateOverlay() {
     tmpUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
     const camDist = camera.position.distanceTo(controls.target);
+    // Let the auroral curtains show through the field near their footpoints.
+    fieldLines.material.opacity = 0.22 + 0.58 * P.smoothstep(4, 14, camDist);
     labels.sun.sprite.position.copy(sunSprite.position).addScaledVector(tmpUp, -SUN_SPRITE_DISTANCE * 0.045);
     // the Sun and the label riding with it are behind Earth on the night side: fade each out by how far
     // behind the limb it sits, so neither shines through the planet
@@ -664,6 +685,9 @@ export default function mount(container, meta) {
   // --- camera tween ------------------------------------------------------------------------------
   let cameraTween = null;
   let cameraMode = 'side';
+  // Auto-frame the loss experiment only from the untouched overview. A
+  // deliberate preset, drag or zoom always takes precedence.
+  let autoFrame = true;
   function tweenCamera(preset, { duration = 0.9 } = {}) {
     const to = new THREE.Vector3(...preset.position);
     const target = new THREE.Vector3(...preset.target);
@@ -684,7 +708,8 @@ export default function mount(container, meta) {
     controls.target.lerpVectors(cameraTween.fromTarget, cameraTween.target, k);
     if (cameraTween.t >= 1) cameraTween = null;
   }
-  function setCamera(mode, { announce = false } = {}) {
+  function setCamera(mode, { announce = false, auto = false } = {}) {
+    autoFrame = auto;
     cameraMode = mode;
     syncCameraButtons({ announce });
     tweenCamera(CAMERA_PRESETS[mode]);
@@ -732,6 +757,12 @@ export default function mount(container, meta) {
     updateReadouts();
   }
   sim.onFrame(frame);
+  const takeCamera = () => {
+    autoFrame = false;
+    cameraTween = null;
+  };
+  controls.addEventListener('start', takeCamera);
+  disposers.push(() => controls.removeEventListener('start', takeCamera));
   const onControlsChange = () => {
     if (sim.reducedMotion) updateOverlay();
   };
@@ -751,9 +782,16 @@ export default function mount(container, meta) {
     if (!fromSlider) speedSlider.setValue(state.speed, { silent: true });
     refresh();
   }
+  function frameExperiment() {
+    if (!autoFrame) return;
+    const close = state.airRemoved || !state.fieldOn;
+    const mode = close ? 'atmosphere' : 'side';
+    if (mode !== cameraMode) setCamera(mode, { auto: true, announce: true });
+  }
   function setFieldOn(on) {
     if (state.fieldOn === on) return;
     state.fieldOn = on;
+    frameExperiment();
     syncFieldButton();
     refresh();
   }
@@ -761,12 +799,13 @@ export default function mount(container, meta) {
   function setAirRemoved(removed) {
     if (state.airRemoved === removed) return;
     state.airRemoved = removed;
+    frameExperiment();
     world = removed ? P.removeAtmosphere(world) : P.restoreAtmosphere(world);
     if (removed) {
-      steam = 1;
+      steam = model.world.water;
       // this story plays out in thousands to millions of years, so the clock slows down for it
       setTimeLapse(P.CLOCK.timeLapse.removedMyrPerS);
-    }
+    } else steam = 0;
     syncAirButton();
     syncFieldButton();
     refresh();
@@ -906,7 +945,7 @@ export default function mount(container, meta) {
     showAurora: viewToggle('showAurora', `${KEYS}.controls.aurora`),
   };
   const labelsToggle = viewToggle('showLabels', `${KEYS}.controls.labels`);
-  const cameraRow = el('div', 'lp-presets lp-presets--3 lp-presets--compact', { role: 'group' });
+  const cameraRow = el('div', 'lp-presets lp-presets--2 lp-presets--compact', { role: 'group' });
   bindAttr(cameraRow, { 'aria-label': `${KEYS}.controls.camera` });
   const cameraButtons = CAMERA_VIEWS.map(({ id, labelKey }) => {
     const btn = createButton({ labelKey, onClick: () => setCamera(id) });
@@ -982,6 +1021,7 @@ export default function mount(container, meta) {
   container.append(panel.el);
   viewShift.attach(panel);
   disposers.push(viewShift.dispose);
+  disposers.push(addCinema(sim, panel, viewShift));
 
   const hint = el('div', 'lp-sim__hint', { 'aria-hidden': 'true' });
   hint.append(bindText(el('span'), 'panel.hint'), document.createTextNode(' · '), bindText(el('span'), `${KEYS}.hint`));
@@ -1052,7 +1092,7 @@ export default function mount(container, meta) {
     syncAirButton();
     syncFieldButton();
     syncCmeButton();
-    setCamera('side');
+    setCamera('side', { auto: true });
     model = derive();
     syncVisuals(null);
     refresh();
@@ -1352,7 +1392,7 @@ function createParticles({ count, mode, size, cold, hot, rho }) {
  * from a fixed (u, v) grid so that changing the solar wind never touches geometry.
  * The analytic normal of the surface is (c, 2y, 2z).
  */
-function createParaboloidSurface({ color, opacity, rings, meridians }) {
+function createParaboloidSurface({ color, opacity, flow, shock = false }) {
   const positions = new Float32Array(SURFACE_NX * SURFACE_NTHETA * 3);
   const indices = [];
   for (let i = 0; i < SURFACE_NX; i++) {
@@ -1378,13 +1418,14 @@ function createParaboloidSurface({ color, opacity, rings, meridians }) {
     uTail: { value: -55 },
     uColor: { value: new THREE.Color(color) },
     uOpacity: { value: opacity }, // × fade – the surface dissolves as it recedes beyond the scene
-    uRings: { value: rings },
-    uMeridians: { value: meridians },
+    uShock: { value: shock },
+    ...flow,
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: SURFACE_VERTEX,
     fragmentShader: SURFACE_FRAGMENT,
+    forceSinglePass: true,
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -1703,10 +1744,13 @@ const EARTH_FRAGMENT = /* glsl */ `
     vec3 frozen = ground;
     if (iced > 0.001) {
       float leadField = fbm(p * 7.0 + vec3(21.0, 3.0, 8.0), 4);
-      float leads = pow(1.0 - abs(leadField * 2.0 - 1.0), 18.0) * (1.0 - uDeep * 0.7);
+      float frost = fbm(p * 48. + detail*2., 3);
+      float edge = abs(leadField*2.-1.+.065*(frost-.5));
+      float leads = exp(-32.*edge) * (1. - uDeep*.57);
       vec3 seaIce = mix(SEA_ICE, SEA_ICE_DARK, smoothstep(0.4, 0.7, fbm(p * 3.5 + vec3(9.0), 3)) * 0.6);
       float pack = mix(0.78, 1.0, uDeep) * (1.0 - leads * 0.85);
       vec3 icedSea = mix(mix(ground, LEAD, leads * 0.5), seaIce, pack);
+      icedSea *= .62 + .64*frost + .21*exp(-pow(abs(edge-.065)*34.,2.));
       float cover = clamp(mix(0.55, 1.0, uDeep) + (relief - 0.5) * 0.35, 0.0, 1.0) * uLandSnow;
       vec3 snowy = mix(ground, mix(ICE_SHADE, ICE, 0.45 + 0.55 * relief), cover);
       frozen = mix(mix(icedSea, snowy, land), vec3(0.62, 0.74, 0.92), uDeep * 0.25);
@@ -1748,7 +1792,7 @@ const EARTH_FRAGMENT = /* glsl */ `
     // the first minutes without air: the warm oceans boil at the surface until an ice lid stops them
     if (uSteam > 0.001) {
       float puff = smoothstep(0.42, 0.7, fbm(p * 4.5 + vec3(uTime * 0.45, uTime * 0.3, 0.0), 3));
-      color += vec3(0.9, 0.92, 0.95) * puff * uSteam * (1.0 - land) * (0.25 + 0.75 * day);
+      color += vec3(0.18, 0.27, 0.38) * puff * uSteam * (1.0 - land) * (0.25 + 0.75 * day);
     }
 
     gl_FragColor = vec4(color, 1.0);
@@ -1757,92 +1801,47 @@ const EARTH_FRAGMENT = /* glsl */ `
   }
 `;
 
-/**
- * The atmosphere shell – and, with the field off, the induced ionosphere of an unmagnetised
- * planet. The geometry is the unit sphere; the vertex shader lifts it by `uHeight` (the visible
- * top of the air), presses it down towards the subsolar point (`uSquash`: the ionopause sits at
- * ≈ 300 km over the subsolar point of Venus and ≈ 1000 km at the terminator) and draws the night
- * side out into an ion tail of `uTail` Earth radii. The fragment shader tears plasma clouds off
- * the flanks (`uRip`) that flow tailward – what happens where the wind meets the ionosphere.
- */
+// Follow the air budget with a blue scattering layer and a thinner, hot
+// ionisation front where the exposed dayside meets the solar wind.
 const ATMOSPHERE_VERTEX = /* glsl */ `
-  uniform float uHeight;   // visible thickness of the air, in Earth radii
-  uniform float uSquash;   // 0…1 how far the dayside is pressed down
-  uniform float uTail;     // length of the ion tail, in Earth radii
-  varying vec3 vNormalW;
-  varying vec3 vViewDir;
-  varying vec3 vDir;
-  varying float vTail;
+  uniform float uHeight, uSquash;
+  varying vec3 vNormalW, vViewDir;
+  varying float vRadius;
   void main() {
-    vec3 d = normalize(position);
-    float sun = d.x;                                   // the Sun sits towards +x
-    float dayside = smoothstep(-0.25, 1.0, sun);
-    float h = max(uHeight, 0.004) * (1.0 - 0.6 * uSquash * dayside);
-    vec3 p = d * (1.0 + h);
-    // the night hemisphere is drawn out downwind: a teardrop that bulges just behind the planet
-    // and tapers towards its end
-    float t = smoothstep(0.0, 1.0, -sun);
-    t *= t;
-    p.x -= uTail * t;
-    p.yz *= 1.0 + 0.25 * uTail * t * (1.0 - t) - 0.5 * t * t * min(1., uTail);
-    // approximate normal: radial across the tail, tilted downwind along it
-    vec3 n = normalize(vec3(d.x * (1.0 - 0.8 * t), d.y, d.z));
-    vec4 world = modelMatrix * vec4(p, 1.0);
-    vNormalW = normalize(mat3(modelMatrix) * n);
-    vViewDir = normalize(cameraPosition - world.xyz);
-    vDir = d;
-    vTail = t;
+    vec3 n = normalize(position);
+    float cap = smoothstep(-.25,1.,n.x);
+    vRadius = 1. + uHeight * (1.-.6*uSquash*cap);
+    vec4 world = modelMatrix * vec4(n*vRadius,1.);
+    vNormalW = mat3(modelMatrix)*n;
+    vViewDir = cameraPosition-world.xyz;
     gl_Position = projectionMatrix * viewMatrix * world;
   }
 `;
 
 const ATMOSPHERE_FRAGMENT = /* glsl */ `
   uniform vec3 uColor;
-  uniform vec3 uHotColor;
-  uniform float uErosion;  // 1 while the wind hits the air directly
-  uniform float uOpacity;  // column density – the mass that is left
-  uniform float uTailGlow; // how bright the ion tail is drawn
-  uniform float uRip;      // 0…1 how much of the flanks is being torn off in plasma clouds
-  uniform float uTime;
-  varying vec3 vNormalW;
-  varying vec3 vViewDir;
-  varying vec3 vDir;
-  varying float vTail;
+  uniform float uErosion, uOpacity, uPhase;
+  varying vec3 vNormalW, vViewDir;
+  varying float vRadius;
+  ${LIMB}
   ${NOISE_GLSL}
   void main() {
     vec3 N = normalize(vNormalW);
-    float cosine = clamp(dot(N, normalize(vViewDir)), 0., 1.);
-    float fres = pow(1. - cosine, 2.2) * smoothstep(.0, .28, cosine);
-    float lit = smoothstep(-0.35, 0.45, vDir.x);
-    vec3 col = mix(uColor, uHotColor, uErosion * (0.35 + 0.65 * lit));
-    float alpha = uOpacity * fres * (0.25 + 0.9 * lit) * (1.0 + 0.7 * uErosion);
-
-    if (uRip > 0.001) {
-      // Plasma clouds: ripples that grow on the flanks and are carried tailward (the coordinates
-      // drift towards −x), tearing gaps in the shell that close again downstream. The nose itself
-      // is pressed, not torn; the flanks and the near tail shed the most.
-      vec3 q = vDir * 5.5 + vec3(uTime * 0.7, 0.0, 0.0);
-      float ripple = fbm(q, 3);
-      float flank = smoothstep(-0.85, 0.15, vDir.x) * (1.0 - smoothstep(0.6, 0.98, vDir.x));
-      float torn = smoothstep(0.62 - 0.22 * uRip, 0.78, ripple) * uRip * (0.35 + 0.65 * flank);
-      alpha *= 1.0 - 0.9 * torn;
-      col = mix(col, uHotColor, torn * 0.5);
-      // the clouds themselves, glowing hot just outside the gaps – bright enough to show face-on
-      float edge = 0.62 - 0.22 * uRip;
-      float cloud = smoothstep(edge - 0.16, edge - 0.04, ripple) * (1.0 - smoothstep(edge - 0.04, edge + 0.06, ripple));
-      alpha += uOpacity * cloud * uRip * flank * 0.7 * (0.55 + 0.45 * fres);
-      col = mix(col, uHotColor, cloud * 0.4);
+    vec3 V = normalize(vViewDir);
+    vec3 tangent = normalize(N - V*dot(N,V));
+    float h = max(0.,(vRadius*length(cross(N,V))-1.)/max(.00001,vRadius-1.));
+    float depth = atmosphereDepth(N,V,max(vRadius,1.00001));
+    vec3 col = skyLimb(N,V,vec3(1.,0.,0.),uColor,depth) * depth;
+    col += vec3(.024,.20,.85)*exp(-3.2*h);
+    if (uErosion > .0) {
+      vec3 q = tangent*11. + vec3(uPhase*13.,0.,0.);
+      float knot = fbm(q,3);
+      float cap = smoothstep(-.46,.83,tangent.x);
+      float front = exp(-pow(abs(h-.60-.28*knot)*6.,2.));
+      col += mix(vec3(.04,.40,1.),vec3(1.,.27,.065),cap)
+           * uErosion*(front+.36)*(.16+1.6*knot);
     }
-
-    if (vTail > 0.001) {
-      // the ion tail: what is leaving, hot and filamentary, thinning with distance
-      vec3 q = vec3(vDir.yz * 6.0, vTail * 4.0 - uTime * 0.9);
-      float streak = 0.3 + 0.9 * fbm(q, 3);
-      float tail = vTail * (1.0 - 0.75 * vTail) * uTailGlow * streak;
-      alpha += uOpacity * tail * (0.35 + 0.5 * fres) * (0.6 + 0.4 * uErosion);
-      col = mix(col, uHotColor, vTail * 0.6);
-    }
-    gl_FragColor = vec4(col * (0.5 + 0.9 * fres), clamp(alpha, 0.0, 1.0));
+    gl_FragColor = vec4(col, uOpacity*(1.-smoothstep(.79,1.,h)));
     #include <colorspace_fragment>
   }
 `;
@@ -1856,25 +1855,35 @@ const AURORA_VERTEX = /* glsl */ `
   }
 `;
 
+// Use the same folded oval for the diffuse emission and the vertical sheet.
+const AURORA_FOLD = /* glsl */ `
+  float fold(float a, float t) {
+    float wave = 6.*a + t + .65*sin(4.*a - .81*t);
+    return .34*sin(wave) + .21*sin(11.*a - t) + .09*sin(23.*a + 1.5*t)
+        + .06*sin(49.*a + wave);
+  }
+`;
+
 const AURORA_FRAGMENT = /* glsl */ `
   uniform float uColat;
   uniform float uWidth;
   uniform float uIntensity;
   uniform float uTime;
   varying vec3 vPos;
+  ${AURORA_FOLD}
   void main() {
     vec3 n = normalize(vPos);
     float colat = acos(clamp(n.y, -1.0, 1.0));
-    float d = (colat - uColat) / max(uWidth, 1e-3);
-    float band = exp(-d * d * 1.25);
-    float az = atan(n.z, n.x);                       // 0 towards the Sun, ±π at midnight
-    float night = 0.3 + 0.7 * (0.5 - 0.5 * cos(az));
-    float curtain = 0.6 + 0.4 * sin(az * 7.0 + uTime * 1.3) * sin(az * 3.0 - uTime * 0.7 + 1.3);
-    curtain = max(curtain, 0.2);
-    vec3 col = mix(vec3(0.30, 1.0, 0.55), vec3(1.0, 0.35, 0.55), clamp(d * 0.6 + 0.35, 0.0, 1.0));
-    float I = 1.9 * uIntensity;
-    float a = band * night * curtain * I * .62;
-    gl_FragColor = vec4(col * (0.7 + 1.0 * band), clamp(a, 0.0, 1.0));
+    float az = atan(n.z, n.x);
+    float d = (colat - uColat) / uWidth - fold(az, uTime);
+    float night = .57 - .43*cos(az);
+    float arc = .68 + .32*sin(az*7. + sin(az*3. + uTime));
+    float striation = .75 + .25*sin(83.*az + 3.*uTime + 4.*d);
+    float rays = exp(-d*d*12.) + .42*exp(-pow(abs(d+.64)*4.,2.));
+    float halo = exp(-d*d*1.25);
+    vec3 light = vec3(.015,1.,.26)*rays*striation + vec3(.02,.72,.44)*halo*.38;
+    light += vec3(.4,.014,.15)*exp(-pow(abs(d-.52)*1.6,2.));
+    gl_FragColor = vec4(light, clamp(uIntensity * night * arc * 2.4, 0., 1.));
     #include <colorspace_fragment>
   }
 `;
@@ -1919,13 +1928,8 @@ const PARTICLE_VERTEX = /* glsl */ `
   varying vec2 vAxis;
   varying float vAspect;
 
-  float mpRadius(float x) {
-    return x >= uR0 ? 0.0 : sqrt(uC * (uR0 - x));
-  }
-  float bsRadius(float x) {
-    return x >= uBsNose ? 0.0 : sqrt(4.0 * uR0 * (uBsNose - x));
-  }
-
+  ${WIND_STREAM}
+  ${ESCAPE_PATH}
   void main() {
     vec3 p;
     vec3 flow = vec3(-1.,0.,0.);
@@ -1934,19 +1938,11 @@ const PARTICLE_VERTEX = /* glsl */ `
     vAlpha = uOpacity;
     vSheath = 0.0;
     if (uMode == 2) {
-      // Escaping gas: picked up at the top of the air on the sunlit side and the flanks, swept round
-      // the planet and down the ion tail. It comes off in clouds, not as a steady drizzle – the
-      // ionopause sheds plasma in clumps (Venus, Mars) – so the brightness pulses along the stream.
-      float s = fract(aSeed + uPhase);
-      float sn = sin(aRho);
-      vec3 dir = vec3(cos(aRho), sn * cos(aPhi), sn * sin(aPhi));
-      float travel = s * s;
-      float reach = 6.0 + 8.0 * uTail;
-      p = dir * (uAtmR + travel * (4.0 + 2.0 * uTail)) + vec3(-1.0, 0.0, 0.0) * travel * reach;
-      flow = dir * (4. + 2. * uTail) + flow * reach;
-      float clump = 0.45 + 0.55 * smoothstep(-0.2, 0.8, sin(uPhase * 6.2832 * 3.0 + aSeed * 40.0 + aPhi * 2.0));
-      vColor = mix(uColdColor, uHotColor, aDepth);
-      vAlpha = uOpacity * (1.0 - s) * (0.35 + 0.65 * aDepth) * clump;
+      float age = fract(aSeed + uPhase);
+      p = escapePosition(age);
+      flow = escapePosition(age+.001) - p;
+      vColor = mix(vec3(.12,.78,1.),mix(uColdColor,uHotColor,aDepth),smoothstep(.15,.43,age));
+      vAlpha = escapeLight(age) * (.28+.83*aDepth);
     } else {
       float x;
       float edgeFade = 1.0;
@@ -1956,41 +1952,27 @@ const PARTICLE_VERTEX = /* glsl */ `
       } else {
         float s = fract(aSeed + uPhase * (0.85 + 0.3 * aDepth));
         x = uStartX - s * uLength;
-        edgeFade = smoothstep(0.0, 0.06, s) * smoothstep(1.0, 0.94, s); // hide the recycling planes
+        edgeFade = smoothstep(0.0, 0.06, s) * (1.0 - smoothstep(0.94, 1.0, s)); // hide the recycling planes
       }
-      float rho = aRho;
+      float sheath;
+      p = windPosition(x, uTime, sheath);
       if (uFieldOn > 0.5) {
-        float rb = mpRadius(x - uOffset * uR0);
-        rho = sqrt(aRho * aRho + rb * rb);
-        // dρ/d(−x) for the same streamline used by the particle centre.
-        if (rb > 0.) flow.yz = vec2(cos(aPhi), sin(aPhi)) * uC / max(2. * rho, .01);
+        // The streak shares the local tangent of the curved trail.
+        float unused;
+        flow = windPosition(x-.04,uTime,unused) - p;
       } else {
-        // No shield: whatever is aimed at the planet hits it on the dayside and is gone. Behind the
-        // planet the wind leaves an empty wake that the flow closes again over a dozen radii, as it
-        // does behind the Moon.
-        if (aRho < uAtmR && x < 0.0) absorbed = true;
-        float fill = smoothstep(0.0, 14.0, -x);
-        rho = max(rho - fill * smoothstep(3.0, 1.0, rho), 0.0);
+        absorbed = aRho < uAtmR && x < 0.0;
       }
-      // magnetosheath = inside the bow shock, outside the magnetopause, not far down the tail
-      float bs = bsRadius(x);
-      float mp = mpRadius(x);
-      float insideShock = bs > 0.0 ? smoothstep(1.22, 0.97, rho / bs) : 0.0;
-      float aboveBoundary = smoothstep(0.98, 1.2, rho / max(mp, 1e-3));
-      float sheath = insideShock * aboveBoundary * smoothstep(-2.5 * uR0, -0.3 * uR0, x) * step(0.5, uFieldOn);
-      float wob = sheath * 0.55;
-      float ph = aSeed * 43.0 + uTime * 2.3;
-      p = vec3(x + wob * sin(ph) * 0.7, rho * cos(aPhi) + wob * sin(ph * 1.7) * 0.7, rho * sin(aPhi) + wob * cos(ph * 1.3) * 0.7);
       vSheath = sheath;
       vColor = mix(uColdColor, uHotColor, sheath);
       // the shocked, compressed flow that drapes over the magnetopause is what should catch the eye
-      vAlpha = uOpacity * edgeFade * (0.42 + 1.3 * sheath);
+      vAlpha = uOpacity * edgeFade * (.68 + .47 * sheath);
       if (uFieldOn < 0.5) {
         // no shield: the stream stays visible all the way in and flares as it hits the air – or,
         // with none left, the ground itself
-        float hit = smoothstep(4.0, uAtmR, length(p));
+        float hit = 1.0 - smoothstep(uAtmR, 4.0, length(p));
         vColor = mix(mix(vColor, vec3(0.85, 0.92, 1.0), 0.45), uHotColor, hit);
-        vAlpha *= 1.6 + 2.4 * hit;
+        vAlpha *= 1.28 + 2.4 * hit;
       }
     }
     float rr = length(p);
@@ -2009,11 +1991,12 @@ const PARTICLE_VERTEX = /* glsl */ `
     vAxis = screen / max(.0001, length(screen));
     if (length(screen) < .0001) vAxis = vec2(1.,0.);
     vAspect = 1. + min(6., 3.6 * min(length(screen), 1.) * sqrt(uSpeed)) * (.65 + .55 * aDepth);
+    if (uMode == 2) vAspect = mix(1.,vAspect,smoothstep(.15,.65,fract(aSeed+uPhase)));
     float width = clamp(uSize * uBoost * (.90 + .42 * vSheath) * 78. / max(-mv.z, .01), 2., 6.);
     // A wide portrait view packs more of the stream into each screen pixel.
     float scale = clamp(projectionMatrix[1][1] / 2.4142, .54, 1.);
     gl_PointSize = min(width * vAspect, 32.) * scale;
-    vAlpha *= (.61 + .55 * aDepth) / sqrt(max(1., uSpeed * .75));
+    vAlpha *= (.52 + .66 * aDepth) / sqrt(max(1., uSpeed * .75));
   }
 `;
 
@@ -2062,21 +2045,42 @@ const SURFACE_VERTEX = /* glsl */ `
 
 const SURFACE_FRAGMENT = /* glsl */ `
   uniform vec3 uColor;
-  uniform float uOpacity;
-  uniform float uRings;
-  uniform float uMeridians;
-  varying vec3 vNormalW;
-  varying vec3 vViewDir;
+  uniform float uOpacity, uLoad, uFlow, uImpact;
+  uniform bool uShock;
+  uniform sampler2D uNoise;
+  varying vec3 vNormalW, vViewDir;
   varying float vXHat;
   varying vec2 vUV;
+
+  float grain(vec2 p) { return texture2D(uNoise,p/256.).r - .5; }
   void main() {
-    float fres = pow(1.0 - abs(dot(normalize(vNormalW), normalize(vViewDir))), 1.6);
-    float fade = smoothstep(-0.85, 0.55, vXHat);        // hint the dayside, dissolve down the tail
-    float ring = smoothstep(0.9, 1.0, abs(sin(vUV.x * uRings * 3.14159265)));
-    float meridian = smoothstep(0.9, 1.0, abs(sin(vUV.y * uMeridians * 3.14159265)));
-    float grid = max(pow(ring, 8.), pow(meridian, 8.)) * .13;
-    float a = uOpacity * fade * (0.045 + 0.44 * fres + 2.15 * pow(fres, 8.) + grid);
-    gl_FragColor = vec4(uColor * (0.5 + 0.6 * fres), clamp(a, 0.0, 1.0));
+    float cosine = abs(dot(normalize(vNormalW), normalize(vViewDir)));
+    float fade = smoothstep(-2.15,.42,vXHat);
+    if (fade < .001) discard;
+    // Streaks follow meridians from the nose into the flanks. Integer turns
+    // around the azimuth make the texture periodic at the UV seam.
+    float station = vUV.x - uFlow*(uShock ? .84 : .48);
+    vec2 p = vec2(station*18., vUV.y*256.);
+    float bend = grain(p*vec2(.34,.0625)) + .38*grain(p*vec2(1.,.25));
+    p.y += 6.*bend;
+    float shear = grain(p) + .58*grain(p*2.) + .3*grain(p*vec2(7.,4.));
+    float streak = smoothstep(.08,.74,shear)*smoothstep(.0,.115,vUV.x);
+    float pulse = sin(96.*station + 5.*bend + 1.4*shear);
+    float wave = pow(.5+.5*pulse,5.)*smoothstep(.0,.05,vUV.x);
+    float limb = exp(-cosine*4.);
+    float crest = exp(-cosine*cosine*112.);
+    float haze = limb*(.74 + 1.45*streak + .44*wave);
+    float filaments = (.2 + .75*limb) * (streak + .22*wave);
+    vec3 tint = uShock ? vec3(1.,.15,.028) : vec3(.015,.16,1.);
+    vec3 color = mix(tint, uColor, .18 + .67*limb);
+    color += crest * (uShock ? vec3(.9,.62,.21) : vec3(.19,.85,1.));
+    // A pressure pulse sweeps around the flanks during the initial CME
+    // compression. It reaches the outer shock before the magnetopause.
+    float arrival = vUV.x*3.2 + (uShock ? 0. : .19);
+    float compression = exp(-pow(abs(uImpact-arrival)*8.,2.));
+    float intensity = .035 + haze + 1.85*crest + filaments
+                    + compression*(.52 + .85*limb + streak);
+    gl_FragColor = vec4(color, min(1.,uOpacity * intensity * fade * (1.+.62*uLoad)));
     #include <colorspace_fragment>
   }
 `;
@@ -2096,7 +2100,7 @@ const FIELD_VERTEX = /* glsl */ `
     gl_Position = mix(a,b,position.x+.5);
     vSide = position.y * 2.;
     gl_Position.xy += normal * vSide * 10. * gl_Position.w / uViewport;
-    vTint = aTint * smoothstep(.5, 6., abs(gl_Position.w));
+    vTint = aTint * smoothstep(2., 12., abs(gl_Position.w));
   }
 `;
 
@@ -2104,7 +2108,7 @@ const FIELD_FRAGMENT = /* glsl */ `
   varying vec3 vTint;
   varying float vSide;
   void main() {
-    gl_FragColor = vec4(vTint, .125 * exp(-vSide*vSide*5.));
+    gl_FragColor = vec4(vTint, .18 * exp(-vSide*vSide*5.) + .42 * exp(-vSide*vSide*80.));
     #include <colorspace_fragment>
   }
 `;
@@ -2114,10 +2118,10 @@ const CURTAIN_VERTEX = /* glsl */ `
   uniform float uWidth;
   uniform float uTime;
   varying vec2 vUv;
+  ${AURORA_FOLD}
   void main() {
     float a = uv.x * 6.2831853;
-    float ripple = sin(6.*a + uTime) + .55*sin(11.*a - uTime) + .26*sin(23.*a + 1.5*uTime);
-    float theta = uColat + .38 * uWidth * ripple + .014 * uv.y;
+    float theta = uColat + uWidth * fold(a,uTime) + .014 * uv.y;
     vec3 dir = vec3(sin(theta)*cos(a),cos(theta),sin(theta)*sin(a));
     vUv = uv;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(dir * (1.015 + .054*uv.y), 1.);
@@ -2134,9 +2138,9 @@ const CURTAIN_FRAGMENT = /* glsl */ `
     float strands = .65 + .22*sin(91.*a + uTime*2.) + .13*sin(163.*a - uTime*3.);
     float night = .57 - .43*cos(a);
     float arc = .68 + .32*sin(a*7. + sin(a*3. + uTime));
-    vec3 emission = mix(vec3(.035,1.,.42), vec3(.96,.08,.37), smoothstep(.24,.83,h));
+    vec3 emission = mix(vec3(.006,1.,.21), vec3(.96,.028,.23), smoothstep(.46,.93,h));
     float alpha = uIntensity * night * strands * arc * (1.-h) * smoothstep(0.,.12,h);
-    gl_FragColor = vec4(emission, alpha * 3.);
+    gl_FragColor = vec4(emission, alpha * 3.8);
     #include <colorspace_fragment>
   }
 `;

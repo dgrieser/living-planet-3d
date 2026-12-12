@@ -35,6 +35,8 @@
  */
 import { createStar, CORONA_EXTENT } from '../../lib/star.js';
 import * as THREE from 'three';
+import { addCinema } from '../../lib/cinema.js';
+import { addOptics } from '../../lib/optics.js';
 import { fitPortrait, addSky, earthMaps, EARTH_LIGHT, LIMB } from '../../lib/space.js';
 import { createScene, visibilityPastSphere } from '../../lib/scene.js';
 import { createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, el } from '../../lib/ui.js';
@@ -47,7 +49,7 @@ const KEYS = 'sims.axialTilt';
 const ORBIT_RADIUS = 9; // scene units (not to scale)
 const EARTH_RADIUS = 1;
 const SUN_RADIUS = 1.5;
-const AXIS_HALF_LENGTH = 1.75;
+const AXIS_HALF_LENGTH = 1.40;
 const LINE_RADIUS = EARTH_RADIUS * 1.008; // latitude circles sit just above the surface
 const SPIN_REV_PER_SECOND_AT_24H = 0.15; // visual spin (a 24 h day takes ≈ 6.7 s), scaled by 24 h / P
 const HEAT_SCALE_W_M2 = 550; // heat-map colour ramp saturates at this daily mean insolation
@@ -159,7 +161,8 @@ export default function mount(container, meta) {
   const { scene, camera, renderer, controls } = sim;
   camera.lookAt(0, 0, 0);
   const labelFont = getComputedStyle(document.documentElement).getPropertyValue('--lp-font') || 'sans-serif';
-  disposers.push(fitPortrait(sim, viewport, 0.76));
+  disposers.push(fitPortrait(sim, viewport, 0.83));
+  addOptics(sim, 0.4);
   addSky(sim);
 
   // --- Sun -----------------------------------------------------------------------------------------
@@ -286,8 +289,8 @@ export default function mount(container, meta) {
   );
   tiltGroup.add(axisLine);
   const poleLabels = { north: createLabel(COLORS.axis, labelFont, 0.9), south: createLabel(COLORS.axis, labelFont, 0.9) };
-  poleLabels.north.sprite.position.set(0, AXIS_HALF_LENGTH + 0.22, 0);
-  poleLabels.south.sprite.position.set(0, -AXIS_HALF_LENGTH - 0.22, 0);
+  poleLabels.north.sprite.position.set(0, AXIS_HALF_LENGTH + 0.14, 0);
+  poleLabels.south.sprite.position.set(0, -AXIS_HALF_LENGTH - 0.14, 0);
   tiltGroup.add(poleLabels.north.sprite, poleLabels.south.sprite);
 
   // latitude circles (unit circle in the xz plane; scaled/positioned per latitude)
@@ -341,7 +344,7 @@ export default function mount(container, meta) {
   const subsolarMarker = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: COLORS.subsolar, transparent: true, opacity: SUBSOLAR_OPACITY, depthWrite: false, depthTest: false, sizeAttenuation: false, toneMapped: false }));
   subsolarMarker.scale.set(0.045, 0.045, 1);
   subsolarMarker.renderOrder = 8;
-  const subsolarLabel = createLabel(COLORS.subsolar, labelFont, 0.85);
+  const subsolarLabel = createLabel(COLORS.subsolar, labelFont, 0.73);
   const sunRay = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
     new THREE.LineBasicMaterial({ color: COLORS.subsolar, transparent: true, opacity: 0.5, depthWrite: false }),
@@ -376,6 +379,8 @@ export default function mount(container, meta) {
   const earthPos = new THREE.Vector3();
   const tmpV = new THREE.Vector3();
   const tmpUp = new THREE.Vector3();
+  const dayView = new THREE.Vector3();
+  const zenithView = new THREE.Vector3();
   const tmpCamDir = new THREE.Vector3(); // Earth → camera (unit), for the far-side fade of the temperature labels
   const tmpMeridian = new THREE.Vector3();
   const tmpPin = new THREE.Vector3();
@@ -667,6 +672,19 @@ export default function mount(container, meta) {
       tempLabels.subsolar.sprite.position.copy(subsolarMarker.position).addScaledVector(tmpUp, -earthDist * 0.028);
       tempLabels.subsolar.sprite.material.opacity = farSideOpacity(sunDir);
     }
+    // At some latitudes the projected day and zenith readings coincide.
+    // These sprites have a fixed size in camera space at unit depth.
+    const day = tempLabels.day.sprite;
+    const zenith = subsolarLabel.sprite.visible ? subsolarLabel.sprite : tempLabels.subsolar.sprite;
+    if (day.visible && zenith.visible) {
+      dayView.copy(day.position).applyMatrix4(camera.matrixWorldInverse);
+      zenithView.copy(zenith.position).applyMatrix4(camera.matrixWorldInverse);
+      const dx = dayView.x / dayView.z - zenithView.x / zenithView.z;
+      const gap = zenithView.y / zenithView.z - dayView.y / dayView.z;
+      if (Math.abs(dx) < 0.17 && Math.abs(gap) < 0.04) {
+        zenith.position.addScaledVector(tmpUp, (0.04 - gap) * zenithView.z);
+      }
+    }
     for (const { label, anchor } of stopLabels) {
       // offset along screen-up so the text never sits on its marker, whatever the camera angle
       label.sprite.position.copy(anchor).addScaledVector(tmpUp, camera.position.distanceTo(anchor) * 0.03);
@@ -794,7 +812,7 @@ export default function mount(container, meta) {
   const cameraPresets = {
     earth(duration) {
       leavePinCamera('earth');
-      tweenCamera(earthViewPosition(-1.95, 1.65, -4.55), earthPos.clone(), { duration, follow: true });
+      tweenCamera(earthViewPosition(-1.42, 1.06, -3.88), earthPos.clone(), { duration, follow: true });
     },
     overview(duration) {
       leavePinCamera('overview');
@@ -1345,6 +1363,10 @@ export default function mount(container, meta) {
   container.append(panel.el);
   viewShift.attach(panel);
   disposers.push(viewShift.dispose);
+  disposers.push(addCinema(sim, panel, viewShift, [
+    orbitLine, gridGroup, stopGroup, axisLine, selectedLine, subsolarMarker, sunRay,
+    equatorLine, terminatorLine, ...tropicLines, ...polarLines,
+  ]));
 
   const hint = el('div', 'lp-sim__hint', { 'aria-hidden': 'true' });
   hintAction = el('span');
@@ -1637,6 +1659,13 @@ function createLabel(color, font, size = 1) {
     ctx.lineJoin = 'round';
     ctx.lineWidth = 8;
     ctx.strokeStyle = 'rgba(6,9,19,0.85)';
+    if (size <= 0.73) {
+      const span = ctx.measureText(currentText).width + 44;
+      ctx.fillStyle = 'rgba(4, 10, 25, .65)';
+      ctx.beginPath();
+      ctx.roundRect((width - span) / 2, 18, span, 92, 24);
+      ctx.fill();
+    }
     ctx.strokeText(currentText, width / 2, height / 2);
     ctx.fillStyle = currentColor;
     ctx.fillText(currentText, width / 2, height / 2);
@@ -2092,9 +2121,9 @@ const ATMOSPHERE_FRAGMENT = /* glsl */ `
     float tC = texture2D(uSurfTex, vec2(0.5, asin(sinLat) / PI + 0.5)).r * ${glslFloat(SURF.tempRangeC.max - SURF.tempRangeC.min)} + ${glslFloat(SURF.tempRangeC.min)};
     float hot = max(${hotRamp(SURF.scorch)}, ${hotRamp(SURF.dry)}) * uSurfaceMix;
     float depth = atmosphereDepth(N, V, 1.06);
-    float lit = smoothstep(-.3, .25, dot(N, L));
+
     vec3 color = mix(vec3(.09,.4,1.), vec3(1.,.56,.21), hot);
-    gl_FragColor = vec4(color, depth * (.14 + .86 * lit) * (1. + hot));
+    gl_FragColor = vec4(skyLimb(N,V,L,color,depth), depth * (1. + hot));
     #include <colorspace_fragment>
   }
 `;
