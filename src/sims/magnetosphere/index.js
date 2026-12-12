@@ -34,6 +34,7 @@
  * All quantitative work lives in ./physics.js; this module only maps it to pixels.
  */
 import * as THREE from 'three';
+import { fitPortrait, addSky, earthMaps, EARTH_LIGHT } from '../../lib/space.js';
 import { createScene, visibilityPastSphere } from '../../lib/scene.js';
 import { createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createToggle, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, el } from '../../lib/ui.js';
 import { createViewPrefs } from '../../lib/prefs.js';
@@ -52,7 +53,6 @@ const PRESSURE_DECADES = Math.log10(2500);
 const AURORA_RADIUS = 1.062;
 const AURORA_CAP_DEG = 48;
 const SUN_SPRITE_DISTANCE = 400;
-const TEXTURE_BASE = `${import.meta.env.BASE_URL}textures/`;
 
 const L_SHELLS = [2, 2.75, 3.6, 4.6, 6, 8, 10];
 const AZIMUTH_COUNT = 8;
@@ -134,8 +134,8 @@ const VIEW_DEFAULTS = Object.freeze({
 // middle of the picture and dragging turns it rather than swinging it out of frame. The tail
 // view only moves the camera downstream, so the stretched lobes lead away from Earth.
 const CAMERA_PRESETS = Object.freeze({
-  side: { position: [4, 11, 30], target: [0, 0, 0] },
-  polar: { position: [0.02, 9, 0.01], target: [0, 0, 0] },
+  side: { position: [4, 10, 34], target: [0, 0, 0] },
+  polar: { position: [0.22, 5.3, 0.6], target: [0, 0, 0] },
   tail: { position: [-38, 13, 34], target: [0, 0, 0] },
 });
 /** The views in the order the panel's header button steps through them. */
@@ -180,48 +180,17 @@ export default function mount(container, meta) {
     fov: 45,
     near: 0.1,
     far: 5000,
-    stars: { count: 1600, radius: 1500 },
+    stars: false,
     controls: { minDistance: 1.6, maxDistance: 400 },
   });
-  const { scene, camera, renderer, controls } = sim;
-  // Dim the shared starfield so the solar-wind particles stand out against it.
-  const starfield = scene.getObjectByName('starfield');
-  if (starfield) {
-    starfield.material.size = 1.1;
-    starfield.material.opacity = 0.5;
-  }
+  const { scene, camera, controls } = sim;
+  disposers.push(fitPortrait(sim, viewport, 0.96));
+  addSky(sim, { brightness: 0.36 });
   controls.target.set(...CAMERA_PRESETS.side.target);
   controls.update();
   const labelFont = getComputedStyle(document.documentElement).getPropertyValue('--lp-font') || 'sans-serif';
-  const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-
-  // --- Earth, atmosphere -------------------------------------------------------------------------
-  // Same day/night treatment as the other simulations (see axial-tilt): the terminator is a
-  // smoothstep on N·L, the night side keeps a faint blue-grey of the day map, and the city
-  // lights fade in across that same transition.
-  const loader = new THREE.TextureLoader();
-  function loadTexture(file, onLoad) {
-    loader.load(
-      TEXTURE_BASE + file,
-      (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = maxAnisotropy;
-        onLoad(tex);
-        sim.requestRender();
-      },
-      undefined,
-      () => console.warn(`[magnetosphere] texture not available: ${file} – using flat colour`),
-    );
-  }
-  const dayPlaceholder = new THREE.DataTexture(new Uint8Array([28, 70, 150, 255]), 1, 1);
-  dayPlaceholder.colorSpace = THREE.SRGBColorSpace;
-  dayPlaceholder.needsUpdate = true;
-  const nightPlaceholder = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); // no city lights until the map arrives
-  nightPlaceholder.needsUpdate = true;
   const earthMaterial = new THREE.ShaderMaterial({
     uniforms: {
-      uMap: { value: dayPlaceholder },
-      uNightMap: { value: nightPlaceholder },
       uSunPos: { value: new THREE.Vector3(SUN_SPRITE_DISTANCE, 0, 0) },
       // the unshielded run – see `syncVisuals`
       uAtm: { value: 1 },
@@ -240,16 +209,9 @@ export default function mount(container, meta) {
     vertexShader: EARTH_VERTEX,
     fragmentShader: EARTH_FRAGMENT,
   });
-  loadTexture('2k_earth_daymap.jpg', (tex) => {
-    earthMaterial.uniforms.uMap.value = tex;
-  });
-  // city lights (NASA Black Marble data via Solar System Scope), shown on the night side only
-  loadTexture('2k_earth_nightmap.jpg', (tex) => {
-    earthMaterial.uniforms.uNightMap.value = tex;
-  });
-
+  earthMaps(sim, earthMaterial);
   const earthSpin = new THREE.Group();
-  const earth = new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS, 96, 64), earthMaterial);
+  const earth = new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS, 160, 96), earthMaterial);
   earth.name = 'earth';
   earthSpin.add(earth);
   scene.add(earthSpin);
@@ -281,7 +243,7 @@ export default function mount(container, meta) {
   scene.add(atmosphere);
 
   // --- aurora caps ------------------------------------------------------------------------------
-  const auroraGeometry = new THREE.SphereGeometry(AURORA_RADIUS, 128, 40, 0, Math.PI * 2, 0, AURORA_CAP_DEG * DEG);
+  const auroraGeometry = new THREE.SphereGeometry(AURORA_RADIUS, 192, 64, 0, Math.PI * 2, 0, AURORA_CAP_DEG * DEG);
   const auroraMaterial = new THREE.ShaderMaterial({
     uniforms: {
       uColat: { value: 0.4 },
@@ -302,6 +264,21 @@ export default function mount(container, meta) {
   auroraNorth.renderOrder = 3;
   auroraSouth.renderOrder = 3;
   scene.add(auroraNorth, auroraSouth);
+  // A translucent sheet rises from each oval. The underlying cap supplies diffuse light.
+  const curtainGeometry = new THREE.PlaneGeometry(1, 1, 384, 6);
+  const curtainMaterial = new THREE.ShaderMaterial({
+    uniforms: auroraMaterial.uniforms,
+    vertexShader: CURTAIN_VERTEX,
+    fragmentShader: CURTAIN_FRAGMENT,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    forceSinglePass: true,
+  });
+  for (const oval of [auroraNorth, auroraSouth]) {
+    const curtain = new THREE.Mesh(curtainGeometry, curtainMaterial);
+    curtain.frustumCulled = false;
+    curtain.renderOrder = 3;
+    oval.add(curtain);
+  }
 
   // --- field lines ------------------------------------------------------------------------------
   const linePositions = new Float32Array(FIELD_LINE_COUNT * LINE_SEGMENTS * 6);
@@ -315,6 +292,28 @@ export default function mount(container, meta) {
   );
   fieldLines.frustumCulled = false;
   scene.add(fieldLines);
+  // Reuse the exact field-line endpoints for a soft halo. Instancing keeps this to
+  // one additional draw call and the buffers change only when the field deforms.
+  const glowGeometry = new THREE.InstancedBufferGeometry();
+  const quad = new THREE.PlaneGeometry(1, 1);
+  glowGeometry.index = quad.index;
+  glowGeometry.setAttribute('position', quad.attributes.position);
+  const endpoints = new THREE.InstancedInterleavedBuffer(linePositions, 6);
+  const colours = new THREE.InstancedInterleavedBuffer(lineColors, 6);
+  glowGeometry.setAttribute('aStart', new THREE.InterleavedBufferAttribute(endpoints, 3, 0));
+  glowGeometry.setAttribute('aEnd', new THREE.InterleavedBufferAttribute(endpoints, 3, 3));
+  glowGeometry.setAttribute('aTint', new THREE.InterleavedBufferAttribute(colours, 3, 0));
+  glowGeometry.instanceCount = linePositions.length / 6;
+  const halo = new THREE.Mesh(glowGeometry, new THREE.ShaderMaterial({
+    uniforms: { uViewport: { value: new THREE.Vector2() } },
+    vertexShader: FIELD_VERTEX,
+    fragmentShader: FIELD_FRAGMENT,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    forceSinglePass: true, blending: THREE.AdditiveBlending,
+  }));
+  halo.frustumCulled = false;
+  halo.onBeforeRender = renderer => renderer.getSize(halo.material.uniforms.uViewport.value);
+  fieldLines.add(halo);
 
   const dipoleTmp = [0, 0, 0];
   const deformTmp = [0, 0, 0, 1];
@@ -363,6 +362,7 @@ export default function mount(container, meta) {
         }
       }
     }
+    endpoints.needsUpdate = colours.needsUpdate = true;
     lineGeometry.attributes.position.needsUpdate = true;
     lineGeometry.attributes.color.needsUpdate = true;
     lastLineEnv = env;
@@ -566,6 +566,8 @@ export default function mount(container, meta) {
       u.uAtmR.value = absorbRadius;
     }
     wind.uniforms.uPhase.value = windPhase;
+    wind.uniforms.uSpeed.value = m.speed / P.WIND_NOMINAL.speed;
+    erosion.uniforms.uSpeed.value = wind.uniforms.uSpeed.value;
     wind.uniforms.uOpacity.value = clamp(0.4 + 0.5 * Math.min(m.density / 30, 1), 0.4, 0.9);
     wind.uniforms.uBoost.value = shield ? 1 : 1.3; // with nothing to light the sheath, the stream itself has to show
     wind.points.visible = m.density > 0 && m.speed > 0; // a wind that does not blow is no wind
@@ -587,8 +589,6 @@ export default function mount(container, meta) {
     labels.bowShock.sprite.visible = showLabels && bowShock.mesh.visible;
     labels.magnetopause.sprite.visible = showLabels && magnetopause.mesh.visible;
     labels.tail.sprite.visible = showLabels && shield && boundaryFade > 0.02;
-    labels.north.sprite.visible = showLabels;
-    labels.south.sprite.visible = showLabels;
     labels.bowShock.sprite.position.set(bsNose, 2.4, 0);
     labels.magnetopause.sprite.position.set(r0, -2.4, 0);
     labels.tail.sprite.position.set(-SURFACE_TAIL * r0 * 0.75, 3.5, 0);
@@ -603,6 +603,10 @@ export default function mount(container, meta) {
     labels.sun.sprite.position.copy(sunSprite.position).addScaledVector(tmpUp, -SUN_SPRITE_DISTANCE * 0.045);
     // the Sun and the label riding with it are behind Earth on the night side: fade each out by how far
     // behind the limb it sits, so neither shines through the planet
+    for (const pole of [labels.north.sprite, labels.south.sprite]) {
+      pole.material.opacity = visibilityPastSphere(camera.position, pole.position, earthSpin.position, EARTH_RADIUS);
+      pole.visible = state.showLabels && pole.material.opacity > .005;
+    }
     const sunVisible = visibilityPastSphere(camera.position, sunSprite.position, earthSpin.position, EARTH_RADIUS);
     sunSprite.material.opacity = SUN_SPRITE_OPACITY * sunVisible;
     sunSprite.visible = sunVisible > 0.005;
@@ -1252,8 +1256,6 @@ export default function mount(container, meta) {
     hint.remove();
     credit.remove();
     for (const l of Object.values(labels)) l.dispose();
-    dayPlaceholder.dispose();
-    nightPlaceholder.dispose();
     for (const sys of [wind, cmeCloud, erosion]) sys.dispose();
     magnetopause.dispose();
     bowShock.dispose();
@@ -1315,6 +1317,7 @@ function createParticles({ count, mode, size, cold, hot, rho }) {
     uFieldOn: { value: 1 },
     uAtmR: { value: ATMOSPHERE_RADIUS },
     uSize: { value: size },
+    uSpeed: { value: mode === 1 ? 2 : 1 },
     uBoost: { value: 1 }, // point-size multiplier (the escaping plume grows with the stripping rate)
     uTail: { value: 0 }, // length of the ion tail the escaping gas follows, in R_E
     uOpacity: { value: 1 },
@@ -1621,11 +1624,14 @@ const NOISE_GLSL = /* glsl */ `
  * shadow line of the Moon. Ice is always a layer over the world that is there, never a swap.
  */
 const EARTH_VERTEX = /* glsl */ `
+  varying vec3 vEast;
   varying vec2 vUv;
   varying vec3 vWorldPos;
   varying vec3 vWorldNormal;
   varying vec3 vLocal;
   void main() {
+    float longitude = uv.x * 6.28318530718;
+    vEast = normalize(mat3(modelMatrix) * vec3(sin(longitude), 0., cos(longitude)));
     vUv = uv;
     vLocal = position;
     vec4 worldPos = modelMatrix * vec4(position, 1.0);
@@ -1655,6 +1661,7 @@ const EARTH_FRAGMENT = /* glsl */ `
   varying vec3 vWorldPos;
   varying vec3 vWorldNormal;
   varying vec3 vLocal;
+  ${EARTH_LIGHT}
   ${NOISE_GLSL}
   // palette in linear RGB
   const vec3 SOIL_DARK = vec3(0.16, 0.11, 0.06);
@@ -1675,7 +1682,7 @@ const EARTH_FRAGMENT = /* glsl */ `
     vec3 L = normalize(uSunPos - vWorldPos);
     vec3 V = normalize(cameraPosition - vWorldPos);
     float ndl = dot(N, L);
-    vec3 tex = texture2D(uMap, vUv).rgb;
+    vec3 tex = uLoaded ? texture2D(uMap, vUv).rgb : vec3(.01,.06,.30);
     float lat = abs(p.y);
     float detail = fbm(p * 6.5 + vec3(7.0), 4);
     // what the map shows: land is where blue does not dominate, the paler blues are the shelves
@@ -1733,28 +1740,16 @@ const EARTH_FRAGMENT = /* glsl */ `
     // lighting: the terminator softens and the night side keeps its blue only while there is air
     float soft = 0.02 + 0.08 * uAtm;
     float day = smoothstep(-0.03 * uAtm, soft, ndl);
-    vec3 dayColor = surf * (0.02 + 0.08 * uAtm + 1.05 * clamp(ndl, 0.0, 1.0));
-    vec3 nightColor = surf * mix(vec3(0.012, 0.012, 0.014), vec3(0.030, 0.040, 0.075), uAtm);
-    vec3 color = mix(nightColor, dayColor, day);
+    float water = (1. - land) * (1. - iced) * (1. - cleared);
+    vec3 haze = mix(vec3(.073,.37,1.), vec3(.85,.66,.5), uHaze);
+    vec3 color = lightEarth(surf, N, L, V, vec3(1.65), water,
+                            uAtm, uAtm * (1. - iced), haze, uLights);
 
     // the first minutes without air: the warm oceans boil at the surface until an ice lid stops them
     if (uSteam > 0.001) {
       float puff = smoothstep(0.42, 0.7, fbm(p * 4.5 + vec3(uTime * 0.45, uTime * 0.3, 0.0), 3));
       color += vec3(0.9, 0.92, 0.95) * puff * uSteam * (1.0 - land) * (0.25 + 0.75 * day);
     }
-
-    // city lights, fading in across the terminator – and going out as the air goes
-    color += texture2D(uNightMap, vUv).rgb * (1.0 - day) * 1.6 * uLights;
-
-    // glints: open water, a little on ice, none on dry rock
-    vec3 H = normalize(L + V);
-    float open = (1.0 - land) * (1.0 - iced) * (1.0 - cleared);
-    float spec = pow(clamp(dot(N, H), 0.0, 1.0), 60.0) * step(0.0, ndl);
-    color += vec3(1.0, 0.95, 0.85) * spec * (0.30 * open + 0.12 * iced * (1.0 - cleared));
-
-    // thin atmospheric rim – gone with the air
-    float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
-    color += mix(vec3(0.25, 0.5, 1.0), vec3(0.85, 0.66, 0.5), uHaze) * rim * (0.15 + 0.5 * day) * uAtm;
 
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
@@ -1789,7 +1784,7 @@ const ATMOSPHERE_VERTEX = /* glsl */ `
     float t = smoothstep(0.0, 1.0, -sun);
     t *= t;
     p.x -= uTail * t;
-    p.yz *= 1.0 + 0.25 * uTail * t * (1.0 - t) - 0.5 * t * t;
+    p.yz *= 1.0 + 0.25 * uTail * t * (1.0 - t) - 0.5 * t * t * min(1., uTail);
     // approximate normal: radial across the tail, tilted downwind along it
     vec3 n = normalize(vec3(d.x * (1.0 - 0.8 * t), d.y, d.z));
     vec4 world = modelMatrix * vec4(p, 1.0);
@@ -1816,7 +1811,8 @@ const ATMOSPHERE_FRAGMENT = /* glsl */ `
   ${NOISE_GLSL}
   void main() {
     vec3 N = normalize(vNormalW);
-    float fres = pow(1.0 - max(dot(N, normalize(vViewDir)), 0.0), 2.2);
+    float cosine = clamp(dot(N, normalize(vViewDir)), 0., 1.);
+    float fres = pow(1. - cosine, 2.2) * smoothstep(.0, .28, cosine);
     float lit = smoothstep(-0.35, 0.45, vDir.x);
     vec3 col = mix(uColor, uHotColor, uErosion * (0.35 + 0.65 * lit));
     float alpha = uOpacity * fres * (0.25 + 0.9 * lit) * (1.0 + 0.7 * uErosion);
@@ -1876,8 +1872,8 @@ const AURORA_FRAGMENT = /* glsl */ `
     float curtain = 0.6 + 0.4 * sin(az * 7.0 + uTime * 1.3) * sin(az * 3.0 - uTime * 0.7 + 1.3);
     curtain = max(curtain, 0.2);
     vec3 col = mix(vec3(0.30, 1.0, 0.55), vec3(1.0, 0.35, 0.55), clamp(d * 0.6 + 0.35, 0.0, 1.0));
-    float I = 0.3 + 1.15 * uIntensity;
-    float a = band * night * curtain * I;
+    float I = 1.9 * uIntensity;
+    float a = band * night * curtain * I * .62;
     gl_FragColor = vec4(col * (0.7 + 1.0 * band), clamp(a, 0.0, 1.0));
     #include <colorspace_fragment>
   }
@@ -1908,6 +1904,7 @@ const PARTICLE_VERTEX = /* glsl */ `
   uniform float uFieldOn;
   uniform float uAtmR;
   uniform float uSize;
+  uniform float uSpeed;
   uniform float uBoost;
   uniform float uTail;
   uniform float uOpacity;
@@ -1919,6 +1916,8 @@ const PARTICLE_VERTEX = /* glsl */ `
   varying vec3 vColor;
   varying float vAlpha;
   varying float vSheath;
+  varying vec2 vAxis;
+  varying float vAspect;
 
   float mpRadius(float x) {
     return x >= uR0 ? 0.0 : sqrt(uC * (uR0 - x));
@@ -1929,6 +1928,7 @@ const PARTICLE_VERTEX = /* glsl */ `
 
   void main() {
     vec3 p;
+    vec3 flow = vec3(-1.,0.,0.);
     bool absorbed = false;
     vColor = uColdColor;
     vAlpha = uOpacity;
@@ -1943,6 +1943,7 @@ const PARTICLE_VERTEX = /* glsl */ `
       float travel = s * s;
       float reach = 6.0 + 8.0 * uTail;
       p = dir * (uAtmR + travel * (4.0 + 2.0 * uTail)) + vec3(-1.0, 0.0, 0.0) * travel * reach;
+      flow = dir * (4. + 2. * uTail) + flow * reach;
       float clump = 0.45 + 0.55 * smoothstep(-0.2, 0.8, sin(uPhase * 6.2832 * 3.0 + aSeed * 40.0 + aPhi * 2.0));
       vColor = mix(uColdColor, uHotColor, aDepth);
       vAlpha = uOpacity * (1.0 - s) * (0.35 + 0.65 * aDepth) * clump;
@@ -1961,6 +1962,8 @@ const PARTICLE_VERTEX = /* glsl */ `
       if (uFieldOn > 0.5) {
         float rb = mpRadius(x - uOffset * uR0);
         rho = sqrt(aRho * aRho + rb * rb);
+        // dρ/d(−x) for the same streamline used by the particle centre.
+        if (rb > 0.) flow.yz = vec2(cos(aPhi), sin(aPhi)) * uC / max(2. * rho, .01);
       } else {
         // No shield: whatever is aimed at the planet hits it on the dayside and is gone. Behind the
         // planet the wind leaves an empty wake that the flow closes again over a dozen radii, as it
@@ -1999,18 +2002,35 @@ const PARTICLE_VERTEX = /* glsl */ `
     }
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
-    gl_PointSize = clamp(uSize * uBoost * (1.0 + 1.1 * vSheath) * (110.0 / max(-mv.z, 0.001)), 1.0, 9.0);
+    // Project the local tangent, including perspective. Looking along a
+    // stream foreshortens the streak all the way down to a round point.
+    vec3 tangent = mat3(modelViewMatrix) * normalize(flow);
+    vec2 screen = tangent.xy + mv.xy * tangent.z / max(.01, -mv.z);
+    vAxis = screen / max(.0001, length(screen));
+    if (length(screen) < .0001) vAxis = vec2(1.,0.);
+    vAspect = 1. + min(6., 3.6 * min(length(screen), 1.) * sqrt(uSpeed)) * (.65 + .55 * aDepth);
+    float width = clamp(uSize * uBoost * (.90 + .42 * vSheath) * 78. / max(-mv.z, .01), 2., 6.);
+    // A wide portrait view packs more of the stream into each screen pixel.
+    float scale = clamp(projectionMatrix[1][1] / 2.4142, .54, 1.);
+    gl_PointSize = min(width * vAspect, 32.) * scale;
+    vAlpha *= (.61 + .55 * aDepth) / sqrt(max(1., uSpeed * .75));
   }
 `;
 
 const PARTICLE_FRAGMENT = /* glsl */ `
   varying vec3 vColor;
   varying float vAlpha;
+  varying vec2 vAxis;
+  varying float vAspect;
   void main() {
-    float d = length(gl_PointCoord - vec2(0.5));
-    if (d > 0.5) discard;
-    float a = smoothstep(0.5, 0.06, d);
-    gl_FragColor = vec4(vColor, a * vAlpha);
+    vec2 p = (gl_PointCoord - .5) * vec2(2.,-2.);
+    float x = dot(p,vAxis);
+    float y = dot(p,vec2(-vAxis.y,vAxis.x)) * vAspect;
+    float trail = exp(-y*y*3. - x*x*3.);
+    float core = exp(-6. * (y*y + x*x*vAspect*vAspect));
+    float glow = exp(-y*y*.65 - x*x*4.);
+    float a = (.62*trail + .6*core + .16*glow) * vAlpha;
+    gl_FragColor = vec4(mix(vColor, vec3(1.), core*.4), a);
     #include <colorspace_fragment>
   }
 `;
@@ -2054,9 +2074,69 @@ const SURFACE_FRAGMENT = /* glsl */ `
     float fade = smoothstep(-0.85, 0.55, vXHat);        // hint the dayside, dissolve down the tail
     float ring = smoothstep(0.9, 1.0, abs(sin(vUV.x * uRings * 3.14159265)));
     float meridian = smoothstep(0.9, 1.0, abs(sin(vUV.y * uMeridians * 3.14159265)));
-    float grid = max(ring, meridian) * 0.4;
-    float a = uOpacity * fade * (0.1 + 0.55 * fres + grid);
+    float grid = max(pow(ring, 8.), pow(meridian, 8.)) * .13;
+    float a = uOpacity * fade * (0.045 + 0.44 * fres + 2.15 * pow(fres, 8.) + grid);
     gl_FragColor = vec4(uColor * (0.5 + 0.6 * fres), clamp(a, 0.0, 1.0));
+    #include <colorspace_fragment>
+  }
+`;
+
+const FIELD_VERTEX = /* glsl */ `
+  attribute vec3 aStart;
+  attribute vec3 aEnd;
+  attribute vec3 aTint;
+  uniform vec2 uViewport;
+  varying vec3 vTint;
+  varying float vSide;
+  void main() {
+    vec4 a = projectionMatrix * modelViewMatrix * vec4(aStart, 1.);
+    vec4 b = projectionMatrix * modelViewMatrix * vec4(aEnd, 1.);
+    vec2 delta = (b.xy * a.w - a.xy * b.w) * uViewport;
+    vec2 normal = vec2(-delta.y, delta.x) / max(.00001, length(delta));
+    gl_Position = mix(a,b,position.x+.5);
+    vSide = position.y * 2.;
+    gl_Position.xy += normal * vSide * 10. * gl_Position.w / uViewport;
+    vTint = aTint * smoothstep(.5, 6., abs(gl_Position.w));
+  }
+`;
+
+const FIELD_FRAGMENT = /* glsl */ `
+  varying vec3 vTint;
+  varying float vSide;
+  void main() {
+    gl_FragColor = vec4(vTint, .125 * exp(-vSide*vSide*5.));
+    #include <colorspace_fragment>
+  }
+`;
+
+const CURTAIN_VERTEX = /* glsl */ `
+  uniform float uColat;
+  uniform float uWidth;
+  uniform float uTime;
+  varying vec2 vUv;
+  void main() {
+    float a = uv.x * 6.2831853;
+    float ripple = sin(6.*a + uTime) + .55*sin(11.*a - uTime) + .26*sin(23.*a + 1.5*uTime);
+    float theta = uColat + .38 * uWidth * ripple + .014 * uv.y;
+    vec3 dir = vec3(sin(theta)*cos(a),cos(theta),sin(theta)*sin(a));
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(dir * (1.015 + .054*uv.y), 1.);
+  }
+`;
+
+const CURTAIN_FRAGMENT = /* glsl */ `
+  uniform float uIntensity;
+  uniform float uTime;
+  varying vec2 vUv;
+  void main() {
+    float a = vUv.x * 6.2831853;
+    float h = vUv.y;
+    float strands = .65 + .22*sin(91.*a + uTime*2.) + .13*sin(163.*a - uTime*3.);
+    float night = .57 - .43*cos(a);
+    float arc = .68 + .32*sin(a*7. + sin(a*3. + uTime));
+    vec3 emission = mix(vec3(.035,1.,.42), vec3(.96,.08,.37), smoothstep(.24,.83,h));
+    float alpha = uIntensity * night * strands * arc * (1.-h) * smoothstep(0.,.12,h);
+    gl_FragColor = vec4(emission, alpha * 3.);
     #include <colorspace_fragment>
   }
 `;

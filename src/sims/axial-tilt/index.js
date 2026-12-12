@@ -33,7 +33,9 @@
  * The "Earth" camera travels along and keeps the Sun fixed on screen – the
  * planet-centric view in which the Sun appears to circle Earth once per year.
  */
+import { createStar, CORONA_EXTENT } from '../../lib/star.js';
 import * as THREE from 'three';
+import { fitPortrait, addSky, earthMaps, EARTH_LIGHT, LIMB } from '../../lib/space.js';
 import { createScene, visibilityPastSphere } from '../../lib/scene.js';
 import { createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, el } from '../../lib/ui.js';
 import { createViewPrefs } from '../../lib/prefs.js';
@@ -50,7 +52,7 @@ const LINE_RADIUS = EARTH_RADIUS * 1.008; // latitude circles sit just above the
 const SPIN_REV_PER_SECOND_AT_24H = 0.15; // visual spin (a 24 h day takes ≈ 6.7 s), scaled by 24 h / P
 const HEAT_SCALE_W_M2 = 550; // heat-map colour ramp saturates at this daily mean insolation
 const HIT_LAYER = 1;
-const TEXTURE_BASE = `${import.meta.env.BASE_URL}textures/`;
+
 const SPEED_RANGE = Object.freeze({ min: 1, max: 60 }); // days per second
 const CLIMATE_ROWS = 128; // latitude rows of the temperature-band and surface textures
 const VISUAL_EASE = 0.45; // s – the surface follows the climate with this lag, so tilt drags and season jumps flow instead of popping
@@ -151,40 +153,20 @@ export default function mount(container, meta) {
     cameraPosition: [0, 16, 20],
     near: 0.05,
     far: 3000,
-    stars: { count: 3000, radius: 1200 },
+    stars: false,
     controls: { minDistance: 1.8, maxDistance: 90 },
   });
   const { scene, camera, renderer, controls } = sim;
   camera.lookAt(0, 0, 0);
   const labelFont = getComputedStyle(document.documentElement).getPropertyValue('--lp-font') || 'sans-serif';
-  const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-
-  // --- textures ------------------------------------------------------------------------------
-  const loader = new THREE.TextureLoader();
-  function loadTexture(file, onLoad) {
-    loader.load(
-      TEXTURE_BASE + file,
-      (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = maxAnisotropy;
-        onLoad(tex);
-        sim.requestRender();
-      },
-      undefined,
-      () => console.warn(`[axial-tilt] texture not available: ${file} – using flat colour`),
-    );
-  }
+  disposers.push(fitPortrait(sim, viewport, 0.76));
+  addSky(sim);
 
   // --- Sun -----------------------------------------------------------------------------------------
-  const sunMaterial = new THREE.MeshBasicMaterial({ color: 0xffe0a0, toneMapped: false });
-  const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(SUN_RADIUS, 48, 32), sunMaterial);
+  const { starMesh: sunMesh, corona } = createStar(scene);
   sunMesh.name = 'sun';
-  scene.add(sunMesh);
-  loadTexture('2k_sun.jpg', (tex) => {
-    sunMaterial.map = tex;
-    sunMaterial.color.set(0xffffff);
-    sunMaterial.needsUpdate = true;
-  });
+  sunMesh.scale.setScalar(SUN_RADIUS);
+  corona.scale.setScalar(SUN_RADIUS * CORONA_EXTENT);
   const glowTexture = createGlowTexture();
   const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: 0xffc46a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
   sunGlow.scale.setScalar(SUN_RADIUS * 6);
@@ -240,11 +222,6 @@ export default function mount(container, meta) {
   tiltGroup.add(spinGroup);
   scene.add(earthPivot);
 
-  const placeholder = new THREE.DataTexture(new Uint8Array([28, 70, 150, 255]), 1, 1);
-  placeholder.colorSpace = THREE.SRGBColorSpace;
-  placeholder.needsUpdate = true;
-  const nightPlaceholder = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); // no city lights until the map arrives
-  nightPlaceholder.needsUpdate = true;
   // temperature bands: one texel row per latitude (row 0 = south pole), coloured on the −40 … +60 °C
   // ramp, with the overlay strength for that temperature in the alpha channel (see C.overlayAlpha)
   const climateData = new Uint8Array(CLIMATE_ROWS * 4);
@@ -263,9 +240,7 @@ export default function mount(container, meta) {
   surfaceTexture.needsUpdate = true;
   const earthMaterial = new THREE.ShaderMaterial({
     uniforms: {
-      uMap: { value: placeholder },
-      uNightMap: { value: nightPlaceholder },
-      uSunPos: { value: new THREE.Vector3() },
+      uSunDir: { value: new THREE.Vector3() },
       uDecl: { value: 0 },
       uSurfTex: { value: surfaceTexture },
       uSurfaceMix: { value: 0 },
@@ -281,21 +256,15 @@ export default function mount(container, meta) {
     vertexShader: EARTH_VERTEX,
     fragmentShader: EARTH_FRAGMENT,
   });
-  const earthMesh = new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS, 96, 64), earthMaterial);
+  const earthMesh = new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS, 160, 96), earthMaterial);
   earthMesh.name = 'earth';
   spinGroup.add(earthMesh);
-  loadTexture('2k_earth_daymap.jpg', (tex) => {
-    earthMaterial.uniforms.uMap.value = tex;
-  });
-  // city lights (NASA Black Marble data via Solar System Scope), shown on the night side only
-  loadTexture('2k_earth_nightmap.jpg', (tex) => {
-    earthMaterial.uniforms.uNightMap.value = tex;
-  });
+  earthMaps(sim, earthMaterial);
   const atmosphere = new THREE.Mesh(
-    new THREE.SphereGeometry(EARTH_RADIUS * 1.06, 48, 32),
+    new THREE.SphereGeometry(EARTH_RADIUS * 1.06, 160, 96),
     new THREE.ShaderMaterial({
       uniforms: {
-        uSunPos: earthMaterial.uniforms.uSunPos,
+        uSunDir: earthMaterial.uniforms.uSunDir,
         uSurfTex: earthMaterial.uniforms.uSurfTex, // the shell reads the same eased rows: warm haze along the hot latitudes
         uSurfaceMix: earthMaterial.uniforms.uSurfaceMix,
         uAxis: { value: new THREE.Vector3(0, 1, 0) }, // Earth's rotation axis in world space – the shell itself does not tilt
@@ -596,7 +565,7 @@ export default function mount(container, meta) {
     tiltGroup.updateWorldMatrix(true, false);
     tiltGroup.getWorldQuaternion(tiltQuat);
     atmosphere.material.uniforms.uAxis.value.copy(UP).applyQuaternion(tiltQuat);
-    earthMaterial.uniforms.uSunPos.value.set(0, 0, 0);
+    earthMaterial.uniforms.uSunDir.value.copy(sunDir); // parallel illumination, independent of exaggerated Earth size
     earthMaterial.uniforms.uDecl.value = declDeg * DEG;
     earthMaterial.uniforms.uHeatMix.value = state.showHeat ? 1 : 0;
     earthMaterial.uniforms.uClimateMix.value = state.showClimate ? 1 : 0;
@@ -669,6 +638,7 @@ export default function mount(container, meta) {
     tmpUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
     const earthDist = Math.max(camera.position.distanceTo(earthPos), 1e-6);
     // the corona draws over everything, so Earth standing between the camera and the Sun has to hide it
+    corona.lookAt(camera.position);
     sunCorona.material.opacity = CORONA_OPACITY * visibilityPastSphere(camera.position, sunMesh.position, earthPos, EARTH_RADIUS);
     sunCorona.visible = sunCorona.material.opacity > 0.005;
     earthHit.position.copy(earthPos);
@@ -689,7 +659,7 @@ export default function mount(container, meta) {
         // above the pin's head, on the direction the marker itself stands on
         placeTempLabel(tempLabels.pin, pinMarker.getWorldPosition(tmpPinDir).sub(earthPos).normalize(), 0.05, earthDist);
       } else {
-        placeTempLabel(tempLabels.day, dayDirWorld, 0.035, earthDist);
+        placeTempLabel(tempLabels.day, dayDirWorld, 0.082, earthDist);
         placeTempLabel(tempLabels.night, nightDirWorld, -0.058, earthDist);
       }
     }
@@ -727,7 +697,7 @@ export default function mount(container, meta) {
 
   /** Opacity of a label standing on the surface point in direction `dir`: full on the near side, dimmed – never hidden – on the far side (tmpCamDir must be current). */
   function farSideOpacity(dir) {
-    return 0.35 + 0.65 * clamp((dir.dot(tmpCamDir) + 0.2) / 0.4, 0, 1);
+    return 0.60 + 0.40 * clamp((dir.dot(tmpCamDir) + 0.2) / 0.4, 0, 1);
   }
 
   function refresh() {
@@ -824,7 +794,7 @@ export default function mount(container, meta) {
   const cameraPresets = {
     earth(duration) {
       leavePinCamera('earth');
-      tweenCamera(earthViewPosition(-1.4, 2.3, -5.6), earthPos.clone(), { duration, follow: true });
+      tweenCamera(earthViewPosition(-1.95, 1.65, -4.55), earthPos.clone(), { duration, follow: true });
     },
     overview(duration) {
       leavePinCamera('overview');
@@ -1056,6 +1026,7 @@ export default function mount(container, meta) {
     model = derive();
     updateScene();
     earthMaterial.uniforms.uTime.value += dt;
+    sunMesh.material.uniforms.uTime.value += dt;
     syncSurface(dt);
     syncCamera();
     stepTween(dt);
@@ -1475,8 +1446,6 @@ export default function mount(container, meta) {
     subsolarLabel.dispose();
     Object.values(tempLabels).forEach((label) => label.dispose());
     glowTexture.dispose();
-    placeholder.dispose();
-    nightPlaceholder.dispose();
     climateTexture.dispose();
     surfaceTexture.dispose();
     sim.dispose();
@@ -1781,12 +1750,15 @@ const NOISE_GLSL = /* glsl */ `
 `;
 
 const EARTH_VERTEX = /* glsl */ `
+  varying vec3 vEast;
   varying vec2 vUv;
   varying vec3 vWorldPos;
   varying vec3 vWorldNormal;
   varying vec3 vLocal;
   varying float vSinLat;
   void main() {
+    float longitude = uv.x * 6.28318530718;
+    vEast = normalize(mat3(modelMatrix) * vec3(sin(longitude), 0., cos(longitude)));
     vUv = uv;
     vLocal = position; // object space: the sphere spins about its local y axis, so the noise rides with the map
     vSinLat = normal.y; // … and y = sin(latitude)
@@ -1819,7 +1791,7 @@ const EARTH_VERTEX = /* glsl */ `
 const EARTH_FRAGMENT = /* glsl */ `
   uniform sampler2D uMap;
   uniform sampler2D uNightMap;   // city lights, night side only
-  uniform vec3 uSunPos;
+  uniform vec3 uSunDir;
   uniform float uDecl;      // solar declination (rad)
   uniform float uHeatMix;   // 0 = texture, 1 = insolation heat map
   uniform float uHeatScale; // insolation (fraction of S0) at which the ramp saturates
@@ -1837,6 +1809,7 @@ const EARTH_FRAGMENT = /* glsl */ `
   varying vec3 vLocal;
   varying float vSinLat;
   const float PI = 3.141592653589793;
+  ${EARTH_LIGHT}
   ${NOISE_GLSL}
   // palette in linear RGB
   const vec3 SOIL_DARK = vec3(0.16, 0.11, 0.06);
@@ -1857,7 +1830,7 @@ const EARTH_FRAGMENT = /* glsl */ `
   const vec3 CRUST = vec3(0.88, 0.86, 0.80);     // salt crust in the basins
   const vec3 DECK = vec3(0.92, 0.90, 0.86);      // the moist-greenhouse cloud deck over hot seas
   const vec3 DUST = vec3(0.72, 0.52, 0.28);      // dust veil over baked land
-  const vec3 RIM_COOL = vec3(0.25, 0.50, 1.00);
+  const vec3 RIM_COOL = vec3(0.073, 0.37, 1.00);
   const vec3 RIM_HOT = vec3(1.00, 0.80, 0.55);
   const vec3 SEABED = vec3(0.075, 0.058, 0.042);
   const vec3 SEABED_PALE = vec3(0.26, 0.20, 0.13);
@@ -1897,11 +1870,11 @@ const EARTH_FRAGMENT = /* glsl */ `
   void main() {
     vec3 p = normalize(vLocal);
     vec3 N = normalize(vWorldNormal);
-    vec3 L = normalize(uSunPos - vWorldPos);
+    vec3 L = uSunDir;
     vec3 V = normalize(cameraPosition - vWorldPos);
     float ndl = dot(N, L);
     float day = smoothstep(-0.03, 0.10, ndl);
-    vec3 base = texture2D(uMap, vUv).rgb;
+    vec3 base = uLoaded ? texture2D(uMap, vUv).rgb : vec3(.01,.06,.30);
     float sinLat = clamp(vSinLat, -1.0, 1.0);
     float lat = asin(sinLat);
     float v = lat / PI + 0.5; // texture row of this latitude (row 0 = south pole)
@@ -2050,9 +2023,11 @@ const EARTH_FRAGMENT = /* glsl */ `
     vec3 surf = mix(base, conditioned, uSurfaceMix);
 
     // --- lighting ---------------------------------------------------------------------------------------
-    vec3 dayColor = surf * (0.10 + 1.05 * clamp(ndl, 0.0, 1.0));
-    vec3 nightColor = surf * vec3(0.030, 0.040, 0.075);
-    vec3 color = mix(nightColor, dayColor, day);
+    float open = (1. - land) * (1. - uSurfaceMix * max(seaIce, max(dried, fog)));
+    float hot = hotAir * uSurfaceMix;
+    float cloudCover = (1. - hot) * (1. - max(uHeatMix, uClimateMix)) * (1. - iceAny * uSurfaceMix);
+    vec3 color = lightEarth(surf, N, L, V, vec3(1.65), open, 1., cloudCover,
+                            mix(RIM_COOL, RIM_HOT, hot), mix(1., lights, uSurfaceMix));
 
     // the insolation heat map
     float heatT = clamp(q / uHeatScale, 0.0, 1.0);
@@ -2078,21 +2053,6 @@ const EARTH_FRAGMENT = /* glsl */ `
       color += vec3(0.92, 0.95, 1.0) * gust * iceAny * 0.22 * (0.2 + 0.8 * day) * uSurfaceMix;
     }
 
-    // city lights, fading in across the terminator – only where the latitude is livable all year
-    color += texture2D(uNightMap, vUv).rgb * (1.0 - day) * 1.6 * mix(1.0, lights, uSurfaceMix);
-
-    // glints: the Sun on open water – a bright core in a soft halo, as the waves spread it – a little on sea ice, none on dry sea floor
-    vec3 H = normalize(L + V);
-    float open = (1.0 - land) * (1.0 - seaIce) * (1.0 - dried) * (1.0 - fog);
-    float ndh = clamp(dot(N, H), 0.0, 1.0);
-    float spec = (0.55 * pow(ndh, 260.0) + 0.10 * pow(ndh, 24.0)) * step(0.0, ndl) * (1.0 - dust);
-    color += vec3(1.0, 0.95, 0.85) * spec * uSurfaceMix * (open + 0.35 * seaIce * (1.0 - land));
-
-    // thin atmospheric rim – blue, turning to a warm, brighter haze where the air is loaded with vapour and dust
-    float hotRim = hotAir * uSurfaceMix;
-    float rim = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 3.0);
-    color += mix(RIM_COOL, RIM_HOT, hotRim) * rim * (0.15 + 0.5 * day) * (1.0 + 0.9 * hotRim);
-
     gl_FragColor = vec4(color, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -2116,7 +2076,8 @@ const ATMOSPHERE_VERTEX = /* glsl */ `
  * it thickens into the warm, bright haze of an air full of vapour and dust.
  */
 const ATMOSPHERE_FRAGMENT = /* glsl */ `
-  uniform vec3 uSunPos;
+  ${LIMB}
+  uniform vec3 uSunDir;
   uniform sampler2D uSurfTex; // R = seasonal mean per latitude row (encoded), as in the Earth shader
   uniform float uSurfaceMix;
   uniform vec3 uAxis;         // Earth's rotation axis, world space
@@ -2126,16 +2087,14 @@ const ATMOSPHERE_FRAGMENT = /* glsl */ `
   void main() {
     vec3 N = normalize(vWorldNormal);
     vec3 V = normalize(cameraPosition - vWorldPos);
-    vec3 L = normalize(uSunPos - vWorldPos);
+    vec3 L = uSunDir;
     float sinLat = clamp(dot(N, uAxis), -1.0, 1.0);
     float tC = texture2D(uSurfTex, vec2(0.5, asin(sinLat) / PI + 0.5)).r * ${glslFloat(SURF.tempRangeC.max - SURF.tempRangeC.min)} + ${glslFloat(SURF.tempRangeC.min)};
     float hot = max(${hotRamp(SURF.scorch)}, ${hotRamp(SURF.dry)}) * uSurfaceMix;
-    // back-face shell: the rim is where the normal is perpendicular to the view direction; the haze broadens it
-    float rim = pow(clamp(1.0 + dot(N, V), 0.0, 1.0), mix(2.5, 1.8, hot));
-    float lit = 0.25 + 0.75 * smoothstep(-0.3, 0.3, dot(N, L));
-    vec3 color = mix(vec3(0.35, 0.6, 1.0), vec3(1.0, 0.78, 0.50), hot) * rim * lit * 0.9 * (1.0 + 1.2 * hot);
-    gl_FragColor = vec4(color, rim * (0.9 + 0.3 * hot));
-    #include <tonemapping_fragment>
+    float depth = atmosphereDepth(N, V, 1.06);
+    float lit = smoothstep(-.3, .25, dot(N, L));
+    vec3 color = mix(vec3(.09,.4,1.), vec3(1.,.56,.21), hot);
+    gl_FragColor = vec4(color, depth * (.14 + .86 * lit) * (1. + hot));
     #include <colorspace_fragment>
   }
 `;
