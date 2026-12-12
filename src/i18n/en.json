@@ -18,7 +18,7 @@
   },
   "home": {
     "heading": "Simulations",
-    "intro": "Explore how our planet works: rotation, tilt, orbit and more – interactively and in 3D. Choose a module to begin.",
+    "intro": "Explore Earth’s seasons, its magnetic shield and its place in the Milky Way.",
     "open": "Open simulation",
     "workInProgress": "Work in progress",
     "comingSoon": "Coming soon"
@@ -27,6 +27,8 @@
     "title": "Controls",
     "collapse": "Collapse controls",
     "expand": "Expand controls",
+    "cinema": "Cinema view",
+    "leaveCinema": "Exit cinema view (Esc)",
     "cameraNext": "Next camera view",
     "resetAll": "Reset all settings",
     "resetControl": "Reset to default",
@@ -679,6 +681,7 @@
         "camera": "Camera",
         "cameraSide": "Side",
         "cameraPolar": "Polar",
+        "cameraAtmosphere": "Atmosphere",
         "cameraTail": "Tail",
         "timeLapse": "Time lapse",
         "timeLapseValue": "1 s = {n}",

@@ -100,7 +100,8 @@ export function createScene({
     inTick = true;
     timer.update(timestamp);
     const shouldAnimate = animating();
-    const dt = shouldAnimate ? Math.min(timer.getDelta(), MAX_DELTA) : 0;
+    // A queued frame can predate timer.reset() at startup or resume.
+    const dt = shouldAnimate ? THREE.MathUtils.clamp(timer.getDelta(), 0, MAX_DELTA) : 0;
     if (shouldAnimate) {
       elapsed += dt;
       for (const cb of frameCallbacks) cb(dt, elapsed);

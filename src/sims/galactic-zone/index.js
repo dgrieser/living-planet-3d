@@ -3,8 +3,8 @@
  * Milky Way the Sun lives, and why that is a favourable place.
  *
  * Scene (one unit = 1 kly, the galactic plane is y = 0, +y is the north galactic pole):
- *  - A schematic barred spiral built from ~50 000 GPU points in a single
- *    THREE.Points: bar + bulge, four logarithmic arms (two major, two minor), the
+ *  - A schematic barred spiral built from up to 105 000 GPU points in two
+ *    passes around the dust: bar + bulge, four logarithmic arms (two major, two minor), the
  *    Orion spur that carries the Sun, pink HII regions strung along the arm cores
  *    and a smooth exponential disc. Point positions, colours and sizes are
  *    generated once in ./model.js; per frame only a few uniforms change.
@@ -44,11 +44,15 @@
  * Everything quantitative lives in ./model.js; this module maps it to pixels.
  */
 import * as THREE from 'three';
+import { addCinema } from '../../lib/cinema.js';
+import { addOptics } from '../../lib/optics.js';
+import { fitPortrait, addSky } from '../../lib/space.js';
 import { createScene } from '../../lib/scene.js';
 import { createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, el } from '../../lib/ui.js';
 import { createViewPrefs } from '../../lib/prefs.js';
 import { t, bindText, bindAttr, onLanguageChange, formatNumber } from '../../lib/i18n.js';
 import * as M from './model.js';
+import { createDisc, createInterior } from './disc.js';
 
 const KEYS = 'sims.galacticZone';
 const HIT_LAYER = 1;
@@ -56,10 +60,10 @@ const HIT_LAYER = 1;
 /** Adjust the picture here – e.g. `createConfig({ zone: { innerKly: 15, outerKly: 30 } })`. */
 const CONFIG = M.createConfig({});
 
-const POINT_COUNT = 50000;
+const POINT_COUNT = 105000;
 const POINT_COUNT_SMALL = 30000; // phones: fewer points keeps the rotation smooth
-const HAZE_COUNT = 4000;
-const HAZE_COUNT_SMALL = 2000;
+const HAZE_COUNT = 12500;
+const HAZE_COUNT_SMALL = 4200;
 const DUST_COUNT = 6000;
 const DUST_COUNT_SMALL = 3000;
 const TIME_MAX_MYR = 2 * CONFIG.patternPeriodMyr; // the timeline covers two pattern rotations
@@ -93,7 +97,7 @@ const DUST_TINT = new THREE.Color(0.58, 0.48, 0.38);
  */
 const DUST_COLUMN_MAX = 5;
 /** Blur of the dust column buffer (in its texels) once the view is nearly edge-on. */
-const DUST_BLUR_TEXELS = 2;
+const DUST_BLUR_TEXELS = 0.85;
 /** Effective vertical σ (kly) of the dust layer the stars are split around: cloud scatter plus the clouds' own height. */
 const DUST_LAYER_SIGMA = 0.45;
 
@@ -113,7 +117,7 @@ const VIEW_DEFAULTS = Object.freeze({
 
 // dead centre on the galactic centre – the panel is made room for by shifting the
 // projection instead (see panelShiftPx below), which leaves the camera where it belongs
-const CAMERA_OVERVIEW = Object.freeze({ position: [0, 104, 82], target: [0, 0, 0] });
+const CAMERA_OVERVIEW = Object.freeze({ position: [44, 60, 86], target: [0, 0, 0] });
 /**
  * Sun preset: down at the Sun's own height, a step outside it, looking back at it along the
  * radius – the disc lies across the frame as the band we see from Earth and the bulge glows
@@ -175,16 +179,13 @@ export default function mount(container, meta) {
     fov: 45,
     near: 0.1,
     far: 6000,
-    stars: { count: 1400, radius: 2600 },
+    stars: false,
     controls: { minDistance: 0.8, maxDistance: 700 },
   });
   const { scene, camera, renderer, controls } = sim;
-  const starfield = scene.getObjectByName('starfield');
-  if (starfield) {
-    starfield.material.size = 1.0;
-    starfield.material.opacity = 0.35; // from outside the Milky Way the background is faint distant galaxies
-    starfield.renderOrder = -1; // before the haze, so the dust can dim it too
-  }
+  disposers.push(fitPortrait(sim, viewport, 1.04));
+  addOptics(sim, 1.25);
+  addSky(sim, { brightness: 0.4, milkyWay: false });
   controls.target.set(...CAMERA_OVERVIEW.target);
   controls.update();
   const labelFont = getComputedStyle(document.documentElement).getPropertyValue('--lp-font') || 'sans-serif';
@@ -198,12 +199,13 @@ export default function mount(container, meta) {
   pointGeometry.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
   pointGeometry.setAttribute('aColor', new THREE.BufferAttribute(data.colors, 3));
   pointGeometry.setAttribute('aSize', new THREE.BufferAttribute(data.sizes, 1));
+  pointGeometry.setAttribute('aKind', new THREE.BufferAttribute(data.kinds, 1));
   pointGeometry.setAttribute('aPhase', new THREE.BufferAttribute(data.phases, 1));
   const pointUniforms = {
     uTime: { value: 0 },
     uPixelRatio: { value: renderer.getPixelRatio() },
-    uSizeScale: { value: 1.8 },
-    uOpacity: { value: 0.8 },
+    uSizeScale: { value: 2.45 },
+    uOpacity: { value: isSmallScreen ? 0.63 : 0.42 },
     uDustSigma: { value: DUST_LAYER_SIGMA },
     uDustRadius: { value: CONFIG.dust.discToKly },
     uDustSplit: { value: 0 },
@@ -234,8 +236,19 @@ export default function mount(container, meta) {
   galaxy.add(pointsBehind, pointsInFront);
 
   // --- haze: unresolved starlight (additive billboards, drawn under the stars) -----------------------
+  // Share one mipmapped noise tile between the dust and unresolved stars.
+  // Its coordinates are fixed in the rotating disc, so the detail survives camera flights.
+  const random = M.createRandom(1947);
+  const noise = new THREE.DataTexture(Uint8Array.from({ length: 256 * 256 }, () => random() * 256),
+    256, 256, THREE.RedFormat);
+  noise.wrapS = noise.wrapT = THREE.RepeatWrapping;
+  noise.magFilter = THREE.LinearFilter;
+  noise.minFilter = THREE.LinearMipmapLinearFilter;
+  noise.generateMipmaps = true;
+  noise.needsUpdate = true;
+  disposers.push(() => noise.dispose());
   const hazeData = M.generateHaze(CONFIG, hazeCount);
-  const hazeUniforms = { uOpacity: { value: 0.07 }, uFade: { value: 1 } };
+  const hazeUniforms = { uNoise: { value: noise }, uOpacity: { value: isSmallScreen ? 0.111 : 0.049 }, uFade: { value: 1 } };
   const haze = createBillboardCloud({
     count: hazeData.count,
     attributes: { aOffset: [hazeData.positions, 3], aColor: [hazeData.colors, 3], aSize: [hazeData.sizes, 1], aFlat: [hazeData.flats, 1] },
@@ -250,11 +263,12 @@ export default function mount(container, meta) {
     }),
   });
   haze.mesh.renderOrder = 0;
-  galaxy.add(haze.mesh);
+  const interior = createInterior(CONFIG, noise, hazeUniforms.uFade);
+  galaxy.add(haze.mesh, createDisc(CONFIG, noise, hazeUniforms.uFade), interior);
 
   // --- dust lanes: extinction (optical depth buffer + one transmission pass) ------------------------
   const dustData = M.generateDust(CONFIG, dustCount);
-  const dustUniforms = { uFade: { value: 1 }, uStrength: { value: 0.6 } };
+  const dustUniforms = { uNoise: { value: noise }, uFade: { value: 1 }, uStrength: { value: 0.87 } };
   const dust = createDustExtinction({
     renderer,
     follow: galaxy,
@@ -269,10 +283,10 @@ export default function mount(container, meta) {
 
   // --- nucleus: the bright, warm centre (world-sized sprites, tone mapped with the points) ------------
   const glowTexture = createGlowTexture();
-  const nucleusGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: COLORS.nucleus, transparent: true, opacity: 0.2, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
-  nucleusGlow.scale.set(9, 9, 1);
-  const nucleusCore = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: 0xfff0d0, transparent: true, opacity: 0.22, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
-  nucleusCore.scale.set(2.4, 2.4, 1);
+  const nucleusGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: COLORS.nucleus, transparent: true, opacity: 0.54, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
+  nucleusGlow.scale.set(25, 25, 1);
+  const nucleusCore = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: 0xfff0d0, transparent: true, opacity: 0.75, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending }));
+  nucleusCore.scale.set(5, 5, 1);
   nucleusGlow.renderOrder = 0;
   nucleusCore.renderOrder = 0;
   scene.add(nucleusGlow, nucleusCore);
@@ -292,6 +306,7 @@ export default function mount(container, meta) {
   }
   globularGeometry.setAttribute('aColor', new THREE.BufferAttribute(globularColors, 3));
   globularGeometry.setAttribute('aSize', new THREE.BufferAttribute(globularData.sizes, 1));
+  globularGeometry.setAttribute('aKind', new THREE.BufferAttribute(new Uint8Array(globularData.count), 1));
   globularGeometry.setAttribute('aPhase', new THREE.BufferAttribute(globularPhases, 1));
   const globulars = new THREE.Points(globularGeometry, pointMaterial);
   globulars.frustumCulled = false;
@@ -427,6 +442,7 @@ export default function mount(container, meta) {
     // (uDustSplit, full inside the disc) already keeps the nearby stars in front of it
     const camHeight = Math.abs(camera.position.y);
     hazeUniforms.uFade.value = clamp((camHeight - 1.0) / 10, 0.12, 1);
+    interior.visible = hazeUniforms.uFade.value < 0.96;
     dustUniforms.uFade.value = clamp((camHeight - 1.0) / 12, 0.4, 1);
     pointUniforms.uDustSplit.value = 1 - smoothstep(2, 10, camHeight);
     const near = clamp(camDist * 0.01, 0.05, 4);
@@ -696,6 +712,7 @@ export default function mount(container, meta) {
   container.append(panel.el);
   viewShift.attach(panel);
   disposers.push(viewShift.dispose);
+  disposers.push(addCinema(sim, panel, viewShift, [orbitRing, sunCore, sunGlow]));
 
   // --- on-canvas: schematic badge, tooltip, hint ---------------------------------------------------
   const badge = el('div', 'lp-schematic-badge', { role: 'note' });
@@ -1456,6 +1473,7 @@ const GALAXY_VERTEX = /* glsl */ `
   attribute vec3 aColor;
   attribute float aSize;
   attribute float aPhase;
+  attribute float aKind;
   uniform float uTime;
   uniform float uPixelRatio;
   uniform float uSizeScale;
@@ -1514,8 +1532,28 @@ const GALAXY_VERTEX = /* glsl */ `
     // stars do not scintillate in space – a very faint shimmer only keeps the picture alive
     float twinkle = 0.95 + 0.05 * sin(uTime * 1.7 + aPhase * 6.28318530718);
     float px = aSize * uSizeScale * twinkle * (90.0 / d);
-    gl_PointSize = clamp(px, 1.0, 9.0) * uPixelRatio;
-    vColor = aColor;
+    // More saturated colours in unresolved populations compensate for additive stacking.
+    bool nebula = aKind == ${M.KIND.hii}.0;
+    bool bulge = aKind == ${M.KIND.bulge}.0;
+    bool young = aKind == ${M.KIND.arm}.0 || aKind == ${M.KIND.spur}.0;
+    vec3 tint = young ? vec3(.34,.65,1.) : vec3(1.,.72,.42);
+    if (nebula) tint = vec3(1.,.045,.3);
+    vColor = aColor * tint;
+    gl_PointSize = clamp(px, 1.4, 12.) * uPixelRatio;
+    // The nucleus contains thousands of unresolved sources per pixel.
+    if (bulge) weight *= .006 + .38 * smoothstep(0.,8.,length(position));
+    // A group of young stars illuminates a common cloud complex.
+    if (nebula || young) {
+      float cluster = sin(dot(position.xz,vec2(.55,.22))) * sin(dot(position.xz,vec2(.17,.61)));
+      weight *= mix(.24,1.15,smoothstep(-.6,.7,cluster));
+    }
+    if (nebula) weight *= .78;
+    weight *= mix(.43, 1.5, smoothstep(6.,35.,length(position.xz)));
+    weight *= .28 + 1.45 * aPhase * aPhase;
+    // Maintain contrast at the wider angles used for portrait layouts.
+    weight *= clamp(projectionMatrix[1][1] / 2.4142, .52, 1.);
+    // Rare luminous associations have a broader point-spread function.
+    gl_PointSize *= 1. + 1.25 * smoothstep(.975,1.,aPhase);
     // near fade: points passing within a few hundred light-years of the camera dissolve
     vAlpha = weight * uOpacity * twinkle * smoothstep(0.3, 2.5, d) * (px > 9.0 ? 9.0 / px : 1.0);
   }
@@ -1527,10 +1565,9 @@ const GALAXY_FRAGMENT = /* glsl */ `
   void main() {
     float d = length(gl_PointCoord - vec2(0.5));
     if (d > 0.5) discard;
-    // sharp core with a faint wider halo, like a slightly defocused star image
-    float core = smoothstep(0.5, 0.04, d);
-    float a = core * core * 0.85 + 0.15 * (1.0 - smoothstep(0.1, 0.5, d));
-    gl_FragColor = vec4(vColor * (0.5 + 0.6 * (1.0 - 2.0 * d)), a * vAlpha);
+    float core = exp(-48. * d * d);
+    float halo = exp(-13. * d * d);
+    gl_FragColor = vec4(vColor, (core + .20 * halo) * vAlpha);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }
@@ -1553,7 +1590,8 @@ const BILLBOARD_VERTEX_COMMON = /* glsl */ `
   attribute float aFlat;
   varying vec2 vUv;
   varying float vNear;
-  vec4 billboard() {
+  varying vec2 vDisc;
+  vec4 billboard(float hazeExtent) {
     vec4 centre = modelViewMatrix * vec4(aOffset, 1.0);
     float d = length(centre.xyz);
     vNear = smoothstep(3.0, 8.0, d);
@@ -1568,13 +1606,25 @@ const BILLBOARD_VERTEX_COMMON = /* glsl */ `
     vec3 axis2 = cross(axis1, dir); // axis1 × axis2 points back at the camera, so the quad is front-facing
     float c = dot(axis2, pole);
     float extent = sqrt(max(1.0 - c * c * (1.0 - aFlat * aFlat), 0.0));
-    vec3 p = centre.xyz + (position.x * axis1 + position.y * extent * axis2) * aSize;
+    vec3 p = centre.xyz + (position.x * axis1 + position.y * extent * axis2) * aSize * hazeExtent;
+    vec3 local = aOffset + (p - centre.xyz) * mat3(modelViewMatrix);
+    vDisc = local.xz;
     return projectionMatrix * vec4(p, 1.0);
   }
 `;
 
 /** Soft radial profile on the unit quad (position.xy in −0.5…0.5): a Gaussian that reaches zero at the edge. */
 const BILLBOARD_PROFILE = /* glsl */ `
+  varying vec2 vDisc;
+  uniform sampler2D uNoise;
+  float structure() {
+    vec2 p = vDisc * .006;
+    vec2 warp = vec2(texture2D(uNoise,p*.43).r,texture2D(uNoise,p*.43+.37).r);
+    p += warp * .008;
+    float density = .5 * texture2D(uNoise,p).r + .3 * texture2D(uNoise,p*2.7).r
+                  + .2 * texture2D(uNoise,p*7.4).r;
+    return smoothstep(.19, .81, density);
+  }
   float profile(vec2 uv) {
     float r2 = dot(uv, uv) * 4.0;
     return clamp((exp(-4.5 * r2) - 0.0111) / 0.9889, 0.0, 1.0);
@@ -1586,8 +1636,19 @@ const HAZE_VERTEX = /* glsl */ `
   attribute vec3 aColor;
   varying vec3 vColor;
   void main() {
-    gl_Position = billboard();
-    vColor = aColor;
+    gl_Position = billboard(1.42);
+    // Broader unresolved blue light around young associations. The old
+    // stellar bar glows amber, attenuated where its projected density peaks.
+    bool young = aColor.b > aColor.r;
+    float r = length(aOffset.xz);
+    vColor = aColor * (young ? vec3(.12,.45,1.35) : vec3(1.,.50,.24));
+    // Projected density rises sharply inwards in this exponential disc.
+    vNear *= mix(.13, 1.6, smoothstep(5.,37.,r));
+    if (aFlat > .7) vNear *= .30;
+    else if (!young) vNear *= .70;
+    if (young) {
+      vNear *= (.1 + 1.95 * fract(aOffset.z * 12.35)) * mix(1.45, .68, smoothstep(13.,32.,r));
+    }
   }
 `;
 
@@ -1600,6 +1661,7 @@ const HAZE_FRAGMENT = /* glsl */ `
   ${BILLBOARD_PROFILE}
   void main() {
     float a = profile(vUv) * uOpacity * uFade * vNear;
+    a *= .32 + 1.48 * structure();
     gl_FragColor = vec4(vColor, a);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -1611,7 +1673,7 @@ const DUST_VERTEX = /* glsl */ `
   attribute float aStrength;
   varying float vStrength;
   void main() {
-    gl_Position = billboard();
+    gl_Position = billboard(1.);
     vStrength = aStrength;
   }
 `;
@@ -1627,6 +1689,7 @@ const DUST_DENSITY_FRAGMENT = /* glsl */ `
   ${BILLBOARD_PROFILE}
   void main() {
     float k = profile(vUv) * vStrength * uStrength * uFade * vNear;
+    k *= .27 + 1.65 * structure();
     gl_FragColor = vec4(vec3(k * uColumnScale), 1.0);
   }
 `;

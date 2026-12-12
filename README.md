@@ -4,6 +4,15 @@ Educational, bilingual (English / German) interactive 3D astronomy simulations b
 
 **Live demo:** <https://dgrieser.github.io/living-planet-3d/>
 
+In the four published simulations, choose the **expand** icon beside the camera for **Cinema view**.
+Drag to orbit, scroll or pinch to zoom, then press **Esc** or the corner button to restore the controls.
+
+The planet shaders use terrain normals, two moving cloud layers, projected shadows, ocean glint
+and approximate atmospheric scattering. A multiscale glow pass samples the visible image before
+labels are drawn. Plasma arches on the star and auroral curtains on Earth illustrate activity.
+The planet views combine a Milky Way panorama with synthetic stars. The galaxy renders its own
+stellar populations. These effects are illustrative and cannot predict weather or guide navigation.
+
 ## Getting started
 
 ```bash
@@ -45,6 +54,10 @@ src/
                      starfield, resize, delta-time loop, tab-hidden pause,
                      prefers-reduced-motion handling, setViewShift() (slides the
                      picture sideways out from under an overlaying panel)
+  lib/space.js       sky, portrait framing, Earth textures and lighting for the published simulations
+  lib/star.js        shared animated photosphere, prominences and corona
+  lib/cinema.js      viewport controls and guide visibility
+  lib/optics.js      glare and lens shading for the published simulations
   lib/webgl.js       WebGL availability check (no Three.js import)
   sims/index.js      simulation registry (lazy-loaded modules)
   sims/<name>/       one folder per simulation
@@ -59,10 +72,10 @@ src/
   sims/magnetosphere/ physics.js (ram pressure, magnetopause standoff, Shue boundary, dipole lines,
                      field-line deformation, streamlines, Kp-style index, aurora oval, and the world on the
                      geological clock: energy-limited stripping, volcanic CO₂ vs. weathering, grey greenhouse
-                     + Budyko ice line with hysteresis, triple point, airless world, radiation – pure JS), index.js
+                     + Budyko ice line with hysteresis, triple point, airless world, radiation – pure JS), trails.js, escape.js, index.js
   sims/galactic-zone/ model.js (config object with zone edges, Sun's orbit, metallicity gradient, log-spiral
-                     arms, seeded 50 000-point galaxy generator, haze / dust-lane / globular-cluster generators,
-                     "life on Earth" neighbourhood scalings – pure JS), index.js
+                     arms, seeded galaxy generator, haze / dust-lane / globular-cluster generators,
+                     "life on Earth" neighbourhood scalings – pure JS), disc.js, index.js
   sims/earth/        Living Earth (work in progress, see below): clock.js (simTime, rate, derived mode,
                      local time – pure JS), ephemeris.js (Sun & Moon topocentric and in ECEF, rise/set, phase;
                      wraps astronomy-engine – pure JS), geodesy.js (WGS84 ↔ ECEF, ENU, UTM 32N, ETRF2020 ↔
@@ -157,13 +170,11 @@ finds their way around the next:
 
 ### The buttons in the panel header
 
-Every simulation's panel header carries two icon-only buttons next to the collapse chevron –
-the overall reset (the circle arrow) and the camera – and both are there whether the panel is
-open or collapsed, so neither is ever more than one press away.
-
-All three share one look (`.lp-panel__action`): the same border and the same muted glyph, in
-every state, so the row reads as a row and no button shouts over its neighbours. Hover is the
-one thing that sets a button apart, and only while the pointer is on it.
+Reset, camera and the collapse chevron stay accessible when the panel is collapsed.
+The four published simulations also have a **Cinema view** button. It hides the panel,
+header, labels and guide lines while keeping interactive controls and the simulation clock
+in their current state. The exit button stays in the top corner. These buttons share the
+`.lp-panel__action` style.
 
 The **reset** is the one button that puts *everything* back: the simulation's parameters and
 the remembered display settings alike. It is wired up with one option, and the simulation's
@@ -176,9 +187,8 @@ const panel = createPanel({ onToggle: () => viewShift.sync(), onReset: reset, ca
 The **camera** button steps through the views. It
 is there whether the panel is open or collapsed – so the views stay one press away while the
 panel is out of the way. Each press steps to the next view in the simulation's list and the
-header names it for about two seconds, in place of the "Controls" title, before fading back –
-which is the only feedback it gives, since none of the three buttons carries a state of its
-own (see below). The panel keeps no camera state either: the simulation reports every change –
+header names it for about two seconds, in place of the "Controls" title, before fading back.
+The panel tracks the camera through the changes reported by the simulation –
 its own preset row, a click in the scene, a reset – so the cycle stays in step, and a view the
 visitor set up by hand simply leaves it where the last preset left it, with the next press
 carrying on from there. One list per simulation wires it up:
@@ -230,7 +240,7 @@ disposers.push(viewShift.dispose);
 | `solar-orbit` | Earth's orbit & the habitable zone | All 8 planets from JPL Keplerian elements (1800–2050), habitable-zone annulus (0.95–1.68 AU, shared with the habitable-zone simulation), Earth highlight, hypothetical e = 0.3 orbit, true/visual scale, date picker, camera presets, bilingual planet info cards. |
 | `moon-tides` | The Moon & the tides | Two linked views: (A) ocean shell displaced by the equilibrium tide of Moon + optional Sun (spring/neap), adjustable Moon distance 0.5–2× with 1/r³ bulge scaling, rotating Earth with a tide-gauge strip chart; (B) precessing, gently nodding axis with the Moon vs. a clearly flagged schematic chaotic wobble (0–60°) after "Remove Moon". Bilingual moon-size comparison table. |
 | `magnetosphere` | Earth's magnetosphere | Earth with the shader day/night terminator and city lights of the other simulations, dipole field lines (56 curves, L = 2–10) confined below the Shue magnetopause on the dayside and stretched into a magnetotail on the night side, 10 000 GPU solar-wind particles deflecting around the boundary, translucent bow-shock and magnetopause paraboloids, emissive auroral ovals whose radius follows the Kp-style index, density (0–100 cm⁻³) and speed (0–2000 km/s) sliders, "Launch CME" event with a space-weather readout in the panel (Kp, storm phase, boundary distances, aurora reach, geostationary exposure), a "magnetic field off" mode and a "remove the atmosphere" button that run a geological clock (10 kyr–1 Gyr per second, scrubbable) over the air budget: the wind strips at an energy-limited rate ∝ n·v³, volcanoes add CO₂ against the weathering thermostat (the whole carbon cycle switchable, for the fixed-inventory path), the climate cools and freezes over as the greenhouse goes and thaws again once enough CO₂ has built up, below the triple point the oceans boil, freeze and sublimate to the poles while the ground rusts and takes the Moon's radiation – with a readout of pressure and composition, the three flows, temperature, cosmic-ray dose, ice and ocean state. |
-| `galactic-zone` | The galactic habitable zone | Schematic barred spiral Milky Way from 50 000 GPU points (bar + bulge, four logarithmic arms, Orion spur, HII regions, exponential disc) under a haze of unresolved starlight, with dust lanes as Beer–Lambert extinction on the concave arm edges, a warm nucleus glow and 150 globular clusters in the halo; translucent green habitable annulus (13 000–33 000 ly, configurable), red "hostile core" and blue-grey metal-poor overlays with bilingual hover tooltips, pulsing Sun marker at 27 000 ly with a camera flight from the overview into the Sun's neighbourhood (click the Sun or the galactic centre to fly to either view), what-if radius slider with zone status / period / supernova-hazard / heavy-element readouts and a "Conditions in the solar system" box that explains in prose, against today's Earth as the reference, the odds of ozone-damaging supernovae and comet-shower passages, whether the Sun would cross spiral arms here, and what a solar system born here would have got in terms of a Jupiter and radiogenic heat, 230 Myr orbit timeline with play button, arm labels, clearly flagged as schematic. |
+| `galactic-zone` | The galactic habitable zone | Schematic barred spiral Milky Way from up to 105 000 GPU points (bar + bulge, four logarithmic arms, Orion spur, HII regions, exponential disc) under a haze of unresolved starlight, with dust lanes as Beer–Lambert extinction on the concave arm edges, a warm nucleus glow and 150 globular clusters in the halo; translucent green habitable annulus (13 000–33 000 ly, configurable), red "hostile core" and blue-grey metal-poor overlays with bilingual hover tooltips, pulsing Sun marker at 27 000 ly with a camera flight from the overview into the Sun's neighbourhood (click the Sun or the galactic centre to fly to either view), what-if radius slider with zone status / period / supernova-hazard / heavy-element readouts and a "Conditions in the solar system" box that explains in prose, against today's Earth as the reference, the odds of ozone-damaging supernovae and comet-shower passages, whether the Sun would cross spiral arms here, and what a solar system born here would have got in terms of a Jupiter and radiogenic heat, 230 Myr orbit timeline with play button, arm labels, clearly flagged as schematic. |
 | `habitable-zone` | The habitable zone | Adjustable star set by its two physical properties – effective temperature (2600–7200 K) and radius, with the luminosity following from `L = R²T⁴`, so it can be pulled off the main sequence into a subgiant or a giant – with M/K/G/F presets, a colour-accurate photosphere (granulation, sunspots, faculae, limb darkening, flares on M dwarfs) and an animated corona, dragged up and down (mouse or touch) for its type, carrying temperature, size and brightness together along the main sequence, with a slider to inflate it off that sequence into a subgiant or giant; draggable planet (0.1–5 AU, grabbed by its offset and eased towards the pointer) that spins and morphs from T_eq between a snowball (sea ice with refrozen leads, snow-covered continents, blowing snow), the real Earth (day map + city lights on the night side, as in axial-tilt) and a Venus-like cloud world that burns off into a lava world — and morphs as a climate does, the ice closing in from the poles and the scorched ground spreading from the equator behind a ragged front with steam where the oceans boil, ending in a crust of drifting plates over convecting lava seas with flaring vents; live Kopparapu zone (T_eff-dependent flux limits, so the zone is not a plain √L scaling) with a master toggle and flat-annulus / 3D-shell sub-toggles, three camera modes on one row — "planet" (the one it opens on) rides along with the planet for a close-up with the star in the distance behind it, "frame zone" keeps star, planet and zone in view by itself (re-framing on pointer up / touch release), "overview" hands the camera back — Kelvin / °C / both unit switch for star and planet, evolution mode ageing a Sun-like star 0–10 Gyr, orbit grid, temperature labels, an overall speed slider (0–5×) that scales every animated element, bilingual physics card. |
 
 ### axial-tilt notes
@@ -248,7 +258,7 @@ disposers.push(viewShift.dispose);
   B = 2.09, C = 3.8 W/m²/K; albedo 0.31 → 0.62 where the annual mean would drop below 0 °C; seasonal excursion
   damped to 60 %). The day–night swing scales with √(P/24 h) and vanishes during polar day/night.
 - The night side shows real city lights (NASA Black Marble data via Solar System Scope's
-  `2k_earth_nightmap.jpg`, CC BY 4.0): the Earth shader adds the night map scaled by the complement of its
+  2K and 4K Earth night maps, CC BY 4.0): the Earth shader adds the night map scaled by the complement of its
   day factor, so the lights fade in across the terminator and vanish in daylight.
 - The temperature bands are a 1 × 128 `DataTexture` (one texel row per latitude) sampled by the Earth shader
   at the fragment's latitude: each row is coloured by the seasonal-mean temperature of the energy-balance model
@@ -468,8 +478,8 @@ disposers.push(viewShift.dispose);
   and out under a finger; a 6 % tolerance suppresses pointless tweens. Stellar evolution has no pointer to
   wait for, so playback re-frames itself with a wider 30 % tolerance, as does a window resize.
 - **`follow` — "Planet".** A close-up that rides along with the planet, for seeing what its surface looks
-  like at the moment. The camera stands 7.5 planet radii away — in planet radii, so the planet keeps the
-  same apparent size at any orbit — swung off the line away from the star. That swing is one angle doing
+  like at the moment. The camera stands 4.1 planet radii away on wide screens and up to 5.85 on tall
+  screens. It swings off the line away from the star. That swing is one angle doing
   two jobs: it is the phase angle, so it sets how much of the planet's face is lit for us, and it is the
   separation between the two bodies in the frame. Both want it large, so it takes as much as the picture
   actually on show can hold — the frame's half-angle along the swing (this view widens the field of view
@@ -477,7 +487,7 @@ disposers.push(viewShift.dispose);
   free canvas rather than moving the camera, and stopping a tenth short of that limit so neither body
   sits on an edge. A wide frame has the room beside the planet and a tall one above it, so the swing
   turns about the axis that has it: the star ends up left of the planet on a desktop and above it on a
-  phone. The aim then puts the planet 45 % of the way from the centre towards the edge and the star the
+  phone. The aim then puts the planet 40 % of the way from the centre towards the edge and the star the
   other way, the planet giving way further out — never so far that its own disc is cut — when a nearby
   star would otherwise fall outside the frame. Left alone
   the camera stays on that framing; once the visitor has taken hold of the view (`start` on the controls)
@@ -556,13 +566,16 @@ disposers.push(viewShift.dispose);
   any zoom; it and the label riding with it are faded out by how far behind Earth's limb each sits
   (`visibilityPastSphere()` in `src/lib/scene.js`), so the Sun no longer shines through the night side.
 - Frame: +x points at the Sun (the wind flows towards −x), +y is the dipole axis, +z is dusk. One scene
-  unit is one Earth radius and Earth is drawn to scale (radius 1). All three camera views (side, polar,
-  tail) orbit the origin, so Earth sits in the middle of the picture and dragging turns the planet instead
+  unit is one Earth radius and Earth is drawn to scale (radius 1). All four camera views (side, polar,
+  tail and atmosphere) orbit the origin, so Earth sits in the middle of the picture and dragging turns the planet instead
   of swinging it out of frame; the tail view only moves the camera downstream. Earth itself gets the same
   day/night treatment as the other simulations (see axial-tilt): day map lit by the Sun, a smoothstep
   terminator on `N·L` and the real city lights fading in on the night side. The dipole is drawn aligned with the
   rotation axis; the real 11° offset, the interplanetary magnetic field, reconnection and the ring current
   are all left out and the physics card says so.
+- Switching off the field or removing the air from the default overview brings the camera close to
+  the atmosphere. Restoring both returns to the overview. Choosing a preset, orbiting or zooming
+  takes control of framing until reset. Reduced motion switches views immediately.
 - Dynamic pressure `P = ρv² = n·m_p·v²` (5 cm⁻³ / 400 km/s → 1.34 nPa). Two standoff distances are computed:
   the pressure-balance result `r₀ = [2B₀²/(μ₀·k·P)]^(1/6)` with k = 0.88 (10.5 R⊕ for the quiet wind, quoted in
   the physics card) and the empirical Shue et al. (1997) `r₀ = 11.4·P^(−1/6.6)`, `α = 0.58·(1 + 0.01·P)`, which
@@ -575,6 +588,8 @@ disposers.push(viewShift.dispose);
 - Both boundary surfaces are paraboloids of revolution fitted to the Shue boundary at the nose and the
   terminator (`ρ² = r₀·4^α·(r₀ − x)`, within 11 % on the dayside). Position **and** normal `(c, 2y, 2z)` are
   evaluated in a vertex shader from a fixed (u, v) grid, so changing the wind never rebuilds geometry.
+  Blue and amber streaks trace the two surfaces. A CME sends a pulse of light from the nose
+  around the flanks, reaching the bow shock first. The colours and timing illustrate compression.
 - Field lines start as ideal dipole curves `r = L·cos²λ` and are bent by `deformPoint()`: the radius is mapped
   through `r ↦ r_b·u/(1+u³)^(1/3)` with `u = r/r_b(θ)`, which is the identity near Earth and saturates below the
   boundary, so no line can cross the magnetopause; on the night side x is scaled up and y pressed towards the
@@ -583,10 +598,13 @@ disposers.push(viewShift.dispose);
   Both effects are also faded out below r = 2 R⊕ so the footpoints stay planted on the surface. Rising pressure
   moves the noon apex of the L = 10 shell from 8.3 to 4.2 R⊕ and the tail from ≈ −19 to ≈ −40 R⊕.
 - Solar wind, CME cloud and escaping atmosphere are three `THREE.Points` objects (10 000 / 4 000 / 3 000)
-  whose positions are computed entirely in the vertex shader; a frame costs a handful of uniform writes.
+  whose positions are computed entirely in the vertex shader. Particle trails follow projected streamline
+  tangents. The auroral curtains use the model's oval latitude, width and intensity. Their folds and
+  colours are illustrative.
   Streamlines follow `ρ(x) = √(ρ∞² + ρ_mp(x − 0.28·r₀)²)` – adding the obstacle's cross-section can never take a
   parcel inside the magnetopause, and evaluating the boundary 0.28·r₀ sunward makes the flow start turning at
-  the bow shock. Particles inside the shock silhouette but outside the magnetopause are drawn hot and larger
+  the bow shock. The renderer rounds the join over ±0.12 r₀ to keep the particle tangents continuous
+  through the turn. Particles inside the shock silhouette but outside the magnetopause are drawn hot and larger
   (the compressed magnetosheath). 72 % of the beam sits in a slab around the noon–midnight meridian, because a
   hollow tube of points projects to a filled disc and the split around the boundary would otherwise be invisible.
   How far along its path a parcel has come is an *integrated* phase (`phase += dt·rate`), not `time × rate`:
@@ -625,9 +643,13 @@ disposers.push(viewShift.dispose);
   2000 km/s strips 4.3 t/s. Only the steady slider wind is integrated – a CME sheath lasts a day, nothing on
   this clock – and the plume's brightness still follows the effective wind. The wind strips N₂/O₂ and CO₂ in
   proportion.
+  The thin scattering shell stays around Earth. Separate ion tracks rise from the dayside and
+  turn downwind at the terminator. Gas brightness is sampled at launch and carried along the
+  path, so a detached plume keeps moving when its supply dwindles. The colours, brightness
+  and extent of this flow are illustrative. The display history never feeds the mass budget.
 - "Remove the atmosphere" takes every last bit of gas away at once (and everything that breathed it – the
   vegetation dies, the lights stay out for good). The oceans boil at the surface (a scene-time steam flash of
-  2.5 s) and freeze over within minutes – sea ice everywhere, but no snow on land, since there is no weather –
+  2.5 s, with vapour drawn over the ocean mask) and freeze over within minutes – sea ice everywhere, but no snow on land, since there is no weather –
   and the sky goes black. Then the clock decides between the two paths below.
 - The air is a budget of two reservoirs. The N₂/O₂ background is stripped and returns only through volcanic
   N₂ at 5 × 10⁹ kg/yr, up to today's inventory (so today's shielded Earth stays a steady state, and a robbed
@@ -705,7 +727,7 @@ disposers.push(viewShift.dispose);
   marker and a hit sphere the width of the drawn nucleus are the two targets that carry a
   "click to fly here" line in their tooltip, and the panel header names the view it switched to.
   A press that travels more than 6 px was an orbit drag and flies nowhere.
-- Camera presets: "Overview" looks down on the galactic centre from 133 kly (dead centre – the panel is
+- Camera presets: "Overview" looks down on the galactic centre from 114 kly (dead centre – the panel is
   dodged by the shared view shift, not by moving the camera). "The Sun" flies down to just above the Sun's own
   height, 2.4 kly outside it, and **looks back at the Sun itself**: the Sun is what the view is about, so it is
   also what the camera aims at and therefore what a drag orbits and a wheel zooms around — it stays put in the
@@ -719,6 +741,9 @@ disposers.push(viewShift.dispose);
 - Everything adjustable lives in `DEFAULT_CONFIG` in `model.js`; `createConfig({ zone: { innerKly, outerKly } })`
   changes the habitable-zone edges and the overlays, labels and readouts follow. The dev hook
   `window.__lpGalacticZone.setZoneEdges()` rebuilds them at run time.
+- The diffuse component follows the model’s logarithmic arms and exponential disc. When the
+  camera enters the disc, a line-of-sight integral through the flared stellar layer replaces
+  the thin sheet. Dust attenuates both views before the nearby stars are drawn.
 - The Sun: 27 kly (≈ 8.3 kpc), 230 Myr per orbit ⇒ v = 2πr/T ≈ 221 km/s; ≈ 20 "galactic years" since it
   formed. The rotation curve is taken as flat, so `T(r) = 230 Myr · r / 27 kly`; the spiral pattern rotates
   rigidly once per 230 Myr (Sun ≈ corotation). Moving the Sun inward therefore makes it overtake the arms on
@@ -732,13 +757,14 @@ disposers.push(viewShift.dispose);
   (the radial pdf of an exponential disc), arm offsets are Gaussian across the arm, the bar/bulge is an
   exponential blob squashed to 0.42 × 0.6 axis ratios and aligned with the major-arm roots. Colours: warm
   bulge, blue-white arm cores, pink HII regions, dim inter-arm disc; brightness fades with radius.
-- Rendering: one `THREE.Points` with per-point colour, size and twinkle phase; the vertex shader adds
+- Rendering uses 105 000 points on desktop and 30 000 on small screens. Two passes share the same
+  geometry with per-point population, colour, size and twinkle phase. The vertex shader adds
   perspective sizing, a very faint shimmer and a near-camera fade. Zone overlays are flat radial shaders
   (soft band between two radii, rims, pulsing core) with `depthTest` off so they read as overlays; hit meshes
   on layer 1 drive the tooltips. Labels are canvas sprites; arm labels are children of the rotating group.
-- Dressing (all real constituents, placed with the same geometry): a **haze** of 4 000 additive billboards
-  (`generateHaze()`: 30 % bulge, 40 % arm ridges at 1.6× the arm width, 30 % exponential disc) stands for
-  unresolved starlight; **dust lanes** are 6 000 clouds (`generateDust()`): 60 % sit on the concave (inner)
+- Dressing (all real constituents, placed with the same geometry): a **haze** of up to 12 500 additive billboards
+  (12 % bulge, 55 % arm ridges at 1.6× the arm width, 33 % exponential disc) stands for
+  unresolved starlight. **Dust lanes** use up to 6 000 clouds (`generateDust()`): 60 % sit on the concave (inner)
   edge of the arms (−0.6 arm widths) inside corotation and fade out over the next 5 kly, the rest form a
   diffuse disc 8–35 kly with σ_z = 0.3 kly. Both clouds are instanced camera-facing quads sized in kly
   (point sprites are capped at 64 device pixels on some GPUs and pop at the viewport edge), and each quad is
@@ -922,10 +948,13 @@ requirement.
 
 These things in the tree are **not** covered by that grant and keep their own terms:
 
-- `public/textures/` – planet and Sun maps by
+- `public/textures/` – planet, Sun, cloud, relief and Milky Way maps by
   [Solar System Scope](https://www.solarsystemscope.com/textures/), licensed
   **CC BY 4.0**. Reusing them requires keeping the attribution (already shown in
-  the home footer and inside each simulation).
+  the home footer and inside each simulation). The 4K maps and 2K sky and cloud maps were downsampled
+  from the 8K originals. The 2K terrain normal map was converted from TIFF to JPEG.
+  The axial tilt, magnetosphere and habitable zone WebP previews in `public/previews/` include these maps
+  rendered with the simulations’ lighting and shaders. Keep the same attribution when reusing them.
 - `public/earth/` – data derived for the Living Earth: `fanoe-buildings.bin.gz` is a derived database of
   OpenStreetMap (**ODbL 1.0**, © OpenStreetMap contributors); `hero-geoids.json` holds GCG2016 (© BKG,
   CC BY 4.0) and DVR90(2023) (© Klimadatastyrelsen, CC BY 4.0); `egm2008-0p5.bin` (NGA, public domain)

@@ -8,6 +8,7 @@
 export const simulations = [
   {
     id: 'galactic-zone',
+    preview: './previews/galactic-zone.webp',
     titleKey: 'sims.galacticZone.title',
     descriptionKey: 'sims.galacticZone.description',
     icon: '🌌',
@@ -15,6 +16,7 @@ export const simulations = [
   },
   {
     id: 'habitable-zone',
+    preview: './previews/habitable-zone.webp',
     titleKey: 'sims.habitableZone.title',
     descriptionKey: 'sims.habitableZone.description',
     icon: '🌡️',
@@ -38,6 +40,7 @@ export const simulations = [
   },
   {
     id: 'axial-tilt',
+    preview: './previews/axial-tilt.webp',
     titleKey: 'sims.axialTilt.title',
     descriptionKey: 'sims.axialTilt.description',
     icon: '🌍',
@@ -45,6 +48,7 @@ export const simulations = [
   },
   {
     id: 'magnetosphere',
+    preview: './previews/magnetosphere.webp',
     titleKey: 'sims.magnetosphere.title',
     descriptionKey: 'sims.magnetosphere.description',
     icon: '🧲',

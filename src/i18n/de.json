@@ -18,7 +18,7 @@
   },
   "home": {
     "heading": "Simulationen",
-    "intro": "Entdecke, wie unser Planet funktioniert: Rotation, Achsneigung, Umlaufbahn und mehr – interaktiv und in 3D. Wähle ein Modul, um zu beginnen.",
+    "intro": "Erkunde die Jahreszeiten, das Magnetfeld der Erde und unseren Platz in der Milchstraße.",
     "open": "Simulation öffnen",
     "workInProgress": "In Arbeit",
     "comingSoon": "Demnächst verfügbar"
@@ -27,6 +27,8 @@
     "title": "Steuerung",
     "collapse": "Steuerung einklappen",
     "expand": "Steuerung ausklappen",
+    "cinema": "Kinoansicht",
+    "leaveCinema": "Kinoansicht verlassen (Esc)",
     "cameraNext": "Nächste Kameraansicht",
     "resetAll": "Alle Einstellungen zurücksetzen",
     "resetControl": "Auf Standard zurücksetzen",
@@ -679,6 +681,7 @@
         "camera": "Kamera",
         "cameraSide": "Seitlich",
         "cameraPolar": "Polar",
+        "cameraAtmosphere": "Atmosphäre",
         "cameraTail": "Schweif",
         "timeLapse": "Zeitraffer",
         "timeLapseValue": "1 s = {n}",

@@ -20,7 +20,11 @@
  * Scene units: 1 AU = AU_UNITS; the orbital plane is y = 0, the planet orbits
  * counter-clockwise seen from above (+y). All physics lives in ./physics.js.
  */
+import { createStar, CORONA_EXTENT, NOISE_GLSL } from '../../lib/star.js';
 import * as THREE from 'three';
+import { addCinema } from '../../lib/cinema.js';
+import { addOptics } from '../../lib/optics.js';
+import { addSky, earthMaps, EARTH_LIGHT, LIMB } from '../../lib/space.js';
 import { createScene, visibilityPastSphere } from '../../lib/scene.js';
 import { createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, el } from '../../lib/ui.js';
 import { createViewPrefs } from '../../lib/prefs.js';
@@ -28,7 +32,7 @@ import { t, bindText, bindAttr, onLanguageChange, formatNumber } from '../../lib
 import * as HZ from './physics.js';
 
 const KEYS = 'sims.habitableZone';
-const TEXTURE_BASE = `${import.meta.env.BASE_URL}textures/`;
+
 const AU_UNITS = 10; // scene units per astronomical unit
 // Everything drawn in the scene is to scale except the two bodies, and their exaggeration is
 // stated rather than hidden: both are built from their true radii times a factor.
@@ -37,7 +41,7 @@ const PLANET_RADIUS = HZ.EARTH_RADIUS_AU * AU_UNITS * PLANET_EXAGGERATION; // �
 const PLANET_TILT_RAD = THREE.MathUtils.degToRad(23.4); // Earth-like axial tilt, fixed in space while the planet orbits
 const PLANET_SPIN_RAD_PER_S = 0.35; // visual spin at 1× speed, one rotation every ≈ 18 s
 const STAR_TRUE_UNIT_RADIUS = HZ.SOLAR_RADIUS_AU * AU_UNITS; // 1 R☉ at true scale: 0.0465 scene units
-const CORONA_EXTENT = 5; // corona billboard half-size in star radii
+
 /** How far the star's disc is drawn larger than life. 1× is the truth (a barely visible dot at
  *  this zoom), the default 11× keeps its surface legible without swallowing a close-in orbit. */
 const STAR_SCALE_RANGE = Object.freeze({ min: 1, max: 60, default: 11 });
@@ -55,11 +59,11 @@ const STAR_DRAG_TRAVEL_PX = Object.freeze({ min: 260, max: 900 }); // ... but ne
  * gives way towards the edge when a distant star would otherwise fall outside `starFrame`.
  */
 const PLANET_VIEW = Object.freeze({
-  dist: 7.5, // camera distance from the planet, in planet radii
+  dist: 4.1, // camera distance from the planet, in planet radii
   fov: 66, // wider than the scene's own: it takes room to hold a lit planet and its star at once
   swing: 70, // degrees off the anti-star direction at most – see planetView() for what sets it
-  tilt: 12, // degrees of extra height on a wide frame, so the view looks down on the orbital plane
-  frame: 0.45, // the planet sits this far from the centre towards the edge, the star the other way
+  tilt: 24, // degrees of extra height on a wide frame, so the view looks down on the orbital plane
+  frame: 0.40, // the planet sits this far from the centre towards the edge, the star the other way
   starFrame: 0.75,
   edge: 0.72, // the planet's centre never goes further out than this, so its disc stays whole
   margin: 0.9, // ... and the swing stops short of the very limit, so neither body sits on an edge
@@ -160,47 +164,17 @@ export default function mount(container, meta) {
     cameraPosition: [0, 22, 30],
     near: 0.01,
     far: 5000,
-    stars: { count: 3000, radius: 3000 },
+    stars: false,
     controls: { minDistance: 0.4, maxDistance: 400 },
   });
   const { scene, camera, renderer, controls } = sim;
   camera.lookAt(0, 0, 0);
   const labelFont = getComputedStyle(document.documentElement).getPropertyValue('--lp-font') || 'sans-serif';
-  const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  addOptics(sim, 0.7);
+  addSky(sim, { skyRotation: [0.48, 0.5, 0.7] });
 
   // --- star ------------------------------------------------------------------------------
-  const starMaterial = new THREE.ShaderMaterial({
-    uniforms: {
-      uColor: { value: new THREE.Color(0xfff0c8) },
-      uTime: { value: 0 },
-      uContrast: { value: 0.15 },
-      uSpots: { value: 0.35 },
-      uFlare: { value: 0 },
-    },
-    vertexShader: STAR_VERTEX,
-    fragmentShader: STAR_FRAGMENT,
-  });
-  const starMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 96, 64), starMaterial);
-  starMesh.name = 'star';
-  scene.add(starMesh);
-  // corona: a camera-facing quad with animated streamers, drawn outside the disc only
-  const coronaMaterial = new THREE.ShaderMaterial({
-    uniforms: {
-      uColor: { value: new THREE.Color(0xfff0c8) },
-      uTime: { value: 0 },
-      uFlare: { value: 0 },
-      uStarFrac: { value: 1 / CORONA_EXTENT },
-      uIntensity: { value: 1 },
-    },
-    vertexShader: CORONA_VERTEX,
-    fragmentShader: CORONA_FRAGMENT,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const corona = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), coronaMaterial);
-  corona.renderOrder = 2;
-  scene.add(corona);
+  const { starMesh, starMaterial, corona } = createStar(scene);
   const glowTexture = createGlowTexture();
   const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
   // the halo and the drag ring ignore depth so the star stays visible as a point at any distance –
@@ -299,8 +273,6 @@ export default function mount(container, meta) {
   const planetTilt = new THREE.Group(); // axial tilt (axis leans towards −x, fixed in space)
   planetTilt.rotation.z = -PLANET_TILT_RAD;
   const planetSpin = new THREE.Group(); // rotation about the tilted axis
-  const placeholder = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
-  placeholder.needsUpdate = true;
   const planetMaterial = new THREE.ShaderMaterial({
     uniforms: {
       uThaw: { value: 1 },
@@ -311,15 +283,11 @@ export default function mount(container, meta) {
       uLightColor: { value: new THREE.Color(0xffffff) },
       uLightIntensity: { value: 1.6 },
       uTime: { value: 0 },
-      uDayMap: { value: placeholder },
-      uNightMap: { value: placeholder },
-      uHasDay: { value: 0 },
-      uHasNight: { value: 0 },
     },
     vertexShader: PLANET_VERTEX,
     fragmentShader: PLANET_FRAGMENT,
   });
-  const planetMesh = new THREE.Mesh(new THREE.SphereGeometry(PLANET_RADIUS, 96, 64), planetMaterial);
+  const planetMesh = new THREE.Mesh(new THREE.SphereGeometry(PLANET_RADIUS, 160, 96), planetMaterial);
   planetMesh.name = 'planet';
   planetSpin.add(planetMesh);
   planetTilt.add(planetSpin);
@@ -332,7 +300,7 @@ export default function mount(container, meta) {
     side: THREE.BackSide,
     blending: THREE.AdditiveBlending,
   });
-  const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(PLANET_RADIUS * 1.18, 48, 32), atmosphereMaterial);
+  const atmosphere = new THREE.Mesh(new THREE.SphereGeometry(PLANET_RADIUS * 1.075, 160, 96), atmosphereMaterial);
   planetGroup.add(planetTilt, atmosphere);
   scene.add(planetGroup);
   const planetHit = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial());
@@ -344,25 +312,7 @@ export default function mount(container, meta) {
   planetMarker.scale.set(0.05, 0.05, 1);
   scene.add(planetMarker);
 
-  // Earth maps (Solar System Scope, CC BY 4.0) – the same assets as the axial-tilt simulation.
-  // The procedural surface stays as a fallback while they load or if they are missing.
-  const textureLoader = new THREE.TextureLoader();
-  const loadMap = (file, mapUniform, flagUniform) => {
-    textureLoader.load(
-      `${TEXTURE_BASE}${file}`,
-      (tex) => {
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.anisotropy = maxAnisotropy;
-        planetMaterial.uniforms[mapUniform].value = tex;
-        planetMaterial.uniforms[flagUniform].value = 1;
-        sim.requestRender();
-      },
-      undefined,
-      () => console.warn(`[habitable-zone] texture not available: ${file} – using the procedural surface`),
-    );
-  };
-  loadMap('2k_earth_daymap.jpg', 'uDayMap', 'uHasDay');
-  loadMap('2k_earth_nightmap.jpg', 'uNightMap', 'uHasNight');
+  earthMaps(sim, planetMaterial);
 
   // --- labels -------------------------------------------------------------------------------------------------
   const labels = {
@@ -426,8 +376,6 @@ export default function mount(container, meta) {
     // cooler stars are more heavily spotted; M dwarfs are flare stars
     starMaterial.uniforms.uSpots.value = clamp((7200 - star.teffK) / 4200, 0.1, 1);
     starMaterial.uniforms.uFlare.value = HZ.smoothstep(4300, 3300, star.teffK);
-    coronaMaterial.uniforms.uColor.value.copy(starColor);
-    coronaMaterial.uniforms.uFlare.value = starMaterial.uniforms.uFlare.value;
     starMesh.scale.setScalar(starRadius); // refined per frame in updateOverlay()
     starGlow.material.color.copy(starColor);
     starHalo.material.color.copy(starColor);
@@ -495,8 +443,7 @@ export default function mount(container, meta) {
     // the glow grows a little with the luminosity (≈ +1 star radius per decade)
     starGlow.scale.setScalar(starRadius * (5.5 + 1.5 * clamp(Math.log10(model.star.luminosity) + 2, 0, 3)));
     corona.scale.setScalar(starRadius * CORONA_EXTENT);
-    corona.quaternion.copy(camera.quaternion);
-    coronaMaterial.uniforms.uStarFrac.value = 1 / CORONA_EXTENT;
+    corona.lookAt(camera.position);
     planetHit.position.copy(planetPos);
     planetHit.scale.setScalar(Math.max(planetRadius * 1.6, worldPerPixel(planetDist) * PLANET_TARGET_PX)); // easy to grab even when it is a speck
     starHit.scale.setScalar(Math.max(starRadius * 1.2, worldPerPixel(starDist) * STAR_TARGET_PX)); // a little generous: the pull may start anywhere on the disc
@@ -639,14 +586,17 @@ export default function mount(container, meta) {
     const halfAngle = THREE.MathUtils.lerp(halfV, Math.atan(Math.tan(halfV) * camera.aspect), wide);
     const covered = camera.view?.enabled ? (2 * camera.view.offsetX) / (camera.view.fullWidth || 1) : 0;
     const usable = clamp(1 - covered, 0.35, 1) * Math.tan(halfAngle);
-    const edgeLimit = Math.atan(PLANET_VIEW.edge * usable); // the planet's disc stays whole inside this
+    // Leave space for the projected limb, including the atmosphere, beside the panel.
+    const distance = THREE.MathUtils.lerp(5.85, PLANET_VIEW.dist, wide);
+    const room = Math.atan(0.94 * usable) - Math.asin(1.075 / distance);
+    const edgeLimit = Math.min(Math.atan(PLANET_VIEW.edge * usable), Math.max(0, room));
     const starLimit = Math.atan(PLANET_VIEW.starFrame * usable); // and the star inside this, the other way
     const swing = Math.min(THREE.MathUtils.degToRad(PLANET_VIEW.swing), (edgeLimit + starLimit) * PLANET_VIEW.margin);
     const axis = new THREE.Vector3().copy(THREE.Object3D.DEFAULT_UP).multiplyScalar(-wide).addScaledVector(across, 1 - wide).normalize();
     const dir = outward.clone()
       .applyAxisAngle(axis, swing) // sideways on a wide frame, upwards on a tall one
       .applyAxisAngle(across, THREE.MathUtils.degToRad(PLANET_VIEW.tilt) * wide); // a little above the plane either way
-    const position = planetPos.clone().addScaledVector(dir, PLANET_VIEW.dist * PLANET_RADIUS);
+    const position = planetPos.clone().addScaledVector(dir, distance * PLANET_RADIUS);
     // a swollen star could otherwise reach past the camera – stand clear of its drawn disc
     const clearance = model.starRadius * PLANET_VIEW.starClearance;
     if (position.length() < clearance) position.addScaledVector(outward, clearance - position.length());
@@ -949,7 +899,6 @@ export default function mount(container, meta) {
     }
     planetSpin.rotation.y = (planetSpin.rotation.y + PLANET_SPIN_RAD_PER_S * sdt) % (Math.PI * 2);
     starMaterial.uniforms.uTime.value += sdt;
-    coronaMaterial.uniforms.uTime.value += sdt;
     planetMaterial.uniforms.uTime.value += sdt;
     // while evolution runs there is no pointer to wait for, so the fit mode follows the growing
     // zone – with a wide tolerance, so the camera settles instead of creeping along with it
@@ -974,9 +923,16 @@ export default function mount(container, meta) {
     controls.removeEventListener('start', onControlsStart);
   });
   // a rotated phone or a resized window changes what fits on screen
-  const onWindowResize = () => fitViewIfAuto(FIT_TOLERANCE_PLAYING);
-  window.addEventListener('resize', onWindowResize);
-  disposers.push(() => window.removeEventListener('resize', onWindowResize));
+  const frameObserver = new ResizeObserver(() => {
+    fitViewIfAuto(FIT_TOLERANCE_PLAYING);
+    if (state.cameraMode === 'follow' && followAutopilot) {
+      applyCamera();
+      updateOverlay();
+      sim.requestRender();
+    }
+  });
+  frameObserver.observe(viewport);
+  disposers.push(() => frameObserver.disconnect());
 
   // --- state setters ---------------------------------------------------------------------------------------------------------------
   /** Leaving evolution mode: the star stays where the Sun's track had put it. */
@@ -1402,6 +1358,7 @@ export default function mount(container, meta) {
   container.append(panel.el);
   viewShift.attach(panel);
   disposers.push(viewShift.dispose);
+  disposers.push(addCinema(sim, panel, viewShift, [orbitLine, gridGroup, todayGroup, starMarker]));
 
   const hint = el('div', 'lp-sim__hint', { 'aria-hidden': 'true' });
   hint.append(bindText(el('span'), 'panel.hint'), document.createTextNode(' · '), bindText(el('span'), `${KEYS}.hint`));
@@ -1483,7 +1440,6 @@ export default function mount(container, meta) {
     Object.values(labels).flat().forEach((l) => l.dispose());
     glowTexture.dispose();
     ringTexture.dispose();
-    placeholder.dispose();
     sim.dispose();
     viewport.remove();
   };
@@ -1711,158 +1667,16 @@ function createRingTexture(size = 128) {
 // ============================================================================================================
 // shaders
 // ============================================================================================================
-const NOISE_GLSL = /* glsl */ `
-  float hash(vec3 p) {
-    p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-  }
-  float noise(vec3 x) {
-    vec3 i = floor(x);
-    vec3 f = fract(x);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(mix(hash(i + vec3(0, 0, 0)), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-      mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
-      f.z);
-  }
-  float fbm(vec3 p, int octaves) {
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < 6; i++) {
-      if (i >= octaves) break;
-      v += a * noise(p);
-      p = p * 2.02 + vec3(1.7, 9.2, 3.1);
-      a *= 0.5;
-    }
-    return v;
-  }
-  vec3 rotateY(vec3 p, float angle) {
-    float c = cos(angle);
-    float s = sin(angle);
-    return vec3(c * p.x + s * p.z, p.y, -s * p.x + c * p.z);
-  }
-  // occasional short bursts (0 most of the time, spikes up to ≈ 1) – shared by the star surface and its corona
-  float flareBurst(float time) {
-    float clock = time * 0.35;
-    return pow(max(0.0, noise(vec3(clock, 17.3, 4.2)) * 1.9 - 0.95), 3.0) * 1.2;
-  }
-`;
-
-const STAR_VERTEX = /* glsl */ `
-  varying vec3 vPos;
-  varying vec3 vNormalW;
-  varying vec3 vViewDir;
-  void main() {
-    vPos = position;
-    vec4 worldPos = modelMatrix * vec4(position, 1.0);
-    vNormalW = normalize(mat3(modelMatrix) * normal);
-    vViewDir = normalize(cameraPosition - worldPos.xyz);
-    gl_Position = projectionMatrix * viewMatrix * worldPos;
-  }
-`;
-
-/**
- * Photosphere: churning granulation (bright convection cells, dark intergranular lanes),
- * sunspots with umbra + penumbra in an activity belt, bright faculae near the limb,
- * limb darkening with a slight reddening, and – for cool stars – flares.
- */
-const STAR_FRAGMENT = /* glsl */ `
-  uniform vec3 uColor;
-  uniform float uTime;
-  uniform float uContrast;  // granulation contrast
-  uniform float uSpots;     // 0…1 how spotted the star is (F ≈ 0.15, Sun ≈ 0.35, M dwarf ≈ 1)
-  uniform float uFlare;     // 0…1 flare activity (M dwarfs)
-  varying vec3 vPos;
-  varying vec3 vNormalW;
-  varying vec3 vViewDir;
-  ${NOISE_GLSL}
-  void main() {
-    vec3 p = rotateY(normalize(vPos), uTime * 0.02); // slow stellar rotation
-    float mu = clamp(dot(normalize(vNormalW), normalize(vViewDir)), 0.0, 1.0);
-
-    // granulation: a fine carpet of bright cells outlined by dark lanes (zero-crossings of a churning noise
-    // field), plus a gentle large-scale brightness variation (supergranulation / faculae network)
-    float g1 = fbm(p * 30.0 + vec3(uTime * 0.05, 0.0, -uTime * 0.04), 3);
-    float g2 = fbm(p * 70.0 - vec3(0.0, uTime * 0.12, uTime * 0.07), 2);
-    float big = fbm(p * 3.0 + vec3(0.0, uTime * 0.01, 0.0), 3);
-    float lanes = 1.0 - smoothstep(0.0, 0.3, abs(g1 * 2.0 - 1.0));
-    float granules = 1.0 - uContrast * (0.55 * lanes + 0.35 * (0.5 - g2)) + 0.08 * (big - 0.5);
-
-    // sunspots: cool umbra with a lighter penumbra, kept away from the poles on Sun-like stars
-    float spotField = fbm(p * 2.8 + vec3(5.0, 1.0, 2.0) - vec3(uTime * 0.006), 3);
-    float belt = mix(1.0 - smoothstep(0.45, 0.75, abs(p.y)), 1.0, smoothstep(0.6, 1.0, uSpots));
-    float threshold = mix(0.74, 0.58, uSpots);
-    float penumbra = smoothstep(threshold - 0.07, threshold - 0.01, spotField) * belt;
-    float umbra = smoothstep(threshold - 0.01, threshold + 0.03, spotField) * belt;
-    float faculae = smoothstep(threshold - 0.18, threshold - 0.08, spotField) * (1.0 - penumbra) * belt * (1.0 - mu) * 0.45;
-
-    // limb darkening (≈ 0.6 in the visible) with a slight reddening towards the edge
-    float limb = 1.0 - 0.62 * (1.0 - pow(mu, 0.8));
-    vec3 limbTint = mix(vec3(1.0), vec3(1.0, 0.82, 0.62), (1.0 - mu) * 0.5);
-
-    // flare stars: brief white-hot brightenings of an active region
-    float burst = flareBurst(uTime);
-    float site = smoothstep(0.55, 0.7, fbm(p * 3.5 + vec3(floor(uTime * 0.35) * 7.1), 3));
-    float flare = uFlare * burst * site;
-
-    vec3 col = uColor * granules;
-    col *= 1.0 - 0.28 * penumbra - 0.5 * umbra;
-    col += uColor * faculae;
-    col *= limb * limbTint;
-    col += vec3(1.0, 0.96, 0.9) * flare * 1.2;
-    gl_FragColor = vec4(col, 1.0);
-    #include <colorspace_fragment>
-  }
-`;
-
-const CORONA_VERTEX = /* glsl */ `
-  varying vec2 vUv;
-  void main() {
-    vUv = uv;
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }
-`;
-
-/** Corona billboard: a thin chromospheric rim at the limb, then streamers that fade steeply with distance. */
-const CORONA_FRAGMENT = /* glsl */ `
-  uniform vec3 uColor;
-  uniform float uTime;
-  uniform float uFlare;
-  uniform float uStarFrac;  // star radius as a fraction of the quad's half-size
-  uniform float uIntensity;
-  varying vec2 vUv;
-  ${NOISE_GLSL}
-  void main() {
-    vec2 q = vUv * 2.0 - 1.0;
-    float r = length(q);
-    if (r >= 1.0 || r < uStarFrac * 0.9) discard;
-    float a = atan(q.y, q.x);
-    float inner = smoothstep(uStarFrac - 0.015, uStarFrac + 0.005, r); // nothing inside the disc
-    float rr = max(r - uStarFrac, 0.0) / (1.0 - uStarFrac);            // 0 at the limb, 1 at the quad edge
-    // streamers: radial structure drifting slowly outward, plus fine filaments
-    float streamers = fbm(vec3(cos(a) * 2.5, sin(a) * 2.5, rr * 3.0 - uTime * 0.05), 4);
-    float fine = fbm(vec3(cos(a) * 7.0, sin(a) * 7.0, rr * 6.0 - uTime * 0.09), 3);
-    float structure = 0.45 + 1.1 * smoothstep(0.3, 0.8, streamers) + 0.5 * (fine - 0.5);
-    float falloff = pow(1.0 - rr, 2.0) / (1.0 + rr * 11.0);
-    float burst = flareBurst(uTime) * uFlare;
-    float glow = falloff * structure * inner * uIntensity * (1.0 + burst * 2.0) * 1.1;
-    // chromosphere: thin, slightly reddish rim right above the limb
-    float rimX = (r - uStarFrac) / 0.012;
-    float rim = exp(-rimX * rimX) * inner * 0.7;
-    vec3 col = mix(uColor, vec3(1.0), 0.3) * glow + uColor * vec3(1.0, 0.7, 0.55) * rim;
-    gl_FragColor = vec4(col, min(1.0, glow + rim));
-    #include <colorspace_fragment>
-  }
-`;
-
 const PLANET_VERTEX = /* glsl */ `
+  varying vec3 vEast;
   varying vec3 vPos;
   varying vec3 vNormalW;
   varying vec3 vWorldPos;
   varying vec2 vUv;
   void main() {
     vPos = position;
+    float longitude = uv.x * 6.28318530718;
+    vEast = normalize(mat3(modelMatrix) * vec3(sin(longitude), 0., cos(longitude)));
     vUv = uv;
     vec4 worldPos = modelMatrix * vec4(position, 1.0);
     vWorldPos = worldPos.xyz;
@@ -1897,14 +1711,13 @@ const PLANET_FRAGMENT = /* glsl */ `
   uniform vec3 uLightColor;
   uniform float uLightIntensity;
   uniform float uTime;
-  uniform sampler2D uDayMap;
+  uniform sampler2D uMap;
   uniform sampler2D uNightMap;
-  uniform float uHasDay;
-  uniform float uHasNight;
   varying vec3 vPos;
   varying vec3 vNormalW;
   varying vec3 vWorldPos;
   varying vec2 vUv;
+  ${EARTH_LIGHT}
   ${NOISE_GLSL}
   // palettes in linear RGB
   const vec3 OCEAN_DEEP = vec3(0.004, 0.035, 0.16);
@@ -1961,11 +1774,11 @@ const PLANET_FRAGMENT = /* glsl */ `
     // --- the world underneath: the Earth maps when they are loaded, procedural otherwise --------
     // Both the temperate and the frozen look are built on this one surface, so freezing never
     // swaps the planet for a different one – it only lays ice over the world that is already there.
-    vec3 dayTex = texture2D(uDayMap, vUv).rgb;
+    vec3 dayTex = texture2D(uMap, vUv).rgb;
     float land;
     float continents = 0.5;
     vec3 bare;
-    if (uHasDay > 0.5) {
+    if (uLoaded) {
       land = 1.0 - smoothstep(0.15, 0.5, (dayTex.b - max(dayTex.r, dayTex.g)) / (dayTex.b + 0.002));
       bare = dayTex;
     } else {
@@ -1980,17 +1793,11 @@ const PLANET_FRAGMENT = /* glsl */ `
 
     // --- temperate: the world as it is ------------------------------------------------------------
     vec3 temperate = bare;
-    vec3 lights = vec3(0.0);
     float clouds = 0.0;
     if (mThaw > 0.001 && uScorch < 0.999) {
-      if (uHasDay < 0.5) {
+      if (!uLoaded) {
         clouds = smoothstep(0.52, 0.68, fbm(p * 3.0 + vec3(uTime * 0.01, 0.0, 11.0), 4));
         temperate = mix(temperate, vec3(0.85), clouds * 0.75);
-      }
-      if (uHasNight > 0.5 && uLivable > 0.001) {
-        // city lights, faded out across the terminator so they only show on the night side – and
-        // only while the planet is a place to live at all: a frozen or a scorched world goes dark
-        lights = texture2D(uNightMap, vUv).rgb * smoothstep(0.08, -0.12, ndl) * 1.8 * uLivable;
       }
     }
 
@@ -2000,20 +1807,28 @@ const PLANET_FRAGMENT = /* glsl */ `
     // the ice is on its way. Only a deep freeze buries the lot.
     vec3 frozen = bare;
     if (mThaw < 0.999) {
-      float relief = (uHasDay > 0.5) ? clamp(dot(dayTex, vec3(0.33)) * 4.0, 0.0, 1.0) : detail;
+      float relief = (uLoaded) ? clamp(dot(dayTex, vec3(0.33)) * 4.0, 0.0, 1.0) : detail;
       // sea ice: gently mottled, criss-crossed by thin leads where it has cracked open again
       float leadField = fbm(p * 7.0 + vec3(21.0, 3.0, 8.0), 4);
-      float leads = pow(1.0 - abs(leadField * 2.0 - 1.0), 18.0);
+      // Pressure ridges catch the low Sun beside the fractures. Smaller
+      // cracks break up each floe without changing the modelled ice line.
+      float frost = fbm(p * 54. + detail * 3., 3);
+      float edge = abs(leadField * 2. - 1. + (frost - .5)*.045);
+      float leads = exp(-34.*edge);
+      float ridges = exp(-pow(abs(edge - .058)*40., 2.));
+      float fissure = exp(-45.*abs(frost - .5)) * (1.-smoothstep(.0,.28,edge));
       vec3 seaIce = mix(SEA_ICE, SEA_ICE_DARK, smoothstep(0.4, 0.7, fbm(p * 3.5 + vec3(9.0), 3)) * 0.6);
       // young ice is thin enough for the water below to darken it, and the leads open right through
       // to it; the deeper the freeze, the more it piles up until nothing shows through at all
       float pack = mix(0.80, 1.0, uCold) * (1.0 - leads * 0.85);
       vec3 iced = mix(mix(bare, LEAD, leads * 0.5), seaIce, pack);
+      iced *= .76 + .47*frost + .35*ridges - .36*fissure;
+      iced += vec3(.01,.08,.105) * ridges;
       // snow on land: it takes to the high ground first and covers everything as the cold deepens
       float cover = clamp(mix(0.50, 1.0, uCold) + (relief - 0.5) * 0.35, 0.0, 1.0);
       vec3 snowy = mix(bare, mix(ICE_SHADE, ICE, 0.45 + 0.55 * relief), cover);
       // just past the ice edge, ground near the equator stays clear of it
-      float clear = (1.0 - uCold) * smoothstep(0.4, 0.08, lat) * smoothstep(0.42, 0.55, detail);
+      float clear = (1.0 - uCold) * (1. - smoothstep(0.08, 0.4, lat)) * smoothstep(0.42, 0.55, detail);
       snowy = mix(snowy, mix(bare, TUNDRA, 0.45), clear * 0.9);
       vec3 surface = mix(iced, snowy, land);
       surface = mix(surface, vec3(0.62, 0.74, 0.92), uCold * 0.28); // deep freeze: thicker, bluer ice
@@ -2040,11 +1855,11 @@ const PLANET_FRAGMENT = /* glsl */ `
       // field of their own: the shallows go first and the water pulls back into the deep ones,
       // which is the shape a drying ocean takes.
       float depth = smoothstep(0.35, 0.68, fbm(p * 1.7 + vec3(19.0, 4.0, 27.0), 4));
-      float exposed = smoothstep(fall + 0.12, fall - 0.12, depth);
+      float exposed = 1. - smoothstep(fall - 0.12, fall + 0.12, depth);
       // the floor it leaves behind: pale on the shelves, dark in the basins, and crusted with salt
       // where the water has only just gone
       float pans = smoothstep(0.45, 0.85, fbm(p * 4.5 + vec3(13.0, 2.0, 6.0), 3));
-      float justLeft = smoothstep(0.30, 0.0, abs(depth - fall));
+      float justLeft = 1. - smoothstep(0.0, 0.30, abs(depth - fall));
       vec3 seabed = mix(SEABED, SEABED_PALE, 1.0 - depth);
       seabed = mix(seabed, SALT, pans * (0.20 + 0.80 * justLeft));
       vec3 shrinking = mix(mix(bare, BRINE, fall * 0.75), seabed, exposed); // what is left turns briny
@@ -2077,7 +1892,12 @@ const PLANET_FRAGMENT = /* glsl */ `
       float rafts = smoothstep(0.38, 0.62, cells);
       float seams = pow(1.0 - abs(cells * 2.0 - 1.0), 6.0);
       float shimmer = fbm(p * 15.0 + vec3(t * 0.35, 0.0, t * 0.22), 2);
-      float seaHeat = mix(1.0, 0.16, rafts) * (0.62 + 0.40 * shimmer) + seams * 0.7;
+      // Flakes of rapidly cooled crust collect in the convective eddies.
+      float scoria = fbm(p * 64. + 5.*warp + vec3(cells*7., t*.28, shimmer), 3);
+      float cooled = smoothstep(.44,.67, scoria) * smoothstep(.3,.72,cells);
+      float seaHeat = mix(1.,.11,rafts)*(.47 + .56*shimmer) + seams*(.38 + .72*scoria);
+      seaHeat *= 1. - .82 * cooled;
+      crack *= .74 + .51 * scoria;
       // vents that flare every few seconds, the way a lava lake spatters
       float vents = pow(smoothstep(0.66, 0.98, fbm(p * 3.2 + vec3(31.0, 5.0, 12.0), 3)), 2.0);
       float burst = flareBurst(t * 0.7 + 4.0) * vents * uHeat;
@@ -2086,7 +1906,7 @@ const PLANET_FRAGMENT = /* glsl */ `
       // else sits in the orange half of the ramp, or the planet turns into one blown-out lamp.
       vec3 surface = mix(rock, LAVA_DARK * 0.4, sea);
       emissive = glow(0.25 + 0.60 * crack) * crack * (1.0 - sea * 0.85) * 0.85
-        + glow(clamp(seaHeat * 0.55, 0.0, 1.0)) * sea * (0.5 + 0.35 * uHeat)
+        + glow(clamp(seaHeat * 0.55, 0.0, 1.0)) * sea * (0.5 + 0.35 * uHeat) * (1. - .82*cooled)
         + glow(1.0) * burst * 0.9;
 
       // Venus-like cloud deck: it is the oceans, now in the air, so it thickens as the last of them
@@ -2105,20 +1925,16 @@ const PLANET_FRAGMENT = /* glsl */ `
     vec3 albedo = mix(frozen, temperate, mThaw);
     albedo = mix(albedo, scorched, mScorch);
     // the front itself: where the scorched belt is passing over, the oceans are going up in steam
-    float front = smoothstep(0.06, 0.40, mScorch) * smoothstep(0.94, 0.60, mScorch) * uThaw;
+    float front = smoothstep(0.06, 0.40, mScorch) * (1. - smoothstep(0.60, 0.94, mScorch)) * uThaw;
     float steam = smoothstep(0.40, 0.72, fbm(rotateY(p, uTime * 0.03) * 5.0 + vec3(0.0, uTime * 0.06, 3.0), 3));
     albedo = mix(albedo, STEAM, front * steam * 0.8);
     emissive *= mScorch;
 
     // lighting: star at the origin
-    float diffuse = clamp((ndl + 0.12) / 1.12, 0.0, 1.0);
-    diffuse = pow(diffuse, 0.9);
-    vec3 nightAmbient = vec3(0.05, 0.07, 0.12) * 0.25;
-    vec3 col = albedo * (uLightColor * uLightIntensity * diffuse + nightAmbient) + emissive + lights * mThaw * (1.0 - mScorch);
-    // specular glint: open water (temperate) and glossy ice (frozen)
-    vec3 H = normalize(L + V);
-    float spec = pow(clamp(dot(N, H), 0.0, 1.0), 60.0) * step(0.0, ndl) * (1.0 - land) * (1.0 - mScorch);
-    col += uLightColor * spec * (0.35 * (1.0 - clouds) * mThaw + 0.3 * (1.0 - mThaw));
+    float mild = mThaw * (1. - mScorch);
+    vec3 haze = mix(vec3(.073,.37,1.), vec3(1.,.28,.05), mScorch);
+    vec3 col = lightEarth(albedo, N, L, V, uLightColor * uLightIntensity,
+                          mild * (1. - land), 1., mild, haze, mild * uLivable) + emissive;
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -2139,16 +1955,17 @@ const ATMOSPHERE_VERTEX = /* glsl */ `
 `;
 
 const ATMOSPHERE_FRAGMENT = /* glsl */ `
+  ${LIMB}
   uniform vec3 uColor;
   uniform float uStrength;
   varying vec3 vNormalW;
   varying vec3 vViewDir;
   varying vec3 vWorldPos;
   void main() {
-    // back-face rim: bright where the surface normal is perpendicular to the view
-    float rim = pow(1.0 - clamp(dot(normalize(-vNormalW), normalize(vViewDir)), 0.0, 1.0), 3.0);
-    float lit = clamp(dot(normalize(-vNormalW), normalize(-vWorldPos)) * 0.5 + 0.6, 0.15, 1.0);
-    gl_FragColor = vec4(uColor * rim * lit * uStrength, rim * 0.9);
+    vec3 N = normalize(vNormalW);
+    float depth = atmosphereDepth(N, normalize(vViewDir), 1.075);
+    vec3 color = skyLimb(N,normalize(vViewDir),normalize(-vWorldPos),uColor,depth);
+    gl_FragColor = vec4(color, depth * uStrength);
     #include <colorspace_fragment>
   }
 `;
@@ -2169,7 +1986,9 @@ const ANNULUS_FRAGMENT = /* glsl */ `
   varying float vRadius;
   void main() {
     if (vRadius < uInnerRatio) discard;
-    gl_FragColor = vec4(uColor, uOpacity);
+    float t = (vRadius - uInnerRatio) / (1. - uInnerRatio);
+    float edge = exp(-24. * min(t, 1.-t));
+    gl_FragColor = vec4(mix(uColor, vec3(.22,.96,.8), t), uOpacity * (.68 + edge * 1.65));
     #include <colorspace_fragment>
   }
 `;
