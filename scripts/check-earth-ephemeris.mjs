@@ -1,4 +1,4 @@
-// Validates the Living Earth ephemeris (src/sims/earth/ephemeris.js) against JPL Horizons:
+// Validates the Living Earth ephemeris (src/sims/earth/model/ephemeris.js) against JPL Horizons:
 // topocentric Sun and Moon positions for Lübbecke and Nordby (Fanø) within 1′ (astronomy-engine's
 // documented accuracy), sunrise/sunset within ±30 s, the Moon's illuminated fraction, and the
 // consistency of the Earth-fixed (ECEF) vectors the renderer lights the globe with.
@@ -8,7 +8,7 @@
 // APPARENT='AIRLESS' (no refraction), TIME_TYPE='UT'. Rise/set: 1-minute airless Sun elevations,
 // linearly interpolated to the −50′ crossing (34′ refraction + 16′ semi-diameter) – the same
 // convention astronomy-engine's SearchRiseSet uses. Illuminated fraction: QUANTITIES='10', geocentric.
-import * as E from '../src/sims/earth/ephemeris.js';
+import * as E from '../src/sims/earth/model/ephemeris.js';
 
 let failed = 0;
 const check = (label, actual, expected, tolerance, unit = '') => {

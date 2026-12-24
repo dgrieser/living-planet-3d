@@ -1,0 +1,81 @@
+# 14 – Architecture of the simulation (rebuild, December 2026)
+
+The first implementation (streamed tiles from public services, drawn with 3d-tiles-renderer) was dropped completely.
+This one bakes its own data for the two hero areas and draws them with its own engine. Kept from the first version: the
+verified mathematics – geodesy, ephemeris, clock, tides (`src/sims/earth/model/`).
+
+- **Data**: `tools/earth-pipeline/` → `public/earth/`; formats in [PRODUCTS.md](../../tools/earth-pipeline/PRODUCTS.md).
+- **Engine**: `src/sims/earth/core/`, three.js r187 `WebGPURenderer` + TSL, WebGL2 through the same node materials.
+- **World**: one module per part, `src/sims/earth/{world,sky}/`; **UI** in `ui/`; ids shared with the pipeline in `shared/`.
+
+## Frame of one picture
+
+1. `before(tick)` of the modules: controls move `ctx.view`, the clock sets `ctx.state.date`, the weather sets `env`.
+2. The engine sets the floating anchor, the camera, Sun / Moon / exposure (`sky/light.js`), the sky tables, the environment
+   map, selects and streams the tiles.
+3. `update(tick)` of the modules.
+4. The shadow cascades and the scene are drawn into a half-float target with sub-pixel jitter (reversed float depth).
+5. `post/`: ambient occlusion → air, sky, clouds, fog (one composite pass with hooks) → temporal antialiasing → bloom →
+   AgX tone mapping and grading.
+
+## Coordinates
+
+- **Area frame**: metres, tangent plane at the area's origin, +x east, +y up, +z south, H = 0 at y = 0 near the origin (the
+  ground curves away below the plane, 7.8 cm at 1 km, 7.8 m at 10 km: baked into all products). `ctx.frame` converts from / to
+  lon/lat (`fromLonLat`, `toLonLat`) and ECEF.
+- **Drawing frame** = area frame − `anchor` (multiples of 1024 m near the camera). `positionWorld` in shaders is in the drawing
+  frame. Things that stand in the area hang below `ctx.world`, **one group per 1024 m chunk** at `(cx·1024, 0, cz·1024)`, with
+  vertex data relative to the chunk – that keeps single precision exact. Stable texture coordinates in shaders:
+  `positionWorld.xz.add(env.anchorXZ)` (wraps at 8192 m, so pattern sizes must divide 8192: 0.5, 1, 2, 4, 3.2, 2.56 …).
+- `ctx.view.position` / `quaternion` / `fov`: the camera in the area frame (JS doubles).
+- Up is +y inside a hero area; far away use `terrain.upAt(positionWorld)`.
+
+## Context (`ctx`)
+
+`renderer, scene, world, camera, env, frame, quality, state, view, area, areaId, atmosphere, light, shadow, environment, sources,
+terrain, materials, post, modules, stats, cut(), add()`.
+
+- `ctx.env` – shared uniforms (`core/env.js`, read the comments): light, night, season, wind, wetness, snow, water level, fog, noise frame.
+  Use the uniform nodes directly in TSL; they update once per render for all materials.
+- **Light is pre-exposed**: 1 klux · `env.exposure` = buffer irradiance. An emitter of `L` kcd/m² writes `L × env.exposure`
+  (a lit window ≈ 0.05–0.3 kcd/m², a street lamp head ≈ 5–20 kcd/m²). Materials with `lights` just work: Sun or Moon is one
+  DirectionalLight, the sky is `scene.environment`.
+- `ctx.quality` – tier figures (`core/quality.js`); react in `setQuality(q)` where it is cheap, else read them at creation.
+- `ctx.terrain` – `heightAt(x, z)`, `heightAtLonLat(lon, lat)`, `coverAt(x, z)` on the CPU (area frame, finest loaded tile);
+  `terrain.window.cover / height / normal / photo(positionWorld.xz)` in shaders: land cover (class id, field id, row direction), ground
+  height, normal + vegetation height, photo colour around the camera (zoom 17: ± 3 tiles ≈ 560 m, cover also zoom 14: ± 4.5 km).
+  `terrain.addSurface({ name, segments, accept, build(tile) → material })` draws another surface over the selected quadtree tiles
+  (ground and sea do).
+- `ctx.materials.get('ground' | 'facade' | …)` – scanned surfaces as texture arrays with `index(name)`, `tile`, `mean` and `sample(layer, uv, grad)`.
+- `ctx.shadow` – cascades: `distance`, `nearSplit`. `castShadow = true` as usual. Casters that should only appear in the shadow maps:
+  `mesh.layers.set(SHADOW_LAYER)` (`sky/shadows.js`). Far cascades redraw every few frames.
+- `ctx.post.addLayer({ order, before(renderer), sky(info), apply(color, info) })` – hooks into the composite pass.
+- `ctx.environment.addLayer((dir, color) => color)` – what the ambient light sees (clouds); `ground` = colour of the ground bounce.
+- `ctx.state` – `date` (Date), `ev` (exposure compensation), `hero` (camera near the area), `fast` (load without frame budget; captures).
+
+## Modules
+
+`export function create(ctx) → { before?(tick), update?(tick), setQuality?(q), dispose(), idle?, … }` in its own file; `tick` = `{ dt, time, date, eye,
+anchor, camera, height, agl, ground, lon, lat, light, cut }`. `idle` is false while something is still loading (captures wait for it).
+Other modules are reachable through `ctx.modules.<name>` – check for null.
+
+## Rules for shaders (TSL)
+
+- **A node is an expression, evaluated where it is used.** `const a = b.add(1); b.assign(0); use(a)` uses the *new* b. Freeze values with
+  `.toVar()` before a variable they depend on changes, and whenever an expression is used more than once.
+- Texture arrays: `texture(tex, uv).depth(int(layer))`; `.load(ivec2)` for unfiltered texels; `.level(l)` or `.grad(dx, dy)` inside branches and loops
+  (implicit derivatives are only allowed in uniform control flow).
+- `Fn` for everything with statements (`If`, `Loop`, `assign`). `Loop` parameters: `({ i })`; nested loops need a `name`.
+- Matrices from nine numbers differ in their element order between backends: write rows as dot products.
+- No compute shaders, no storage buffers: WebGL2 must work. ≤ 16 textures and ≤ 8 vertex buffers per material (interleave instance data),
+  ≤ 256 array layers.
+- Temporal noise: `interleavedGradientNoise(screenCoordinate.xy.add(env.frame.mul(5.588238)))` – the temporal antialiasing averages it, so
+  dithered fades (`alphaTest`/`discard` against noise) and few-sample effects are cheap and smooth. Cross-fade levels of detail that way.
+- Few materials and draw calls: every draw costs CPU time (≈ 0.03 ms) in this renderer, also once per shadow cascade. Budget for a whole
+  street view: ≤ 250 draws without shadows, ≤ 2.5 M triangles (desktop, `high`), a third of it on phones (`medium`).
+- Allocate nothing per frame; build geometry in workers or in slices of ≤ 4 ms.
+
+## Data loading
+
+`core/bundle.js` (`loadBundle(url)`) reads the baked object chunks; `DATA_URL` in `data/sources.js`, `ctx.sources.base` = the area's folder.
+`VITE_EARTH_DATA_URL` moves all data to another server (needs CORS and range requests).

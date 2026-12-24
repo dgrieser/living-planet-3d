@@ -1,0 +1,39 @@
+/**
+ * Quality tiers. `auto` picks by device and lets the engine lower the render scale when frames take too long.
+ * Modules read their own figures in create() and setQuality().
+ */
+export const QUALITY = Object.freeze({
+  low: {
+    id: 'low', renderScale: 0.75, maxPixels: 0.75e6, tileError: 2.2, tileSegments: 32,
+    geoLayers: 128, orthoLayers: 72, classLayers: 40, anisotropy: 2,
+    cascades: 3, shadowSize: 1024, shadowTaps: 4, ao: false, aerialSteps: 6, cloudSteps: 32, reflections: false,
+    materialSize: 512, grass: 0.35, trees: 0.45, props: 0.5,
+  },
+  medium: {
+    id: 'medium', renderScale: 1, maxPixels: 1.15e6, tileError: 1.7, tileSegments: 32,
+    geoLayers: 160, orthoLayers: 96, classLayers: 48, anisotropy: 4,
+    cascades: 3, shadowSize: 1536, shadowTaps: 5, ao: true, aerialSteps: 8, cloudSteps: 48, reflections: true,
+    materialSize: 512, grass: 0.6, trees: 0.7, props: 0.8,
+  },
+  high: {
+    id: 'high', renderScale: 1, maxPixels: 2.3e6, tileError: 1.3, tileSegments: 64,
+    geoLayers: 224, orthoLayers: 160, classLayers: 64, anisotropy: 8,
+    cascades: 4, shadowSize: 2048, shadowTaps: 8, ao: true, aerialSteps: 10, cloudSteps: 72, reflections: true,
+    materialSize: 1024, grass: 1, trees: 1, props: 1,
+  },
+  ultra: {
+    id: 'ultra', renderScale: 1, maxPixels: 8.3e6, tileError: 1, tileSegments: 64,
+    geoLayers: 256, orthoLayers: 256, classLayers: 72, anisotropy: 16,
+    cascades: 4, shadowSize: 3072, shadowTaps: 12, ao: true, aerialSteps: 14, cloudSteps: 110, reflections: true,
+    materialSize: 1024, grass: 1.6, trees: 1.5, props: 1,
+  },
+});
+export const QUALITY_IDS = ['auto', 'low', 'medium', 'high', 'ultra'];
+
+/** Tier for `auto`: phones and tablets get `medium`, small-memory devices `low`, desktops `high`. */
+export function autoQuality() {
+  const coarse = globalThis.matchMedia?.('(pointer: coarse)').matches;
+  const memory = navigator.deviceMemory ?? 8;
+  if (coarse) return memory >= 6 ? 'medium' : 'low';
+  return memory >= 4 ? 'high' : 'medium';
+}

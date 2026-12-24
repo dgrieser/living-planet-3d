@@ -1,0 +1,95 @@
+/**
+ * The library of scanned surfaces (public/earth/materials, CC0; written by tools/earth-pipeline/steps/materials.py) as texture
+ * arrays: one pair of arrays per set. Shared by the ground, the roads, the houses and the plants.
+ */
+import * as THREE from 'three/webgpu';
+import { texture, uniformArray, vec2, vec3, int, max, sqrt, dot, float } from 'three/tsl';
+import { createLayerPool } from './layers.js';
+import { DATA_URL } from '../data/sources.js';
+
+export async function createMaterials(ctx) {
+  const base = `${DATA_URL}materials/`;
+  let library = { sets: {} };
+  try {
+    const res = await fetch(`${base}materials.json`);
+    if (res.ok) library = await res.json();
+  } catch (error) {
+    console.warn('earth materials:', error);
+  }
+  const sets = new Map();
+  let loading = 0;
+
+  async function image(path, size) {
+    const res = await fetch(base + path);
+    if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+    const blob = await res.blob();
+    // no canvas on the way: it would premultiply the colours with the height in the alpha channel
+    return createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth: size, resizeHeight: size, resizeQuality: 'high' });
+  }
+
+  /**
+   * @param {string} name a set of materials.json ('ground', 'facade', 'roof', 'bark', …)
+   * @returns {{ albedo, normal, index(material) → layer, tile, mean, sample, ready: Promise, info } | null}
+   */
+  function get(name) {
+    if (sets.has(name)) return sets.get(name);
+    const set = library.sets[name];
+    if (!set) return null;
+    const size = Math.min(set.size ?? 1024, ctx.quality.materialSize);
+    const names = set.layers.filter((n) => set.materials[n]);
+    const mips = Math.log2(size) + 1;
+    const options = { size, layers: names.length, mips, anisotropy: ctx.quality.anisotropy };
+    const albedo = createLayerPool(ctx.renderer, { name: `${name} albedo`, srgb: true, ...options });
+    const normal = createLayerPool(ctx.renderer, { name: `${name} normal`, ...options });
+    for (const pool of [albedo, normal]) {
+      pool.texture.wrapS = THREE.RepeatWrapping;
+      pool.texture.wrapT = THREE.RepeatWrapping;
+    }
+    const info = names.map((n) => set.materials[n]);
+    loading++;
+    const ready = Promise.all(names.map(async (n, i) => {
+      const m = set.materials[n];
+      const [a, b] = await Promise.all([image(m.a, size), m.n ? image(m.n, size) : null]);
+      albedo.writeImage(i, a);
+      if (b) normal.writeImage(i, b);
+      a.close();
+      b?.close();
+    })).catch((error) => console.warn(`earth materials ${name}:`, error)).then(() => {
+      albedo.buildMips();
+      normal.buildMips();
+      loading--;
+    });
+    const tile = uniformArray(info.map((m) => m.tile ?? 2), 'float');
+    const mean = uniformArray(info.map((m) => new THREE.Vector3(...(m.albedo ?? [0.2, 0.2, 0.2]))), 'vec3');
+    const entry = {
+      albedo: albedo.texture, normal: normal.texture, names, info, ready, tile, mean, size,
+      index: (n) => names.indexOf(n),
+      /**
+       * Samples a layer. `uv` in tiles (metres / tile size); pass `grad` = [dFdx(uv), dFdy(uv)] when uv jumps between pixels.
+       * @returns {{ color, height, normal (tangent space, y = image up), roughness, ao }} nodes
+       */
+      sample(layer, uv, grad = null) {
+        const at = (tex) => {
+          const t = texture(tex, uv).depth(int(layer));
+          return (grad ? t.grad(grad[0], grad[1]) : t).toVar();
+        };
+        const a = at(albedo.texture);
+        const n = at(normal.texture);
+        const xy = n.rg.mul(2).sub(1);
+        return { color: a.rgb, height: a.a.sub(0.06).div(0.94), normal: vec3(xy, sqrt(max(0.05, float(1).sub(dot(xy, xy))))), roughness: n.b, ao: n.a };
+      },
+      dispose() { albedo.dispose(); normal.dispose(); },
+    };
+    sets.set(name, entry);
+    return entry;
+  }
+
+  return {
+    get, library, base,
+    /** false while textures are loading */
+    get idle() { return loading === 0; },
+    dispose() { for (const s of sets.values()) s.dispose(); },
+  };
+}
+/** Rotates a tile coordinate by a per-tile angle; for breaking up repetition. */
+export const rotate2 = (p, c, s) => vec2(p.x.mul(c).sub(p.y.mul(s)), p.x.mul(s).add(p.y.mul(c)));

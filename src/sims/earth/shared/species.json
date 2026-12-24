@@ -1,0 +1,29 @@
+{
+  "comment": "Tree and shrub species ids of the tree inventory. leaf: broadleaf | conifer | shrub; deciduous: loses its leaves.",
+  "species": [
+    { "id": 0, "name": "beech", "leaf": "broadleaf", "deciduous": true },
+    { "id": 1, "name": "oak", "leaf": "broadleaf", "deciduous": true },
+    { "id": 2, "name": "spruce", "leaf": "conifer", "deciduous": false },
+    { "id": 3, "name": "scots_pine", "leaf": "conifer", "deciduous": false },
+    { "id": 4, "name": "larch", "leaf": "conifer", "deciduous": true },
+    { "id": 5, "name": "birch", "leaf": "broadleaf", "deciduous": true },
+    { "id": 6, "name": "ash", "leaf": "broadleaf", "deciduous": true },
+    { "id": 7, "name": "maple", "leaf": "broadleaf", "deciduous": true },
+    { "id": 8, "name": "alder", "leaf": "broadleaf", "deciduous": true },
+    { "id": 9, "name": "lime", "leaf": "broadleaf", "deciduous": true },
+    { "id": 10, "name": "poplar", "leaf": "broadleaf", "deciduous": true },
+    { "id": 11, "name": "willow", "leaf": "broadleaf", "deciduous": true },
+    { "id": 12, "name": "hawthorn", "leaf": "shrub", "deciduous": true },
+    { "id": 13, "name": "mountain_pine", "leaf": "conifer", "deciduous": false },
+    { "id": 14, "name": "sitka_spruce", "leaf": "conifer", "deciduous": false },
+    { "id": 15, "name": "lodgepole_pine", "leaf": "conifer", "deciduous": false },
+    { "id": 16, "name": "fruit_tree", "leaf": "broadleaf", "deciduous": true },
+    { "id": 17, "name": "broadleaf", "leaf": "broadleaf", "deciduous": true },
+    { "id": 18, "name": "douglas_fir", "leaf": "conifer", "deciduous": false },
+    { "id": 19, "name": "dead_snag", "leaf": "conifer", "deciduous": false },
+    { "id": 20, "name": "hedge", "leaf": "shrub", "deciduous": true },
+    { "id": 21, "name": "dune_shrub", "leaf": "shrub", "deciduous": true },
+    { "id": 22, "name": "evergreen_shrub", "leaf": "shrub", "deciduous": false }
+  ],
+  "flags": { "dead": 1, "hedgerow": 2, "marcescent": 4, "urban": 8, "measured": 16 }
+}

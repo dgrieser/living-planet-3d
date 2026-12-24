@@ -1,0 +1,710 @@
+/**
+ * The Earth's surface: one web-mercator quadtree from the whole globe down to 47 m tiles, drawn as a handful of
+ * instanced meshes. Tiles are streamed into texture array layers (heights, normals, photo); a tile without data of its
+ * own uses the matching part of its nearest ancestor.
+ *
+ * Two square windows of tiles around the camera (zoom 17 and 14) are additionally kept as an indirection table, so that
+ * any shader can look up the height, the land cover and the photo at a world position: grass, roads, rain, water.
+ */
+import * as THREE from 'three/webgpu';
+import {
+  Fn, float, int, ivec2, vec2, vec3, vec4, uniform, texture, attribute, varying, floor, fract, mix, normalize, cross, dot, max, sqrt, select, renderGroup, clamp, mod, step, positionWorld,
+} from 'three/tsl';
+import { createLayerPool } from '../core/layers.js';
+import { createTileClient } from '../data/tileClient.js';
+import { lonLatToTile, tileToLonLat, tileSize } from '../core/frame.js';
+import { WGS84 } from '../model/geodesy.js';
+import { SHADOW_LAYER } from '../sky/shadows.js';
+
+const GRID = 33; // positions per tile side in the grid texture
+const H = 259; // height samples per tile side (257 + border)
+const PHOTO = 512;
+const ROOT_ZOOM = 2;
+/** Levels that are loaded first. */
+const KEY_ZOOMS = new Set([2, 5, 8, 11, 13, 15]);
+const FAR_ZOOM = 14; // deepest zoom away from the hero areas
+const NEAR_ZOOM = 19;
+const STRIDE = 20; // floats per instance
+/** Windows of tiles the shaders can address: zoom and radius in tiles. */
+export const WINDOWS = Object.freeze([{ zoom: 17, radius: 3 }, { zoom: 14, radius: 3 }]);
+const WINDOW = 8;
+
+const key = (z, x, y) => `${z}/${x}/${y}`;
+const E2 = (WGS84.a ** 2 - WGS84.b ** 2) / WGS84.a ** 2;
+
+function tileGeometry(segments) {
+  const n = segments + 1;
+  const position = [];
+  const index = [];
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) position.push(i / segments, j / segments, 0);
+  for (let j = 0; j < segments; j++) {
+    for (let i = 0; i < segments; i++) {
+      const a = j * n + i;
+      // alternate the diagonals: slopes look the same in both directions
+      if ((i + j) & 1) index.push(a, a + n, a + 1, a + 1, a + n, a + n + 1);
+      else index.push(a, a + n, a + n + 1, a, a + n + 1, a + 1);
+    }
+  }
+  const skirt = (from, step, flip) => {
+    const base = position.length / 3;
+    for (let k = 0; k < n; k++) {
+      const v = (from + step * k) * 3;
+      position.push(position[v], position[v + 1], 1);
+    }
+    for (let k = 0; k < segments; k++) {
+      const a = from + step * k;
+      const b = from + step * (k + 1);
+      if (flip) index.push(a, b, base + k, b, base + k + 1, base + k);
+      else index.push(a, base + k, b, b, base + k, base + k + 1);
+    }
+  };
+  skirt(0, 1, true);
+  skirt(segments * n, 1, false);
+  skirt(0, n, false);
+  skirt(segments, n, true);
+  return { position: new THREE.Float32BufferAttribute(position, 3), index };
+}
+
+/**
+ * @param {object} ctx engine context (core/engine.js)
+ * @param {object} sources { height(z,x,y), photo(z,x,y), cover(z,x,y) } → tile source or null
+ */
+export function createTerrain(ctx, sources) {
+  const { renderer, env, frame, quality } = ctx;
+  const client = createTileClient();
+  const pools = {
+    grid: createLayerPool(renderer, { name: 'tile grids', size: GRID, layers: 256, type: 'f32', filter: 'nearest' }),
+    height: createLayerPool(renderer, { name: 'heights', size: H, layers: quality.geoLayers, format: 'rg', filter: 'nearest' }),
+    surface: createLayerPool(renderer, { name: 'surface', size: 257, layers: quality.geoLayers }),
+    photo: createLayerPool(renderer, { name: 'photo', size: PHOTO, layers: quality.orthoLayers, srgb: true, mips: 10, anisotropy: quality.anisotropy }),
+    cover: createLayerPool(renderer, { name: 'land cover', size: PHOTO, layers: quality.classLayers, filter: 'nearest' }),
+  };
+  const nodes = new Map();
+  let tick = 1;
+
+  // --- nodes ----------------------------------------------------------------------------------------------------
+  const lonLat = [0, 0, 0];
+  function createNode(z, x, y, parent) {
+    const size = tileSize(y, z);
+    const [lonC, latC] = tileToLonLat(x + 0.5, y + 0.5, z);
+    frame.fromLonLat(lonC, latC, 0, lonLat);
+    const center = new THREE.Vector3(...lonLat);
+    // local basis at the tile's centre, for distances
+    const o = frame.fromLonLat(lonC, latC, 100, [0, 0, 0]);
+    const up = new THREE.Vector3(...o).sub(center).normalize();
+    const node = {
+      z, x, y, key: key(z, x, y), parent, children: null, size, center, up,
+      radius: size * 0.72 + (z < 8 ? size * 0.12 : 0), used: 0,
+      grid: -1, height: { state: 'none', layer: -1, min: 0, max: 0 }, photo: { state: 'none', layer: -1 }, cover: { state: 'none', layer: -1 },
+    };
+    nodes.set(node.key, node);
+    return node;
+  }
+  const getNode = (z, x, y) => {
+    const n = 2 ** z;
+    if (y < 0 || y >= n) return null;
+    const wrapped = ((x % n) + n) % n;
+    const found = nodes.get(key(z, wrapped, y));
+    if (found) return found;
+    const parent = z > ROOT_ZOOM ? getNode(z - 1, wrapped >> 1, y >> 1) : null;
+    return createNode(z, wrapped, y, parent);
+  };
+  const roots = [];
+  for (let y = 0; y < 2 ** ROOT_ZOOM; y++) for (let x = 0; x < 2 ** ROOT_ZOOM; x++) roots.push(createNode(ROOT_ZOOM, x, y, null));
+
+  /** Positions of the tile's 33 × 33 grid relative to its centre, at height 0. */
+  function gridOf(node) {
+    const out = new Float32Array(GRID * GRID * 4);
+    const n = 2 ** node.z;
+    const cosLon = new Float64Array(GRID);
+    const sinLon = new Float64Array(GRID);
+    for (let i = 0; i < GRID; i++) {
+      const lon = ((node.x + i / (GRID - 1)) / n) * 2 * Math.PI - Math.PI;
+      cosLon[i] = Math.cos(lon);
+      sinLon[i] = Math.sin(lon);
+    }
+    const p = [0, 0, 0];
+    let maxR = 0;
+    for (let j = 0; j < GRID; j++) {
+      let lat = Math.atan(Math.sinh(Math.PI * (1 - (2 * (node.y + j / (GRID - 1))) / n)));
+      if (node.y === 0 && j === 0) lat = Math.PI / 2; // the last row closes the pole
+      if (node.y === n - 1 && j === GRID - 1) lat = -Math.PI / 2;
+      const s = Math.sin(lat);
+      const c = Math.cos(lat);
+      const nu = WGS84.a / Math.sqrt(1 - E2 * s * s);
+      for (let i = 0; i < GRID; i++) {
+        frame.fromEcef(nu * c * cosLon[i], nu * c * sinLon[i], nu * (1 - E2) * s, p);
+        const o = (j * GRID + i) * 4;
+        out[o] = p[0] - node.center.x;
+        out[o + 1] = p[1] - node.center.y;
+        out[o + 2] = p[2] - node.center.z;
+        maxR = Math.max(maxR, Math.hypot(out[o], out[o + 1], out[o + 2]));
+      }
+    }
+    node.radius = maxR;
+    return out;
+  }
+
+  // --- streaming ------------------------------------------------------------------------------------------------
+  const LAYERS = {
+    height: {
+      kind: 'height', source: sources.height,
+      store(node, slot, r) {
+        const drop = () => { slot.state = 'none'; slot.layer = -1; slot.packed = null; };
+        const layer = pools.height.put([r.packed], tick, drop);
+        if (layer < 0) return false;
+        const twin = pools.surface.put([r.surface], tick, () => {});
+        Object.assign(slot, { layer, surface: twin, packed: r.packed, min: r.min, max: r.max, scale: r.scale, vegMax: r.vegMax });
+        return true;
+      },
+    },
+    photo: {
+      kind: 'photo', source: sources.photo, size: PHOTO,
+      store(node, slot, r) {
+        const layer = pools.photo.put(r.levels, tick, () => { slot.state = 'none'; slot.layer = -1; });
+        if (layer < 0) return false;
+        slot.layer = layer;
+        return true;
+      },
+    },
+    cover: {
+      kind: 'cover', source: sources.cover,
+      store(node, slot, r) {
+        const layer = pools.cover.put([r.bytes], tick, () => { slot.state = 'none'; slot.layer = -1; slot.bytes = null; });
+        if (layer < 0) return false;
+        slot.layer = layer;
+        slot.bytes = r.bytes;
+        return true;
+      },
+    },
+  };
+  const arrivals = [];
+  function request(node, name, priority) {
+    const slot = node[name];
+    if (slot.state === 'loading') {
+      if (slot.job) slot.job.priority = priority; // else: arrived, waiting for its upload
+      slot.wanted = tick;
+      return;
+    }
+    if (slot.state === 'ready' || slot.state === 'missing') return;
+    if (slot.state === 'failed' && tick < slot.retry) return;
+    const layer = LAYERS[name];
+    const source = layer.source(node.z, node.x, node.y);
+    if (!source) {
+      slot.state = 'missing';
+      return;
+    }
+    slot.state = 'loading';
+    slot.wanted = tick;
+    slot.job = client.request({
+      kind: layer.kind, source, z: node.z, x: node.x, y: node.y, size: layer.size, priority,
+      done({ result, error }) {
+        slot.job = null;
+        if (error) {
+          slot.state = 'failed';
+          slot.tries = (slot.tries ?? 0) + 1;
+          slot.retry = tick + 60 * 2 ** Math.min(6, slot.tries);
+          if (slot.tries > 4) slot.state = 'missing';
+        } else if (!result) slot.state = 'missing';
+        else arrivals.push({ node, slot, layer, result });
+      },
+    });
+  }
+  /** Uploads a few arrived tiles per frame. */
+  function storeArrivals(budget) {
+    for (let i = 0; i < budget && arrivals.length; i++) {
+      const { node, slot, layer, result } = arrivals.shift();
+      if (layer.store(node, slot, result)) {
+        slot.state = 'ready';
+        revision++;
+      } else {
+        slot.state = 'failed'; // every layer is on screen: try again later
+        slot.retry = tick + 120;
+      }
+    }
+  }
+  let revision = 0;
+
+  /** Nearest node with the data, seen from `node`: writes layer, u, v, scale into `out` and marks it as used. */
+  function inherit(node, name, out, o) {
+    let n = node;
+    let u = 0;
+    let v = 0;
+    let s = 1;
+    while (n && n[name].layer < 0) {
+      u = (n.x & 1) * 0.5 + u * 0.5;
+      v = (n.y & 1) * 0.5 + v * 0.5;
+      s *= 0.5;
+      n = n.parent;
+    }
+    if (!n) {
+      out[o] = -1;
+      return null;
+    }
+    pools[name === 'height' ? 'height' : name].touch(n[name].layer, tick);
+    if (name === 'height') pools.surface.touch(n.height.surface, tick);
+    out[o] = n[name].layer;
+    out[o + 1] = u;
+    out[o + 2] = v;
+    out[o + 3] = s;
+    return n;
+  }
+
+  // --- selection --------------------------------------------------------------------------------------------------
+  const selected = [];
+  const local = new THREE.Vector3();
+  const south = new THREE.Vector3();
+  function distanceTo(node, eye) {
+    local.subVectors(eye, node.center);
+    const upDistance = local.dot(node.up);
+    const planar = Math.sqrt(Math.max(0, local.lengthSq() - upDistance * upDistance));
+    const half = node.size * 0.6;
+    const h = nearestHeight(node);
+    return Math.max(node.size * 0.004, Math.hypot(Math.max(0, planar - half), Math.max(0, upDistance - h)));
+  }
+  function nearestHeight(node) {
+    let n = node;
+    while (n && n.height.layer < 0) n = n.parent;
+    return n ? n.height.max : 0;
+  }
+  const maxZoomOf = (z, x, y) => (sources.isHero(z, x, y) ? NEAR_ZOOM : FAR_ZOOM);
+  /** below the horizon of a sphere (only the globe view needs it) */
+  function hidden(node, eye, center) {
+    if (node.z > 9) return false;
+    const dir = local.subVectors(node.center, center);
+    const r = dir.length();
+    const e = south.subVectors(eye, center);
+    const d = e.length();
+    const horizon = Math.acos(Math.min(1, r / d)) + Math.acos(Math.min(1, r / (r + 9000)));
+    return dir.angleTo(e) > horizon + (node.size * 0.75) / r;
+  }
+  function visit(node, view) {
+    node.used = tick;
+    if (hidden(node, view.eye, view.center)) return;
+    const d = distanceTo(node, view.eye);
+    node.distance = d;
+    sphere.center.copy(node.center).sub(view.anchor);
+    sphere.radius = node.radius + 60 + (node.z < 12 ? 3000 : 0);
+    // what is out of view only casts shadows and waits for the camera to turn: coarser will do
+    const seen = frustum.intersectsSphere(sphere);
+    const coarser = seen ? 1 : d < 400 ? 2 : 5;
+    const wantsSplit = node.z < maxZoomOf(node.z, node.x, node.y) && (node.size * view.focal) / d > PHOTO * quality.tileError * coarser;
+    // A tile without data of its own shows its ancestor's, so splitting never has to wait. A few levels are loaded before
+    // everything else, so that there always is an ancestor; then what is drawn, near first; then the levels in between
+    // (needed when the camera moves away).
+    const priority = d / node.size + (seen ? 0 : 4) + (wantsSplit ? (KEY_ZOOMS.has(node.z) ? node.z * 0.1 - 20 : 6) : 0);
+    request(node, 'height', priority);
+    request(node, 'photo', priority + 0.4);
+    if (wantsSplit) {
+      node.children ??= [0, 1, 2, 3].map((k) => getNode(node.z + 1, node.x * 2 + (k & 1), node.y * 2 + (k >> 1)));
+      for (const child of node.children) visit(child, view);
+      return;
+    }
+    selected.push(node);
+  }
+
+  // --- shader side ------------------------------------------------------------------------------------------------
+  const geometries = new Map();
+  const geometryOf = (segments) => {
+    if (!geometries.has(segments)) geometries.set(segments, tileGeometry(segments));
+    return geometries.get(segments);
+  };
+  const uvOf = (a, uv) => a.yz.add(uv.mul(a.w));
+
+  /** Packed height (m) at a tile coordinate 0 … 1 of a layer, bilinear. */
+  const sampleHeight = Fn(([layer, uv, range]) => {
+    const t = clamp(uv, 0, 1).mul(256).add(1);
+    const i = floor(t).toVar();
+    const f = t.sub(i);
+    const at = (x, y) => {
+      const c = texture(pools.height.texture).load(ivec2(i.add(vec2(x, y)))).depth(int(layer)).rg;
+      return c.x.mul(65280).add(c.y.mul(255));
+    };
+    const value = mix(mix(at(0, 0), at(1, 0), f.x), mix(at(0, 1), at(1, 1), f.x), f.y);
+    return value.mul(range.x).add(range.y);
+  });
+  const sampleSurface = (layer, uv) => texture(pools.surface.texture, clamp(uv, 0, 1).mul(256).add(0.5).div(257)).depth(int(layer)).level(0);
+  const sampleGrid = Fn(([layer, uv]) => {
+    const t = uv.mul(GRID - 1);
+    const i = clamp(floor(t), 0, GRID - 2).toVar();
+    const f = t.sub(i);
+    const at = (x, y) => texture(pools.grid.texture).load(ivec2(i.add(vec2(x, y)))).depth(int(layer)).xyz;
+    return mix(mix(at(0, 0), at(1, 0), f.x), mix(at(0, 1), at(1, 1), f.x), f.y);
+  });
+
+  const upAt = (p) => normalize(p.sub(env.earthCenter));
+  /** Tangent-frame normal (x east, z south) at position p → drawing frame. */
+  const orient = (n, p) => {
+    const up = upAt(p);
+    const east = normalize(cross(env.earthAxis, up));
+    const southward = cross(east, up);
+    return normalize(east.mul(n.x).add(up.mul(n.y)).add(southward.mul(n.z)));
+  };
+  const unpackNormal = (s) => {
+    const xz = s.xy.mul(2).sub(1).mul(255 / 254);
+    return vec3(xz.x, sqrt(max(0.02, float(1).sub(dot(xz, xz)))), xz.y);
+  };
+
+  const surfaces = [];
+  /**
+   * An instanced mesh over the selected tiles. `build(nodes)` returns its material.
+   * @param {object} o { name, segments, accept(node), build, shadowOnly }
+   */
+  function addSurface({ name, segments = quality.tileSegments, accept = () => true, build, shadowOnly = false, renderOrder = 0 }) {
+    const base = geometryOf(segments);
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.setAttribute('position', base.position);
+    geometry.setIndex(base.index);
+    const capacity = 512;
+    const buffer = new THREE.InstancedInterleavedBuffer(new Float32Array(capacity * STRIDE), STRIDE);
+    buffer.setUsage(THREE.DynamicDrawUsage);
+    ['tileA', 'tileB', 'tileC', 'tileD', 'tileE'].forEach((n, i) => geometry.setAttribute(n, new THREE.InterleavedBufferAttribute(buffer, 4, i * 4)));
+    geometry.instanceCount = 0;
+    const [a, b, c, d, e] = ['tileA', 'tileB', 'tileC', 'tileD', 'tileE'].map((n) => attribute(n, 'vec4'));
+    const flat = (n, label) => varying(n, label).setInterpolation?.('flat', 'first') ?? varying(n, label);
+    const local2 = attribute('position', 'vec3');
+    const uv = varying(local2.xy, 'vTileUv');
+    const vb = flat(b, 'vTileB');
+    const vc = flat(c, 'vTileC');
+    const vd = flat(d, 'vTileD');
+    const ve = flat(e, 'vTileE');
+    const basePosition = a.xyz.add(sampleGrid(a.w, local2.xy));
+    const tile = {
+      /** 0 … 1 across the tile, v south; usable in both stages */
+      uv,
+      /** vertex stage: drawing-frame position at height 0, its up vector, terrain height, 1 on skirt vertices */
+      base: basePosition, up: upAt(basePosition), height: sampleHeight(b.x, uvOf(b, local2.xy), d.xy), skirt: local2.z, skirtDepth: d.z,
+      surfaceVertex: sampleSurface(b.x, uvOf(b, local2.xy)),
+      /** fragment stage */
+      size: vd.w, zoom: ve.x, hero: ve.y,
+      heightAt: (at = uv) => sampleHeight(vb.x, uvOf(vb, at), vd.xy),
+      surface: (at = uv) => sampleSurface(vb.x, uvOf(vb, at)),
+      /** photo (linear albedo); a neutral green while there is none */
+      photo: (at = uv) => mix(vec4(0.055, 0.07, 0.035, 1), texture(pools.photo.texture, uvOf(vc, at)).depth(int(max(vc.x, 0))), step(-0.5, vc.x)),
+      photoLayer: vc,
+      orient, unpackNormal, upAt,
+    };
+    const material = build(tile);
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = name;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = renderOrder;
+    mesh.matrixAutoUpdate = false;
+    if (shadowOnly) {
+      mesh.layers.set(SHADOW_LAYER);
+      mesh.castShadow = true;
+    } else mesh.receiveShadow = true;
+    ctx.scene.add(mesh); // tiles carry their own position relative to the anchor
+    const surface = { mesh, geometry, buffer, accept, shadowOnly, capacity };
+    surfaces.push(surface);
+    return mesh;
+  }
+
+  // --- windows around the camera ------------------------------------------------------------------------------------
+  const TEXELS = 4;
+  const windowData = new Float32Array(WINDOW * TEXELS * WINDOW * WINDOWS.length * 4);
+  const windowTexture = new THREE.DataTexture(windowData, WINDOW * TEXELS, WINDOW * WINDOWS.length, THREE.RGBAFormat, THREE.FloatType);
+  windowTexture.name = 'tile windows';
+  windowTexture.needsUpdate = true;
+  const windows = WINDOWS.map(({ zoom, radius }) => ({
+    zoom, radius,
+    // tile coordinate minus `base` as a quadratic of positionWorld.xz
+    x: uniform(new THREE.Vector4()).setGroup(renderGroup), y: uniform(new THREE.Vector4()).setGroup(renderGroup),
+    x2: uniform(new THREE.Vector3()).setGroup(renderGroup), y2: uniform(new THREE.Vector3()).setGroup(renderGroup),
+    baseMod: uniform(new THREE.Vector2()).setGroup(renderGroup),
+    /** centre in tiles and half size where every tile is addressable */
+    center: uniform(new THREE.Vector2()).setGroup(renderGroup),
+    base: [0, 0],
+  }));
+
+  /** Window lookup for a drawing-frame position. @returns {{ valid, uv, cover, height, range, photo }} */
+  function lookup(xz, level) {
+    const w = windows[level];
+    const q = vec3(xz.x.mul(xz.x), xz.x.mul(xz.y), xz.y.mul(xz.y));
+    const t = vec2(w.x.x.add(xz.x.mul(w.x.y)).add(xz.y.mul(w.x.z)).add(dot(q, w.x2)), w.y.x.add(xz.x.mul(w.y.y)).add(xz.y.mul(w.y.z)).add(dot(q, w.y2))).toVar();
+    const cell = floor(t).toVar();
+    const slot = ivec2(mod(cell.add(w.baseMod), WINDOW)).toVar();
+    const row = slot.y.add(level * WINDOW);
+    const load = (k) => texture(windowTexture).load(ivec2(slot.x.mul(TEXELS).add(k), row));
+    const inside = t.sub(w.center).abs().lessThan(vec2(w.radius)).all();
+    return { uv: fract(t), inside, load, tile: t };
+  }
+  const window = {
+    /**
+     * Land cover at a drawing-frame position: x class id, y field id, z row direction (0 … 1 = 0 … 180°), w 1 where known.
+     * `offset` (tile fractions) lets callers jitter the lookup.
+     */
+    cover: Fn(([xz]) => {
+      const near = lookup(xz, 0);
+      const a = near.load(0).toVar();
+      const far = lookup(xz, 1);
+      const b = far.load(0).toVar();
+      const useNear = near.inside.and(a.x.greaterThanEqual(0));
+      const entry = select(useNear, a, b).toVar();
+      const uv = select(useNear, near.uv, far.uv);
+      const known = useNear.or(far.inside.and(b.x.greaterThanEqual(0)));
+      const texel = ivec2(clamp(uvOf(entry, uv).mul(PHOTO), 0, PHOTO - 1));
+      const c = texture(pools.cover.texture).load(texel).depth(int(max(entry.x, 0)));
+      return select(known, vec4(c.r.mul(255).add(0.5).floor(), c.g.mul(255).add(0.5).floor(), c.b, 1), vec4(0, 0, 0, 0));
+    }),
+    /** Terrain height (m) at a drawing-frame position, from the near window (−1000 outside). */
+    height: Fn(([xz]) => {
+      const w = lookup(xz, 0);
+      const e = w.load(1).toVar();
+      const range = w.load(2).toVar();
+      return select(w.inside.and(e.x.greaterThanEqual(0)), sampleHeight(max(e.x, 0), uvOf(e, w.uv), range.xy), float(-1000));
+    }),
+    /** Normal (drawing frame) xyz and vegetation height (m) w. */
+    normal: Fn(([xz]) => {
+      const w = lookup(xz, 0);
+      const e = w.load(1).toVar();
+      const s = sampleSurface(max(e.x, 0), uvOf(e, w.uv)).toVar();
+      return select(e.x.greaterThanEqual(0), vec4(unpackNormal(s), s.z.mul(63.75)), vec4(0, 1, 0, 0));
+    }),
+    /** Linear photo colour. */
+    photo: Fn(([xz, level]) => {
+      const w = lookup(xz, 0);
+      const e = w.load(3).toVar();
+      const c = texture(pools.photo.texture, uvOf(e, w.uv)).depth(int(max(e.x, 0))).level(level).rgb;
+      return select(e.x.greaterThanEqual(0), c, vec3(0.08));
+    }),
+  };
+
+  const eyeTile = [0, 0];
+  function updateWindows(eye, anchor, hero) {
+    const g = frame.toLonLat(eye.x, eye.y, eye.z);
+    let dirty = false;
+    for (let l = 0; l < windows.length; l++) {
+      const w = windows[l];
+      const at = (x, z) => {
+        // ground positions near the camera; the height changes the tile coordinate by less than a millimetre
+        const p = frame.toLonLat(anchor.x + x, hero ? 0 : eye.y, anchor.z + z);
+        return lonLatToTile(p.lon, p.lat, w.zoom);
+      };
+      const [tx, ty] = lonLatToTile(g.lon, g.lat, w.zoom);
+      eyeTile[0] = tx;
+      eyeTile[1] = ty;
+      const k = `${anchor.x},${anchor.z}`;
+      if (w.fitKey !== k) {
+        w.fitKey = k;
+        const h = l ? 4000 : 800;
+        const o = at(0, 0);
+        const px = at(h, 0), mx = at(-h, 0), pz = at(0, h), mz = at(0, -h), pp = at(h, h);
+        w.base = [Math.floor(o[0]), Math.floor(o[1])];
+        const fit = (i) => {
+          const c0 = o[i];
+          const cx = (px[i] - mx[i]) / (2 * h);
+          const cz = (pz[i] - mz[i]) / (2 * h);
+          const xx = (px[i] + mx[i] - 2 * c0) / (2 * h * h);
+          const zz = (pz[i] + mz[i] - 2 * c0) / (2 * h * h);
+          const xz = (pp[i] - c0 - (cx + cz) * h - (xx + zz) * h * h) / (h * h);
+          return [c0 - w.base[i], cx, cz, xx, xz, zz];
+        };
+        const fx = fit(0);
+        const fy = fit(1);
+        w.x.value.set(fx[0], fx[1], fx[2], 0);
+        w.x2.value.set(fx[3], fx[4], fx[5]);
+        w.y.value.set(fy[0], fy[1], fy[2], 0);
+        w.y2.value.set(fy[3], fy[4], fy[5]);
+        w.baseMod.value.set(w.base[0] % WINDOW, w.base[1] % WINDOW);
+      }
+      w.center.value.set(tx - w.base[0], ty - w.base[1]);
+      const cx = Math.floor(tx);
+      const cy = Math.floor(ty);
+      const stateKey = `${cx},${cy},${revision}`;
+      if (!hero) continue;
+      // keep the window's tiles loaded, nearest first
+      for (let dy = -w.radius; dy <= w.radius; dy++) {
+        for (let dx = -w.radius; dx <= w.radius; dx++) {
+          const node = getNode(w.zoom, cx + dx, cy + dy);
+          if (!node || !sources.isHero(w.zoom, node.x, node.y)) continue;
+          for (let n = node; n; n = n.parent) n.used = tick;
+          const p = Math.hypot(dx, dy) * 1.5 + l * 2;
+          request(node, 'cover', p);
+          if (l === 0) {
+            request(node, 'height', p + 0.3);
+            request(node, 'photo', p + 3);
+          }
+          pools.cover.touch(node.cover.layer, tick);
+        }
+      }
+      if (w.stateKey === stateKey) {
+        // still mark the layers as used
+        for (const n of w.members ?? []) {
+          if (n.height.layer >= 0) { pools.height.touch(n.height.layer, tick); pools.surface.touch(n.height.surface, tick); }
+          if (n.photo.layer >= 0) pools.photo.touch(n.photo.layer, tick);
+        }
+        continue;
+      }
+      w.stateKey = stateKey;
+      w.members = [];
+      dirty = true;
+      for (let dy = -4; dy < 4; dy++) {
+        for (let dx = -4; dx < 4; dx++) {
+          const x = cx + dx;
+          const y = cy + dy;
+          const o = ((((y % WINDOW) + WINDOW) % WINDOW) + l * WINDOW) * WINDOW * TEXELS * 4 + (((x % WINDOW) + WINDOW) % WINDOW) * TEXELS * 4;
+          const node = getNode(w.zoom, x, y);
+          const reach = Math.max(Math.abs(dx), Math.abs(dy)) <= w.radius;
+          if (!node || !reach) {
+            windowData[o] = windowData[o + 4] = windowData[o + 12] = -1;
+            continue;
+          }
+          w.members.push(node);
+          inherit(node, 'cover', windowData, o);
+          const geo = inherit(node, 'height', windowData, o + 4);
+          windowData[o + 8] = geo?.height.scale ?? 0;
+          windowData[o + 9] = geo?.height.min ?? 0;
+          inherit(node, 'photo', windowData, o + 12);
+        }
+      }
+    }
+    if (dirty) windowTexture.needsUpdate = true;
+  }
+
+  // --- per frame ----------------------------------------------------------------------------------------------------
+  const frustum = new THREE.Frustum();
+  const matrix = new THREE.Matrix4();
+  const sphere = new THREE.Sphere();
+  const stats = { selected: 0, drawn: 0, pending: 0 };
+
+  function update({ eye, anchor, camera, focal, center, shadowDistance }) {
+    tick++;
+    storeArrivals(ctx.state.fast ? 24 : 5);
+    matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth);
+    frustum.planes[5].constant = Infinity; // no far plane
+    selected.length = 0;
+    const view = { eye, focal, center, anchor };
+    for (const root of roots) visit(root, view);
+    updateWindows(eye, anchor, ctx.state.hero);
+    client.pump();
+
+    for (const s of surfaces) s.count = 0;
+    let grids = 0;
+    for (const node of selected) {
+      sphere.center.copy(node.center).sub(anchor);
+      const top = nearestHeight(node);
+      sphere.center.addScaledVector(node.up, top / 2);
+      sphere.radius = node.radius + Math.abs(top) / 2 + 40;
+      const visible = frustum.intersectsSphere(sphere);
+      const casts = node.distance < shadowDistance;
+      if (!visible && !casts) continue;
+      if (node.grid < 0) {
+        if (grids++ > 60 && !ctx.state.fast) continue;
+        node.grid = pools.grid.put([gridOf(node)], tick, () => { node.grid = -1; });
+        if (node.grid < 0) continue;
+      } else pools.grid.touch(node.grid, tick);
+      if (visible) stats.drawnNext = (stats.drawnNext ?? 0) + 1;
+      let filled = null;
+      for (const s of surfaces) {
+        if (!(s.shadowOnly ? casts : visible) || s.count >= s.capacity || !s.accept(node)) continue;
+        const out = s.buffer.array;
+        const o = s.count * STRIDE;
+        if (filled) out.set(filled, o);
+        else {
+          out[o] = node.center.x - anchor.x;
+          out[o + 1] = node.center.y - anchor.y;
+          out[o + 2] = node.center.z - anchor.z;
+          out[o + 3] = node.grid;
+          const geo = inherit(node, 'height', out, o + 4);
+          const photo = inherit(node, 'photo', out, o + 8);
+          if (!geo) out[o + 4] = 0; // flat until heights arrive
+          out[o + 12] = geo?.height.scale ?? 0;
+          out[o + 13] = geo?.height.min ?? 0;
+          out[o + 14] = Math.min(node.size * 0.06, 4000);
+          out[o + 15] = node.size;
+          out[o + 16] = node.z;
+          out[o + 17] = sources.isHero(node.z, node.x, node.y) ? 1 : 0;
+          out[o + 18] = photo?.z ?? 0;
+          out[o + 19] = geo?.z ?? 0;
+          filled = out.slice(o, o + STRIDE);
+        }
+        s.count++;
+      }
+    }
+    for (const s of surfaces) {
+      s.geometry.instanceCount = s.count;
+      s.mesh.visible = s.count > 0;
+      if (s.count) {
+        s.buffer.clearUpdateRanges();
+        s.buffer.addUpdateRange(0, s.count * STRIDE);
+        s.buffer.needsUpdate = true;
+      }
+    }
+    stats.selected = selected.length;
+    stats.drawn = stats.drawnNext ?? 0;
+    stats.drawnNext = 0;
+    stats.pending = client.pending + arrivals.length;
+    if (tick % 300 === 0) prune();
+  }
+
+  /** Forgets nodes nobody visited for a while (their layers are reused through the pools' eviction). */
+  function prune() {
+    for (const node of [...nodes.values()].sort((p, q) => q.z - p.z)) {
+      if (node.z <= ROOT_ZOOM || tick - node.used < 900) continue;
+      if (node.children?.some((c) => nodes.has(c.key))) continue;
+      if ([node.height, node.photo, node.cover].some((s) => s.state === 'loading' && !(s.job && client.cancel(s.job)))) continue;
+      if (node.grid >= 0) pools.grid.release(node.grid);
+      if (node.height.layer >= 0) { pools.height.release(node.height.layer); pools.surface.release(node.height.surface); }
+      if (node.photo.layer >= 0) pools.photo.release(node.photo.layer);
+      if (node.cover.layer >= 0) pools.cover.release(node.cover.layer);
+      if (node.parent) node.parent.children = null;
+      nodes.delete(node.key);
+    }
+  }
+
+  // --- CPU lookups ----------------------------------------------------------------------------------------------------
+  const FINEST = 17;
+  /** Finest loaded terrain height (m) at area-frame x, z – or at a longitude / latitude with heightAtLonLat. */
+  function heightAtLonLat(lon, lat) {
+    const [tx, ty] = lonLatToTile(lon, lat, FINEST);
+    for (let z = FINEST; z >= ROOT_ZOOM; z--) {
+      const k = 2 ** (FINEST - z);
+      const x = Math.floor(tx / k);
+      const y = Math.floor(ty / k);
+      const slot = nodes.get(key(z, x, y))?.height;
+      if (!slot || slot.layer < 0) continue;
+      const u = (tx / k - x) * 256 + 1;
+      const v = (ty / k - y) * 256 + 1;
+      const i = Math.floor(u);
+      const j = Math.floor(v);
+      const at = (a, b) => { const o = (b * H + a) * 2; return slot.packed[o] * 256 + slot.packed[o + 1]; };
+      const fu = u - i;
+      const fv = v - j;
+      const value = (at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv;
+      return value * slot.scale + slot.min;
+    }
+    return 0;
+  }
+  const heightAt = (x, z) => {
+    const p = frame.toLonLat(x, 0, z);
+    return heightAtLonLat(p.lon, p.lat);
+  };
+  /** Land-cover class at area-frame x, z; −1 when unknown. */
+  function coverAt(x, z) {
+    const p = frame.toLonLat(x, 0, z);
+    for (const { zoom } of WINDOWS) {
+      const [tx, ty] = lonLatToTile(p.lon, p.lat, zoom);
+      const slot = nodes.get(key(zoom, Math.floor(tx), Math.floor(ty)))?.cover;
+      if (!slot?.bytes) continue;
+      return slot.bytes[(Math.floor((ty % 1) * PHOTO) * PHOTO + Math.floor((tx % 1) * PHOTO)) * 4];
+    }
+    return -1;
+  }
+
+  return {
+    pools, addSurface, update, heightAt, heightAtLonLat, coverAt, window, stats, sampleHeight, upAt, orient,
+    /** xz of the drawing frame at the current fragment / vertex */
+    worldXZ: positionWorld.xz,
+    /** true when nothing is loading any more */
+    get idle() { return client.pending === 0 && arrivals.length === 0; },
+    dispose() {
+      client.dispose();
+      for (const p of Object.values(pools)) p.dispose();
+      for (const s of surfaces) { ctx.scene.remove(s.mesh); s.geometry.dispose(); s.mesh.material.dispose(); }
+      windowTexture.dispose();
+      nodes.clear();
+    },
+  };
+}

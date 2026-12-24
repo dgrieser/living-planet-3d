@@ -1,0 +1,18 @@
+{
+  "luebbecke": {
+    "origin": { "lat": 52.3028, "lon": 8.6183 },
+    "timeZone": "Europe/Berlin",
+    "utmEpsg": 25832,
+    "heightDatum": "DHHN2016",
+    "tiles13": { "x0": 4290, "x1": 4294, "y0": 2693, "y1": 2695 },
+    "chunkSize": 1024
+  },
+  "fanoe": {
+    "origin": { "lat": 55.4, "lon": 8.405 },
+    "timeZone": "Europe/Copenhagen",
+    "utmEpsg": 25832,
+    "heightDatum": "DVR90",
+    "tiles13": { "x0": 4285, "x1": 4288, "y0": 2571, "y1": 2577 },
+    "chunkSize": 1024
+  }
+}
