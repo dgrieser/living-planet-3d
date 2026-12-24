@@ -207,8 +207,11 @@ last successful bake and shows its age.
   pipeline outputs (pipeline repo/branch), Playwright visual snapshots on the WebGL2
   backend ([12 §2](12-roadmap-verification-licences.md#2-verification-keep-the-repos-scriptscheck-mjs-culture)).
 - Secrets (server deploy credentials, Dataforsyningen/Datafordeler tokens, any API keys)
-  only in the scheduled-job / pipeline environments on the mittwald server, never in the
-  client bundle; browser-side keys (if any) origin-restricted.
+  only in the scheduled-job / pipeline environments on the mittwald server and, for local
+  pipeline runs, in env files outside the repository – never in the repo or the client
+  bundle; browser-side keys (if any) origin-restricted. Local pipeline runs read the
+  Datafordeler key from `~/.config/living-planet/datafordeler.env` (outside the repo,
+  [13 § Keys we have](13-data-requests.md#keys-we-have)).
 - Publishing pipeline output: `rsync` over SSH/SFTP to the data host into a new version
   prefix, then switch the root `tileset.json`.
 

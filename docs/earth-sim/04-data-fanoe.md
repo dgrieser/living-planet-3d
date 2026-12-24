@@ -56,7 +56,7 @@ under water (they then need bathymetry, §3).
 
 | Dataset | Facts | Licence / access | |
 |---|---|---|---|
-| **GeoDanmark Ortofoto (spring)** | flown every spring 21 Mar – 5 May (leaf-off, low sun); **12.5 cm** national; 2025–29 contract: RGB + NIR at 12.5 cm (optionally 10 cm); **Ortofoto 2026 final on Datafordeler from 2 Nov 2026** | **CC BY 4.0**; WMS/WMTS `orto_foraar_DAF`, Datafordeler `GeoDKO` | ✓ |
+| **GeoDanmark Ortofoto (spring)** | flown every spring 21 Mar – 5 May (leaf-off, low sun); **12.5 cm** national; 2025–29 contract: RGB + NIR at 12.5 cm (optionally 10 cm); **Ortofoto 2026 final on Datafordeler from 2 Nov 2026** | **CC BY 4.0**; Datafordeler WMTS `wmts.datafordeler.dk/GeoDanmarkOrto/orto_foraar_webm/1.0.0/WMTS` (web Mercator; `orto_foraar_wmts` in UTM), `apikey` parameter – our key: [13 § Keys we have](13-data-requests.md#keys-we-have) | ✓ |
 | Summer orthophotos | 10 May – 31 Jul (agriculture); only historic years free | CC BY 4.0 (free part) | ~ |
 | **Skråfoto** (oblique aerial) | whole country every 2nd year since 2017; 5 cameras (nadir + N/E/S/W); COG JPEGs behind a STAC API (`api.dataforsyningen.dk/rest/skraafoto_api/v1.0/`, token); GSD ~10–15 cm (?) | **CC BY 4.0** | ✓ |
 

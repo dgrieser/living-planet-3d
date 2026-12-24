@@ -18,7 +18,7 @@ agencies' web pages in October 2026.
 | Account | Needed for | Where | Notes |
 |---|---|---|---|
 | **Dataforsyningen** (Klimadatastyrelsen) | DHM 0.4 m, point cloud, orthophotos, skråfoto STAC API, GeoDanmark, Danmarks Dybdemodel | dataforsyningen.dk → *Log ind / Opret bruger* → create a **token** under your profile | the platform moves on 30 Nov 2026 – re-check the token afterwards |
-| **Datafordeler** | BBR (roof/wall material, construction year), raster/point-cloud **FileDownloads API** | datafordeler.dk → create user → create an **API key** | service-user login ends 15 Jan 2027 – use API keys from the start |
+| **Datafordeler** | GeoDanmark orthophotos (WMTS), BBR (roof/wall material, construction year), raster/point-cloud **FileDownloads API** | datafordeler.dk → create user → create an **API key** | service-user login ends 15 Jan 2027 – use API keys from the start |
 | AVISO+ | FES2022b tide atlas | aviso.altimetry.fr → registration form → tick *FES (Finite Element Solution – Oceanic Tides Heights)* | licence: AVISO License (CC-BY-like; don't re-host the original files) |
 | Copernicus Data Space (CDSE) | Sentinel-2 quarterly mosaics (fallback imagery), Copernicus DEM 2024_1 | dataspace.copernicus.eu | free |
 | Copernicus Marine | North-West Shelf wave/physics forecasts (backup to DMI) | marine.copernicus.eu | free |
@@ -27,7 +27,14 @@ agencies' web pages in October 2026.
 | NASA Earthdata (optional) | Black Marble annual, NASADEM | urs.earthdata.nasa.gov | free |
 
 Keys and tokens go only into the pipeline / scheduled-job environment on the mittwald
-server, never into the client bundle ([11 §7](11-pipeline-hosting.md#7-ci)).
+server and, for local pipeline runs, into an env file outside the repository – never into the
+repo or the client bundle ([11 §7](11-pipeline-hosting.md#7-ci)).
+
+### Keys we have
+
+| Key | Stored in | Use |
+|---|---|---|
+| **Datafordeler API key** (an IT system in Datafordeler Administration; valid 2 years, renewal notice by mail) | `~/.config/living-planet/datafordeler.env` on the developer machine, mode `600`, outside the repo: `DATAFORDELER_APIKEY=…` | pipeline scripts load the file (`set -a; . ~/.config/living-planet/datafordeler.env; set +a`) and append `apikey=$DATAFORDELER_APIKEY` to Datafordeler requests, e.g. `https://wmts.datafordeler.dk/GeoDanmarkOrto/orto_foraar_webm/1.0.0/WMTS?service=WMTS&request=GetCapabilities&apikey=…` (web Mercator; `orto_foraar_wmts` is the UTM variant). A new key answers `401 DAF-AUTH-0005` for about 15 minutes after it is created. Never print, log or commit it; on the mittwald server the same variable goes into the pipeline environment |
 
 ---
 
