@@ -20,6 +20,8 @@ import { createPost } from '../post/post.js';
 import { createTerrain } from '../world/terrain.js';
 import { createSources, AREAS } from '../data/sources.js';
 import { createMaterials } from './materials.js';
+import { createLamps } from '../sky/lamps.js';
+import { createSurfaces } from '../world/surfaces.js';
 
 const ANCHOR = 1024;
 
@@ -51,8 +53,9 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     position: new THREE.Vector3(0, 400, 600), quaternion: new THREE.Quaternion(), fov: 50, center, axis,
   };
   const state = {
-    areaId, hero: true, /** load as fast as possible, for captures and cuts */ fast: false, date: new Date(), ev: 0, lampKlux: 0.0025,
-    renderScale: 1, timeScale: 1, paused: false,
+    areaId, hero: true, /** load as fast as possible, for captures and cuts */ fast: false, date: new Date(), ev: 0,
+    renderScale: 1, /** speed of waves, wind and drifting clouds (0 holds them still) */ timeScale: 1, paused: false,
+    /** CSS pixels the picture is moved to the left, out from under the panel */ viewShift: 0,
   };
   const ctx = { renderer, scene, world, camera, env, frame, quality, state, view, area, areaId, container };
   ctx.atmosphere = createAtmosphere(ctx);
@@ -63,6 +66,8 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
   ctx.shadow = sun.shadow;
   ctx.environment = createEnvironment(ctx);
   [ctx.sources, ctx.materials] = await Promise.all([createSources(areaId), createMaterials(ctx)]);
+  ctx.surfaces = createSurfaces(ctx);
+  ctx.lamps = createLamps(ctx);
   ctx.terrain = createTerrain(ctx, ctx.sources);
   ctx.post = createPost(ctx);
 
@@ -108,7 +113,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     const dt = forcedDt ?? Math.min(0.1, last ? (now - last) / 1000 : 0.016);
     if (last && forcedDt === undefined) stats.fps += (1000 / Math.max(1, now - last) - stats.fps) * 0.05;
     last = now;
-    elapsed += dt;
+    elapsed += dt * state.timeScale;
     frames++;
     resize();
     tick.dt = dt;
@@ -141,7 +146,9 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     camera.fov = view.fov;
     camera.near = THREE.MathUtils.clamp(tick.agl * 0.02, 0.08, 2000);
     camera.far = Math.max(60000, height * 6 + 2e7);
-    camera.clearViewOffset();
+    const shift = (state.viewShift * size.width) / Math.max(1, container.clientWidth);
+    const setOffset = (x, y) => (x || y ? camera.setViewOffset(size.width, size.height, x, y, size.width, size.height) : camera.clearViewOffset());
+    setOffset(shift, 0);
     camera.updateMatrixWorld(true);
 
     // shared uniforms
@@ -155,7 +162,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     env.time.value = elapsed % 4096;
     env.frame.value = frames % 64;
     const wo = env.windOffset.value;
-    wo.set(m(wo.x + env.wind.value.x * dt), m(wo.y + env.wind.value.y * dt));
+    wo.set(m(wo.x + env.wind.value.x * dt * state.timeScale), m(wo.y + env.wind.value.y * dt * state.timeScale));
 
     const spaceBlend = THREE.MathUtils.smoothstep(height, 60000, 400000);
     tick.light = ctx.light.update({ date: state.date, eye, height: Math.max(0, groundHeight), spaceBlend, dt: cut ? 10 : dt, ev: state.ev });
@@ -174,18 +181,20 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     ctx.environment.update(cut);
 
     const focal = size.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
+    ctx.surfaces.update(tick);
+    ctx.lamps.update(tick);
     ctx.terrain.update({ eye, anchor, camera, focal, center, shadowDistance: sun.shadow.distance * 1.6 });
     for (const mod of modules) mod.update?.(tick);
 
     // draw with the sub-pixel shift, resolve without it
     const jitter = ctx.post.taa.jitter();
-    ctx.post.setCamera(camera, jitter);
+    ctx.post.setCamera(camera, [jitter[0] + shift, jitter[1]]);
     if (cut) ctx.post.taa.reset();
-    camera.setViewOffset(size.width, size.height, jitter[0], jitter[1], size.width, size.height);
+    setOffset(jitter[0] + shift, jitter[1]);
     renderer.setRenderTarget(ctx.post.scene);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
-    camera.clearViewOffset();
+    setOffset(shift, 0);
     ctx.post.render(camera, eye);
     cut = false;
     stats.cpu += (performance.now() - start - stats.cpu) * 0.05;
@@ -231,6 +240,8 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
       for (const mod of [...modules].reverse()) mod.dispose?.();
       ctx.terrain.dispose();
       ctx.materials.dispose();
+      ctx.surfaces.dispose();
+      ctx.lamps.dispose();
       ctx.post.dispose();
       ctx.environment.dispose();
       ctx.atmosphere.dispose();

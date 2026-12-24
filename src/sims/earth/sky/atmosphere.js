@@ -247,7 +247,10 @@ export function createAtmosphere({ renderer, env, quality }) {
     const above = float(0.5).sub(sqrt(saturate(float(1).sub(zenith.div(horizon)))).mul(0.5));
     const below = sqrt(saturate(zenith.sub(horizon).div(PI.sub(horizon)))).mul(0.5).add(0.5);
     const v = select(zenith.lessThan(horizon), min(above, 0.5 - 0.5 / skySize[1]), max(below, 0.5 + 0.5 / skySize[1]));
-    return texture(skyTarget.texture, vec2(azimuth, clamp(v, 0.5 / skySize[1], 1 - 0.5 / skySize[1]))).level(0).rgb;
+    const scattered = texture(skyTarget.texture, vec2(azimuth, clamp(v, 0.5 / skySize[1], 1 - 0.5 / skySize[1]))).level(0).rgb;
+    // the night sky's own light: brighter and warmer towards the horizon, where more air and the towns shine
+    const low = exp(max(mu, 0).mul(-5));
+    return scattered.add(env.nightSky.mul(vec3(1).add(vec3(2.2, 1.5, 0.9).mul(low))));
   });
 
   /** Stretches an Earth-centred vector along the axis so that the ellipsoid becomes a sphere. */

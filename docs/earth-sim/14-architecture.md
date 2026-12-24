@@ -33,7 +33,7 @@ verified mathematics – geodesy, ephemeris, clock, tides (`src/sims/earth/model
 ## Context (`ctx`)
 
 `renderer, scene, world, camera, env, frame, quality, state, view, area, areaId, atmosphere, light, shadow, environment, sources,
-terrain, materials, post, modules, stats, cut(), add()`.
+terrain, materials, surfaces, lamps, post, modules, stats, cut(), add()`.
 
 - `ctx.env` – shared uniforms (`core/env.js`, read the comments): light, night, season, wind, wetness, snow, water level, fog, noise frame.
   Use the uniform nodes directly in TSL; they update once per render for all materials.
@@ -47,6 +47,9 @@ terrain, materials, post, modules, stats, cut(), add()`.
   `terrain.addSurface({ name, segments, accept, build(tile) → material })` draws another surface over the selected quadtree tiles
   (ground and sea do).
 - `ctx.materials.get('ground' | 'facade' | …)` – scanned surfaces as texture arrays with `index(name)`, `tile`, `mean` and `sample(layer, uv, grad)`.
+- `ctx.surfaces` (`world/surfaces.js`) – what all outdoor surfaces share: `sampleScan(set, layer, p)` (no visible repetition), `weather(surface, …)`
+  (rain, puddles, snow), `noiseAt(p, size)`, `dither(salt)`.
+- `ctx.lamps.set(name, [{ x, y, z, color, kcd }])` – artificial light: every lit material is lit by the lamps near it at night.
 - `ctx.shadow` – cascades: `distance`, `nearSplit`. `castShadow = true` as usual. Casters that should only appear in the shadow maps:
   `mesh.layers.set(SHADOW_LAYER)` (`sky/shadows.js`). Far cascades redraw every few frames.
 - `ctx.post.addLayer({ order, before(renderer), sky(info), apply(color, info) })` – hooks into the composite pass.
@@ -65,11 +68,13 @@ Other modules are reachable through `ctx.modules.<name>` – check for null.
   `.toVar()` before a variable they depend on changes, and whenever an expression is used more than once.
 - Texture arrays: `texture(tex, uv).depth(int(layer))`; `.load(ivec2)` for unfiltered texels; `.level(l)` or `.grad(dx, dy)` inside branches and loops
   (implicit derivatives are only allowed in uniform control flow).
+- Texture nodes that hold the same texture when the material is built are merged into one binding: give every slot whose texture changes later
+  its own placeholder.
 - `Fn` for everything with statements (`If`, `Loop`, `assign`). `Loop` parameters: `({ i })`; nested loops need a `name`.
 - Matrices from nine numbers differ in their element order between backends: write rows as dot products.
 - No compute shaders, no storage buffers: WebGL2 must work. ≤ 16 textures and ≤ 8 vertex buffers per material (interleave instance data),
   ≤ 256 array layers.
-- Temporal noise: `interleavedGradientNoise(screenCoordinate.xy.add(env.frame.mul(5.588238)))` – the temporal antialiasing averages it, so
+- Temporal noise: `temporalNoise(env, salt)` (`core/noise.js`) – the temporal antialiasing averages it, so
   dithered fades (`alphaTest`/`discard` against noise) and few-sample effects are cheap and smooth. Cross-fade levels of detail that way.
 - Few materials and draw calls: every draw costs CPU time (≈ 0.03 ms) in this renderer, also once per shadow cascade. Budget for a whole
   street view: ≤ 250 draws without shadows, ≤ 2.5 M triangles (desktop, `high`), a third of it on phones (`medium`).

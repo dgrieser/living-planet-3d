@@ -41,6 +41,8 @@ export function createEnv() {
     night: shared(0),
     /** minutes after local midnight, for lights that go out */
     localMinutes: shared(720),
+    /** radiance of the night sky at the zenith: airglow and the towns' glow, pre-exposed */
+    nightSky: shared(new THREE.Color(0, 0, 0)),
     // --- time and season
     /** seconds, wrapped at 4096 s; for animation */
     time: shared(0),
@@ -69,6 +71,8 @@ export function createEnv() {
     cloudCover: shared(new THREE.Vector3(0.3, 0, 0.1)),
     cloudBase: shared(1200),
     cloudTop: shared(2400),
+    /** shape of the low deck: 0 layered (stratus, nimbostratus) … 1 heaped (cumulus) */
+    cloudType: shared(1),
     /** aerosol amount relative to clean air (Mie scale) */
     haze: shared(1),
     /** ground fog: extinction at the ground (1/m), scale height (m), base height (m) */

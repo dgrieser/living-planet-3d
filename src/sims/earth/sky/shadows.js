@@ -6,7 +6,8 @@
  * Shadow casters outside the view: objects on layer SHADOW_LAYER are drawn into the cascades only.
  */
 import * as THREE from 'three/webgpu';
-import { Fn, If, float, vec2, vec3, vec4, uniform, texture, mix, smoothstep, renderGroup, normalWorldGeometry, screenCoordinate, interleavedGradientNoise, vogelDiskSample, positionWorld, positionView, saturate, dot } from 'three/tsl';
+import { Fn, If, float, vec2, vec3, vec4, uniform, texture, mix, smoothstep, renderGroup, normalWorldGeometry, vogelDiskSample, positionWorld, positionView, saturate, dot } from 'three/tsl';
+import { temporalNoise } from '../core/noise.js';
 
 export const SHADOW_LAYER = 1;
 const MAX = 4;
@@ -82,7 +83,7 @@ class CascadeShadowNode extends THREE.ShadowNode {
       const depth = positionView.z.negate().toVar();
       const value = float(1).toVar();
       const slope = saturate(float(1).sub(dot(normal, env.lightDir)));
-      const phi = interleavedGradientNoise(screenCoordinate.xy.add(env.frame.mul(5.588238))).mul(Math.PI * 2).toVar();
+      const phi = temporalNoise(env).mul(Math.PI * 2).toVar();
       for (let i = count - 1; i >= 0; i--) {
         const { uMatrix, uRange } = cascades[i];
         If(depth.lessThan(uRange.y).and(depth.greaterThanEqual(uRange.x)), () => {

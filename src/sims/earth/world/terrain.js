@@ -373,10 +373,12 @@ export function createTerrain(ctx, sources) {
       /** 0 … 1 across the tile, v south; usable in both stages */
       uv,
       /** vertex stage: drawing-frame position at height 0, its up vector, terrain height, 1 on skirt vertices */
-      base: basePosition, up: upAt(basePosition), height: sampleHeight(b.x, uvOf(b, local2.xy), d.xy), skirt: local2.z, skirtDepth: d.z,
+      base: basePosition, up: upAt(basePosition), height: sampleHeight(b.x, uvOf(b, local2.xy), d.xy), skirt: local2.z, skirtDepth: d.z, heroVertex: e.y,
       surfaceVertex: sampleSurface(b.x, uvOf(b, local2.xy)),
       /** fragment stage */
       size: vd.w, zoom: ve.x, hero: ve.y,
+      /** zoom of the photo that is drawn: an ancestor's until the tile's own has arrived; −1 none */
+      photoZoom: select(vc.x.lessThan(-0.5), float(-1), ve.z),
       heightAt: (at = uv) => sampleHeight(vb.x, uvOf(vb, at), vd.xy),
       surface: (at = uv) => sampleSurface(vb.x, uvOf(vb, at)),
       /** photo (linear albedo); a neutral green while there is none */

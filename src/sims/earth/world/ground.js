@@ -1,22 +1,232 @@
-/** The ground's material: photo, relief and – near the camera – the land cover's real surfaces. */
+/**
+ * The ground: the aerial photo gives the pattern of the land, the land-cover map its season's colour, the scanned materials
+ * what it is made of at your feet. One instanced material over the terrain's tiles.
+ */
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, float, positionWorld, cameraViewMatrix, vec4 } from 'three/tsl';
+import {
+  Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, dot, float, fract, fwidth, int, ivec2, length, luminance, mat4, max, mix, normalize,
+  positionWorld, pow, select, smoothstep, step, texture, uniform, uniformArray, varying, vec2, vec3, vec4, renderGroup,
+} from 'three/tsl';
+import classInfo from '../shared/classes.json';
+import { landColor } from '../model/landColors.js';
+import { DATA_URL } from '../data/sources.js';
+import { createGlobe } from './globe.js';
 
-export function create(ctx) {
-  const { terrain } = ctx;
+const IDS = 64;
+const VARIANTS = 16;
+
+/**
+ * Per class: photo = how much of the photo's own hue stays (0: only its light and dark), porosity (darkens when wet), puddles,
+ * snow (1 stays, less where traffic clears it), regular = laying pattern, relief = strength of the scanned normal.
+ */
+const LOOK = {
+  default: { photo: 0.5, porosity: 0.6, puddles: 0.3, snow: 1, regular: 0, relief: 1 },
+  asphalt: { photo: 0.25, porosity: 0.55, puddles: 1, snow: 0.35, regular: 0, relief: 0.8 },
+  asphalt_worn: { photo: 0.35, porosity: 0.6, puddles: 1, snow: 0.6, regular: 0, relief: 0.9 },
+  paving_slabs: { photo: 0.35, porosity: 0.6, puddles: 0.8, snow: 0.5, regular: 1, relief: 1 },
+  cobblestone: { photo: 0.3, porosity: 0.45, puddles: 0.8, snow: 0.55, regular: 1, relief: 1 },
+  concrete: { photo: 0.4, porosity: 0.65, puddles: 0.8, snow: 0.7, regular: 0, relief: 0.8 },
+  gravel: { photo: 0.5, porosity: 0.6, puddles: 0.9, snow: 0.8, regular: 0, relief: 1 },
+  dirt: { photo: 0.5, porosity: 0.9, puddles: 1, snow: 0.8, regular: 0, relief: 1 },
+  ballast: { photo: 0.4, porosity: 0.6, puddles: 0, snow: 0.7, regular: 0, relief: 1 },
+  lawn: { photo: 0.3, porosity: 0.35, puddles: 0, snow: 1, regular: 0, relief: 0.8 },
+  meadow: { photo: 0.35, porosity: 0.35, puddles: 0, snow: 1, regular: 0, relief: 1 },
+  soil: { photo: 0.1, porosity: 0.9, puddles: 0.5, snow: 1, regular: 0, relief: 1 },
+  ploughed: { photo: 0.3, porosity: 0.9, puddles: 0.4, snow: 1, regular: 0, relief: 1 },
+  leaf_litter: { photo: 0, porosity: 0.6, puddles: 0.2, snow: 0.8, regular: 0, relief: 1 },
+  needles: { photo: 0, porosity: 0.6, puddles: 0.1, snow: 0.6, regular: 0, relief: 1 },
+  heath: { photo: 0.35, porosity: 0.4, puddles: 0.1, snow: 1, regular: 0, relief: 1 },
+  sand_dry: { photo: 0.6, porosity: 0.8, puddles: 0, snow: 0.9, regular: 0, relief: 1 },
+  sand_wet: { photo: 0.6, porosity: 0.3, puddles: 0.6, snow: 0.3, regular: 0, relief: 1 },
+  mud: { photo: 0.6, porosity: 0.3, puddles: 0.7, snow: 0.3, regular: 0, relief: 1 },
+  rock: { photo: 0.6, porosity: 0.5, puddles: 0.2, snow: 0.9, regular: 0, relief: 1 },
+};
+const FOREST = new Set([30, 31, 32]);
+
+export async function create(ctx) {
+  const { terrain, env, surfaces: kit, quality } = ctx;
+  const scans = ctx.materials.get('ground');
+
+  const globe = createGlobe(ctx);
+
+  // --- tables by class --------------------------------------------------------------------------------------------
+  const nameOf = (id) => classInfo.classes[id]?.ground ?? 'photo';
+  const ids = Array.from({ length: IDS }, (_, i) => i);
+  const looks = ids.map((id) => LOOK[nameOf(id)] ?? LOOK.default);
+  const layerOf = uniformArray(ids.map((id) => Math.max(0, scans?.index(nameOf(id) === 'photo' ? 'dirt' : nameOf(id)) ?? 0)), 'float');
+  const lookA = uniformArray(looks.map((l) => new THREE.Vector4(l.photo, l.porosity, l.puddles, l.snow)), 'vec4');
+  // x laying pattern, y relief, z forest, w field with rows
+  const lookB = uniformArray(ids.map((id, i) => new THREE.Vector4(looks[i].regular, looks[i].relief, FOREST.has(id) ? 1 : 0, id >= 20 && id < 30 && id !== 25 ? 1 : 0)), 'vec4');
+  /** what the photo shows on average for a class (linear), measured by the pipeline; the season's colour is applied relative to it */
+  const reference = ids.map((id) => new THREE.Vector3(...landColor(id, 105, 0.5, ctx.areaId).slice(0, 3)));
+  const photoMean = uniformArray(reference, 'vec3');
+  fetch(`${DATA_URL}${ctx.areaId}/photo-means.json`).then((r) => (r.ok ? r.json() : null)).then((means) => {
+    for (const [id, m] of Object.entries(means?.classes ?? {})) reference[id].set(...m);
+  }).catch(() => {});
+
+  const seasonData = new Float32Array(IDS * VARIANTS * 4);
+  const seasons = new THREE.DataTexture(seasonData, VARIANTS, IDS, THREE.RGBAFormat, THREE.FloatType);
+  seasons.name = 'land colours';
+  let seasonKey = '';
+  function refreshSeasons(day) {
+    const key = `${Math.round(day * 2)}`;
+    if (key === seasonKey) return;
+    seasonKey = key;
+    const c = [];
+    for (let id = 0; id < IDS; id++) {
+      for (let v = 0; v < VARIANTS; v++) seasonData.set(landColor(id, day, (v + 0.5) / VARIANTS, ctx.areaId, c), (id * VARIANTS + v) * 4);
+    }
+    seasons.needsUpdate = true;
+  }
+  refreshSeasons(180);
+
+  const treeRange = uniform(quality.treeDistance ?? 3000).setGroup(renderGroup);
+  const grassRange = uniform(quality.grassDistance ?? 60).setGroup(renderGroup);
+
+  /** Seasonal colour (rgb) and plant cover (a) of a class id and field id. */
+  const seasonOf = (cls, field) => texture(seasons).load(ivec2(int(field.mul(7).add(5).mod(VARIANTS)), int(cls)));
+
   function build(tile) {
-    const material = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
+    const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
     material.name = 'ground';
-    const height = tile.height;
-    material.positionNode = tile.base.add(tile.up.mul(height.sub(tile.skirt.mul(tile.skirtDepth))));
-    const surface = tile.surface();
-    const n = tile.orient(tile.unpackNormal(surface), positionWorld);
-    material.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz.normalize();
-    material.colorNode = Fn(() => tile.photo().rgb)();
-    material.roughnessNode = float(0.95);
-    material.aoNode = surface.w;
+    const vHeight = varying(tile.height, 'vGroundHeight');
+    // Beyond the range of the single trees the forest is a raised, rough canopy.
+    const canopy = Fn(() => {
+      const d = length(tile.base.sub(cameraPosition));
+      const veg = tile.surfaceVertex.z.mul(63.75);
+      return veg.mul(smoothstep(treeRange.mul(0.86), treeRange, d)).mul(tile.heroVertex);
+    })();
+    material.positionNode = tile.base.add(tile.up.mul(tile.height.add(canopy.mul(0.85)).sub(tile.skirt.mul(tile.skirtDepth))));
+
+    /** columns: colour and roughness, normal (drawing frame) and occlusion, own light */
+    const shade = Fn(() => {
+      const world = positionWorld;
+      const p = world.xz.add(env.anchorXZ).toVar();
+      const view = cameraPosition.sub(world).toVar();
+      const distance = length(view).toVar();
+      const dx = dFdx(p).toVar();
+      const dy = dFdy(p).toVar();
+      const surface = tile.surface().toVar();
+      const base = tile.orient(tile.unpackNormal(surface), world).toVar();
+      const photo = tile.photo().rgb.toVar();
+
+      const color = photo.toVar();
+      const normal = base.toVar();
+      const roughness = float(0.92).toVar();
+      const ao = surface.w.toVar();
+      const height = float(0.5).toVar();
+      const look = vec4(0.5, 0.6, 0.2, 1).toVar();
+      const glow = vec3(0).toVar();
+
+      const warp = kit.noiseAt(p, 8).toVar();
+      const patches = kit.noiseAt(p, 128).toVar();
+      const random = kit.dither(1).toVar();
+      // The class map has 0.4 m pixels: a small warp and a per-pixel jitter turn its stairs into soft, natural edges.
+      const jitter = warp.rg.sub(0.5).mul(0.9).add(vec2(random, kit.dither(2)).sub(0.5).mul(0.42));
+      const cover = terrain.window.cover(world.xz.add(jitter)).toVar();
+      const known = cover.w.mul(tile.hero).toVar();
+
+      If(known.greaterThan(0.5), () => {
+        const cls = int(cover.x).toVar();
+        const a = lookA.element(cls).toVar();
+        const b = lookB.element(cls).toVar();
+        look.assign(a);
+        const season = seasonOf(cover.x, cover.y).toVar();
+        const mean = photoMean.element(cls).toVar();
+        // forests: what lies on the floor near the camera, the crowns beyond the single trees
+        const crowns = b.z.mul(smoothstep(treeRange.mul(0.86), treeRange, distance.add(random.sub(0.5).mul(treeRange).mul(0.08)))).toVar();
+        const floorOnly = b.z.mul(float(1).sub(crowns)).toVar();
+        const light = clamp(luminance(photo).div(max(luminance(mean), 0.01)), 0.25, 2.6).toVar();
+        const own = photo.mul(clamp(season.rgb.div(max(mean, 0.01)), 0.2, 4));
+        const pure = season.rgb.mul(pow(light, 0.6));
+        color.assign(mix(pure, own, a.x));
+
+        // rows of the fields: tramlines every 24 m, drills and furrows along the field
+        const angle = cover.z.mul(Math.PI);
+        const along = kit.heading(angle).toVar();
+        const across = vec2(along.y.negate(), along.x).toVar();
+        const q = select(b.w.greaterThan(0.5), vec2(dot(p, across), dot(p, along).negate()), p).toVar();
+        const s = kit.sampleScan(scans, layerOf.element(cls), q, {
+          regular: b.x, random: kit.dither(3), dx: select(b.w.greaterThan(0.5), vec2(dot(dx, across), dot(dx, along).negate()), dx), dy: select(b.w.greaterThan(0.5), vec2(dot(dy, across), dot(dy, along).negate()), dy),
+        });
+        height.assign(s.height);
+        const floorColor = scans.mean.element(int(layerOf.element(cls))).mul(patches.r.mul(0.5).add(0.72));
+        color.assign(mix(color, floorColor, floorOnly));
+        // moss and bare patches on the forest floor
+        color.assign(mix(color, vec3(0.035, 0.055, 0.014), floorOnly.mul(smoothstep(0.62, 0.78, kit.noiseAt(p, 32).r.mul(0.7).add(warp.b.mul(0.3)))).mul(0.75)));
+
+        // between the plants of a field you see the soil
+        const nearness = float(1).sub(smoothstep(grassRange.mul(0.45), grassRange.mul(0.95), distance));
+        const soil = vec3(0.115, 0.08, 0.052).mul(patches.g.mul(0.5).add(0.75));
+        color.assign(mix(color, soil, b.w.mul(max(nearness.mul(season.a).mul(0.7), float(1).sub(season.a).mul(0.0)))));
+        const lane = dot(p, across).add(warp.r.sub(0.5).mul(0.3)).div(24).toVar();
+        const offset = fract(lane).sub(0.5).mul(24).abs().sub(0.95).abs();
+        const track = float(1).sub(smoothstep(0.16, max(0.3, fwidth(lane).mul(24)), offset)).mul(b.w).mul(season.a).mul(float(1).sub(smoothstep(0.02, 0.12, fwidth(lane))));
+        color.assign(mix(color, soil.mul(0.85), track.mul(0.75)));
+
+        const detail = mix(vec3(1), s.ratio, mix(0.85, 1, a.x));
+        color.mulAssign(clamp(detail, 0.15, 3));
+        roughness.assign(s.roughness);
+        ao.mulAssign(mix(1, s.ao, 0.85));
+        const t = vec3(s.normal.xy, s.normal.z);
+        const turned = select(b.w.greaterThan(0.5), vec2(dot(vec2(t.x, t.y), vec2(across.x, along.x)), dot(vec2(t.x, t.y), vec2(across.y, along.y)).negate()), t.xy);
+        normal.assign(kit.layNormal(base, vec3(turned, t.z), b.y.mul(float(1).sub(crowns))));
+
+        // crowns from afar: bumps of single trees
+        If(crowns.greaterThan(0.01), () => {
+          const n = kit.noiseAt(p, 64).toVar();
+          normal.assign(normalize(normal.add(vec3(n.r.sub(0.5), 0, n.g.sub(0.5)).mul(crowns).mul(1.5))));
+          color.mulAssign(mix(1, n.b.mul(0.7).add(0.62), crowns));
+        });
+
+        // shores: the tide leaves the sand dark and shining
+        const above = vHeight.sub(env.seaLevel).toVar();
+        const shore = step(43, cover.x).mul(step(cover.x, 53.5)).mul(step(cover.x, 47.5).add(step(52.5, cover.x))).toVar();
+        const damp = shore.mul(float(1).sub(smoothstep(0.15, 1.1, above.add(warp.r.sub(0.5).mul(0.35))))).toVar();
+        const film = shore.mul(float(1).sub(smoothstep(-0.02, 0.22, above.add(s.height.sub(0.5).mul(0.16)).add(patches.r.sub(0.5).mul(0.5))))).toVar();
+        color.mulAssign(mix(1, 0.6, damp));
+        roughness.assign(mix(roughness, 0.42, damp.mul(0.7)));
+        roughness.assign(mix(roughness, 0.07, film));
+        normal.assign(normalize(mix(normal, base, film.mul(0.85))));
+      }).Else(() => {
+        // elsewhere the photo is all there is: some grain near the camera so that it does not look smeared
+        const grain = kit.noiseAt(p, 4).b.sub(0.5).mul(float(1).sub(smoothstep(20, 300, distance)));
+        color.mulAssign(grain.mul(0.7).add(1));
+        normal.assign(normalize(base.add(vec3(warp.r.sub(0.5), 0, warp.g.sub(0.5)).mul(0.25).mul(float(1).sub(smoothstep(40, 500, distance))))));
+        const footprint = max(length(dFdx(world)), length(dFdy(world))).toVar();
+        // also while only a much coarser photo is there
+        const coarse = smoothstep(2.5, 4, tile.zoom.sub(tile.photoZoom)).mul(smoothstep(60, 300, footprint));
+        const wide = max(smoothstep(1500, 6000, footprint), coarse).mul(globe.ready).toVar();
+        // open water on the photo: dark, bluish and at sea level
+        const blue = smoothstep(0.0, 0.012, photo.b.sub(photo.r)).mul(smoothstep(0.09, 0.05, luminance(photo))).mul(smoothstep(3, 0.5, vHeight));
+        const water = blue.toVar();
+        If(globe.ready.greaterThan(0.5), () => {
+          const uv = globe.coordinate(world).toVar();
+          const m = globe.masks(uv, footprint).toVar();
+          const marble = globe.day(uv, footprint).toVar();
+          color.assign(mix(color, marble, wide));
+          water.assign(mix(water, m.r, wide));
+          color.assign(mix(color, vec3(0.62, 0.68, 0.74), m.g.mul(water).mul(smoothstep(100, 1500, footprint))));
+          water.mulAssign(float(1).sub(m.g));
+          glow.assign(vec3(1, 0.72, 0.4).mul(m.b.mul(m.b).mul(globe.nightAt(world)).mul(2.6)).mul(smoothstep(80, 900, footprint)));
+        });
+        color.assign(mix(color, color.mul(0.55).add(vec3(0.001, 0.005, 0.012)), water.mul(wide.mul(0.6).add(0.4))));
+        roughness.assign(mix(roughness, 0.3, water));
+        look.assign(mix(look, vec4(0.5, 0, 0, 0), water));
+      });
+
+      const out = kit.weather({ color, normal, roughness, ao }, { p, height, porosity: look.y, puddles: look.z, keepSnow: look.w.mul(float(1).sub(smoothstep(60000, 200000, distance))), distance });
+      return mat4(vec4(out.color, out.roughness), vec4(out.normal, out.ao), vec4(glow, 0), vec4(0));
+    })().toVar();
+
+    material.colorNode = shade.element(0).xyz;
+    material.normalNode = normalize(cameraViewMatrix.mul(vec4(shade.element(1).xyz, 0)).xyz);
+    material.roughnessNode = shade.element(0).w;
+    material.aoNode = shade.element(1).w;
+    material.emissiveNode = shade.element(2).xyz;
     return material;
   }
+
   const mesh = terrain.addSurface({ name: 'ground', build });
   const shadow = terrain.addSurface({
     name: 'ground shadow', segments: 32, shadowOnly: true,
@@ -28,5 +238,22 @@ export function create(ctx) {
       return material;
     },
   });
-  return { mesh, shadow, update() {}, dispose() {} };
+
+  return {
+    mesh, shadow, seasonOf, globe,
+    get idle() { return globe.idle; },
+    update({ date, height }) {
+      globe.update({ height, date });
+      const day = (date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 0)) / 86400000;
+      refreshSeasons(day);
+    },
+    setQuality(q) {
+      treeRange.value = q.treeDistance ?? 3000;
+      grassRange.value = q.grassDistance ?? 60;
+    },
+    dispose() {
+      seasons.dispose();
+      globe.dispose();
+    },
+  };
 }

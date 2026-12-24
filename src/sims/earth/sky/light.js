@@ -10,8 +10,10 @@ import { transmittanceToSpace } from './atmosphere.js';
 
 const SUN_KLUX = 128;
 const FULL_MOON_KLUX = 0.00027;
-/** artificial skyglow and airglow on the ground (klux) */
-const NIGHT_KLUX = 0.000012;
+/** airglow, starlight and the skyglow of the towns on open ground (klux) */
+const NIGHT_KLUX = { luebbecke: 0.000016, fanoe: 0.000007 };
+/** no camera opens further than this */
+const MAX_EXPOSURE = 5000;
 const SUN_COLOR = [1.03, 1, 0.96];
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -39,6 +41,7 @@ export function createLight(ctx) {
   const v = [0, 0, 0];
   const up = new THREE.Vector3();
   let adapted = 0;
+  const night = NIGHT_KLUX[ctx.areaId] ?? 0.000005;
 
   function exposureFor(klux) {
     // full adaptation would give π / E; the eye and the camera keep part of the darkness
@@ -89,13 +92,15 @@ export function createLight(ctx) {
       const eSky = skyKlux(sun.altitude) * (1 + 0.8 * smooth(0.2, 0.7, overcast) - 1.15 * smooth(0.7, 1, overcast));
       const eMoon = moonE0 * moon.transmittance[1] * Math.max(0, muMoon) * direct;
       env.night.value = 1 - smooth(-5, 0.5, sun.altitude - overcast * 2);
-      const total = eSun + eSky + eMoon + NIGHT_KLUX + ctx.state.lampKlux * env.night.value;
+      const total = eSun + eSky + eMoon + night + (ctx.lamps?.level ?? 0) * env.night.value;
       // from space the picture is exposed for the daylit side
-      const target = Math.log(mix(exposureFor(total), exposureFor(100) * 0.9, spaceBlend)) + ev * Math.LN2;
+      const target = Math.log(mix(Math.min(MAX_EXPOSURE, exposureFor(total)), exposureFor(100) * 0.9, spaceBlend)) + ev * Math.LN2;
       adapted = adapted && dt < 1 ? adapted + (target - adapted) * (1 - Math.exp(-dt / 0.7)) : target;
       const exposure = Math.exp(adapted);
 
       env.exposure.value = exposure;
+      const glow = (night / Math.PI) * exposure * (1 - spaceBlend) * smooth(4, -8, sun.altitude) * (1 + overcast * 1.5);
+      env.nightSky.value.setRGB(glow * 0.62, glow * 0.78, glow * 1.15);
       env.sunDir.value.copy(sun.dir);
       env.moonDir.value.copy(moon.dir);
       env.sunE0.value = SUN_KLUX * exposure;
@@ -109,7 +114,7 @@ export function createLight(ctx) {
       // hue of the sky light: blue under a clear sky, grey when overcast, dim at night
       const low = 1 - smooth(-3, 12, sun.altitude);
       const grey = smooth(0.3, 0.95, overcast);
-      const ek = (eSky + NIGHT_KLUX) * exposure;
+      const ek = (eSky + night) * exposure;
       env.skyIrradiance.value.setRGB(ek * mix(0.72 + low * 0.1, 0.96, grey), ek * mix(0.98 - low * 0.02, 1, grey), ek * mix(1.5, 1.08, grey));
       return { eSun, eSky, eMoon, total };
     },

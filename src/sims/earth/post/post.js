@@ -3,7 +3,8 @@
  * bloom → tone mapping and grading. Everything before the tone mapping is pre-exposed linear light.
  */
 import * as THREE from 'three/webgpu';
-import { Fn, If, float, int, vec2, vec3, vec4, uniform, texture, screenUV, screenCoordinate, select, max, min, mix, exp, dot, abs, normalize, length, renderGroup, interleavedGradientNoise, saturate, smoothstep, pow, log2, cos, sin, clamp, acos, cross, sign } from 'three/tsl';
+import { Fn, If, sqrt, cameraPosition, float, floor, int, vec2, vec3, vec4, uniform, texture, screenUV, select, max, min, mix, exp, dot, abs, normalize, length, renderGroup, saturate, smoothstep, pow, log2, cos, sin, clamp, acos, cross, sign } from 'three/tsl';
+import { temporalNoise } from '../core/noise.js';
 import { createPass, createTarget } from '../core/pass.js';
 import { createTaa } from './taa.js';
 
@@ -45,12 +46,17 @@ export function createPost(ctx) {
   // --- ambient occlusion: horizon search in two directions, resolved by the temporal pass -------------------------
   const AO_RADIUS = 1.6; // m
   const aoPass = createPass('ambient occlusion', Fn(() => {
-    const uv = screenUV;
+    // Half-size pixels are centred between the depth buffer's: always read, and place, a full-size pixel's own centre.
+    const centre = (p) => floor(p.div(texel).add(1e-3)).add(0.5).mul(texel);
+    const uv = centre(screenUV).toVar();
     const depth = depthNode.sample(uv).r.toVar();
     const result = float(1).toVar();
     const z = cam.linear(depth).toVar();
     If(cam.isFar(depth).not().and(z.lessThan(900)), () => {
-      const at = (p) => cam.ray(p).mul(cam.linear(depthNode.sample(p).r));
+      const at = (q) => {
+        const c = centre(q).toVar();
+        return cam.ray(c).mul(cam.linear(depthNode.sample(c).r));
+      };
       const p = cam.ray(uv).mul(z).toVar();
       // normal from the nearer neighbours on both axes
       const r = at(uv.add(vec2(texel.x, 0))).sub(p).toVar();
@@ -64,8 +70,8 @@ export function createPost(ctx) {
       // the radius grows with the distance so that houses and hedges ground themselves in wide views
       const radius = max(float(AO_RADIUS), z.mul(0.035)).toVar();
       const pixels = radius.div(z).div(cam.u.tan.y.mul(2)).toVar();
-      const noise = interleavedGradientNoise(screenCoordinate.xy.add(env.frame.mul(5.588238)));
-      const noise2 = interleavedGradientNoise(screenCoordinate.yx.add(env.frame.mul(3.1307)).add(17.3));
+      const noise = temporalNoise(env);
+      const noise2 = temporalNoise(env, 5);
       const visibility = float(0).toVar();
       for (let d = 0; d < 2; d++) {
         const phi = noise.add(d).mul(Math.PI / 2);
@@ -114,7 +120,7 @@ export function createPost(ctx) {
       const scale = length(ray);
       const dir = ray.div(scale).toVar();
       const distance = select(isSky, float(1e9), cam.linear(depth).mul(scale)).toVar();
-      const noise = interleavedGradientNoise(screenCoordinate.xy.add(env.frame.mul(5.588238))).toVar();
+      const noise = temporalNoise(env).toVar();
       const color = colorNode.sample(uv).rgb.toVar();
       const mu = dot(dir, atmosphere.basis.up).toVar();
       const info = { dir, distance, isSky, uv, noise, mu, depth };
@@ -142,8 +148,14 @@ export function createPost(ctx) {
         through.assign(air.through);
         color.assign(select(isSky, vec3(0), color));
       });
-      // seen from space the blue veil is held back a little: the eye corrects for it, the picture would look flat
-      light.mulAssign(select(inSpace, float(0.55), float(1)));
+      // Seen from space the blue veil is held back where the view falls steeply: photographs from orbit are corrected
+      // for it, and without that the land looks flat and milky. The bright rim stays.
+      If(inSpace.and(isSky.not()), () => {
+        const n = normalize(dir.mul(distance).add(cameraPosition).sub(env.earthCenter));
+        const steep = smoothstep(0.05, 0.6, dot(n, dir).negate()).mul(smoothstep(40, 400, sky)).toVar();
+        light.mulAssign(mix(float(1), float(0.3), steep));
+        through.assign(mix(through, sqrt(through), steep));
+      });
       for (const layer of layers) if (layer.sky) color.addAssign(select(isSky, layer.sky(info), vec3(0)));
       color.assign(color.mul(through).add(light));
       for (const layer of layers) if (layer.apply) layer.apply(color, info);
@@ -226,7 +238,7 @@ export function createPost(ctx) {
     c.mulAssign(float(1).sub(dot(q, q).mul(grade.vignette).mul(2)));
     const display = toSrgb(saturate(agx(c))).toVar();
     // one bit of noise hides the banding of dark skies
-    const grain = interleavedGradientNoise(screenCoordinate.xy.add(env.frame.mul(7.13))).sub(0.5).div(255);
+    const grain = temporalNoise(env, 2).sub(0.5).div(255);
     return vec4(display.add(grain).mul(grade.fade), 1);
   })());
 
