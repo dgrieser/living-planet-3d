@@ -11,7 +11,7 @@ Contract between the pipeline (Python, `tools/earth-pipeline/`) and the client (
   bundle (`lp.bundle`, JS `core/bundle.js`). An object belongs to the chunk of its anchor point. Coordinates inside a file
   are **relative to the chunk corner** `(cx·1024, 0, cz·1024)`. Empty chunks have no file; `<kind>/index.json` lists the
   existing ones: `{"chunks": ["-1_0", …], "count": N}`.
-- **Size budget** (committed to git, served by GitHub Pages): everything together ≤ 430 MB (GitHub Pages allows 1 GB for a site), no single file > 48 MB. Visitors only
+- **Size budget** (committed to git, served by GitHub Pages): everything together ≤ 480 MB (as baked in December 2026: 474 MB; GitHub Pages allows 1 GB for a site), no single file > 48 MB. Visitors only
   load the tiles and chunks they look at.
 - Every step writes `public/earth/<area>/<kind>.meta.json`: `{ "product", "created", "sources": [{ "name", "licence",
   "attribution", "date" }], "stats": {…} }`. No key, no user name, no local path in any output.
