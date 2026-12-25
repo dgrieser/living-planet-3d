@@ -25,12 +25,12 @@ export const PLACES = Object.freeze({
   ],
   fanoe: [
     { id: 'beach', lat: 55.4342, lon: 8.3585, agl: 1.7, heading: 215, pitch: -2 },
-    { id: 'sonderho', lat: 55.34905, lon: 8.46965, agl: 1.7, heading: 250, pitch: 1 },
-    { id: 'mill', lat: 55.35405, lon: 8.46435, agl: 1.7, heading: 318, pitch: 7 },
+    { id: 'sonderho', lat: 55.35024, lon: 8.471762, agl: 1.7, heading: 42, pitch: 2 },
+    { id: 'mill', lat: 55.35418, lon: 8.46378, agl: 1.7, heading: 334, pitch: 8 },
     { id: 'harbour', lat: 55.4477, lon: 8.4082, agl: 5, heading: 335, pitch: -3 },
     { id: 'paelebjerg', lat: 55.38781, lon: 8.41041, agl: 3, heading: 150, pitch: -4 },
-    { id: 'southTip', lat: 55.3372, lon: 8.4712, agl: 45, heading: 335, pitch: -11 },
-    { id: 'islandView', lat: 55.3285, lon: 8.4955, agl: 850, heading: 336, pitch: -17 },
+    { id: 'southTip', lat: 55.3385, lon: 8.464, agl: 60, heading: 300, pitch: -10 },
+    { id: 'islandView', lat: 55.348, lon: 8.408, agl: 900, heading: 18, pitch: -16 },
   ],
 });
 
@@ -81,11 +81,11 @@ export const MOMENTS = Object.freeze([
     when: { month: 8, day: 18, at: 'sunset', offset: -95 }, weather: 'cumulus', mood: 'heather', scene: 'heath',
   },
   {
-    id: 'sonderhoLanes', area: 'fanoe', camera: { lat: 55.34905, lon: 8.46965, agl: 1.7, heading: 250, pitch: 1 },
+    id: 'sonderhoLanes', area: 'fanoe', camera: { lat: 55.34795, lon: 8.471321, agl: 1.7, heading: 355, pitch: 3 },
     when: { month: 6, day: 14, hour: 9.25 }, weather: 'fair', mood: 'morning', scene: 'lanes',
   },
   {
-    id: 'millAutumn', area: 'fanoe', camera: { lat: 55.35405, lon: 8.46435, agl: 1.7, heading: 318, pitch: 8 },
+    id: 'millAutumn', area: 'fanoe', camera: { lat: 55.35418, lon: 8.46378, agl: 1.7, heading: 334, pitch: 9 },
     when: { month: 10, day: 3, at: 'sunset', offset: -40 }, weather: 'cumulus', mood: 'evening', scene: 'mill',
   },
   {
@@ -93,7 +93,7 @@ export const MOMENTS = Object.freeze([
     when: { month: 11, day: 20, at: 'sunset', offset: 55 }, weather: { cloudLow: 0.15, cloudMid: 0.2, cloudHigh: 0.3, rain: 0, snowfall: 0, fogDensity: 0, haze: 1.2, wetness: 0.85, windX: 2, windZ: -1 }, mood: 'blue', scene: 'harbour',
   },
   {
-    id: 'sealBank', area: 'fanoe', camera: { lat: 55.3285, lon: 8.4955, agl: 260, heading: 300, pitch: -19 },
+    id: 'sealBank', area: 'fanoe', camera: { lat: 55.3395, lon: 8.483, agl: 120, heading: 282, pitch: -13 },
     when: { month: 6, day: 20, hour: 13, tide: 'low', within: 9 }, weather: 'fair', mood: 'noon', scene: 'flats',
   },
 ]);

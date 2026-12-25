@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, int, ivec2, length, luminance, mat4, max, mix, normalize,
+  abs, Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, int, ivec2, length, luminance, mat4, max, mix, normalize,
   positionWorld, pow, select, sin, smoothstep, step, texture, uniform, uniformArray, varying, vec2, vec3, vec4, renderGroup,
 } from 'three/tsl';
 import classInfo from '../shared/classes.json';
@@ -136,6 +136,20 @@ export async function create(ctx) {
       const jitter = warp.rg.sub(0.5).mul(0.9).add(vec2(random, kit.dither(2)).sub(0.5).mul(0.42));
       const cover = terrain.window.cover(world.xz.add(jitter)).toVar();
       const known = cover.w.mul(tile.hero).toVar();
+      // around the survey the satellite's colours are richer and darker than those of the aerial photos
+      const tame = float(1).sub(known).mul(tile.hero).mul(smoothstep(60000, 9000, distance)).toVar();
+      photo.assign(mix(photo, mix(vec3(luminance(photo)), photo, 0.62).mul(1.22).add(vec3(0.006, 0.005, 0.002)), tame));
+      color.assign(photo);
+      // the tidal flats go on beyond the survey, where the satellite only saw water over them
+      const flats = float(1).sub(known).mul(tile.hero).mul(step(abs(vHeight.add(1.2).add(patches.g.sub(0.5))), 2.2)).mul(step(photo.g, photo.b.mul(1.25))).toVar();
+      If(flats.greaterThan(0.5), () => {
+        const wide = kit.noiseAt(p.add(kit.noiseAt(p, 1700).rg.mul(500)), 5300).toVar();
+        const muddy = step(0.5, wide.r.mul(0.7).add(wide.b.mul(0.3)));
+        cover.assign(vec4(float(45).add(muddy), 0, 0.2, 0));
+        photo.assign(photoMean.element(int(cover.x)).mul(mix(patches.r, wide.g, smoothstep(250, 1300, distance)).mul(0.5).add(0.75)));
+        color.assign(photo);
+        known.assign(1);
+      });
 
       If(known.greaterThan(0.5), () => {
         const cls = int(cover.x).toVar();
@@ -243,12 +257,15 @@ export async function create(ctx) {
       // water: at least as blue as red, but not green like plants; the land cover, where known, has the last word
       const notPlants = mix(float(1), step(42.5, cover.x).mul(step(cover.x, 53.5)).mul(step(cover.x, 46.5).add(step(49.5, cover.x))), step(0.5, known));
       const watery = bare.mul(smoothstep(-0.28, -0.04, photo.b.sub(photo.r).div(max(top, 0.01)))).mul(smoothstep(0.5, 0.3, photo.g.sub(photo.b).div(max(top, 0.01)))).max(smoothstep(-0.3, -0.9, vHeight).mul(max(tile.hero, smoothstep(70000, 40000, distance)))).mul(notPlants).max(plain).toVar();
-      const bed = mix(vec3(0.255, 0.222, 0.158), vec3(0.17, 0.153, 0.112), smoothstep(0.3, 0.9, patches.b.mul(0.55).add(warp.b.mul(0.45)))).mul(mix(clamp(luminance(photo).mul(5).add(0.65), 0.75, 1.15), 0.85, plain));
+      // seen from afar small patches would repeat like a wallpaper
+      const afar = smoothstep(250, 1300, distance).toVar();
+      const broad = mix(patches, kit.noiseAt(p.add(kit.noiseAt(p, 1700).rg.mul(500)), 5300), afar).toVar();
+      const bed = mix(vec3(0.255, 0.222, 0.158), vec3(0.17, 0.153, 0.112), smoothstep(0.3, 0.9, broad.b.mul(0.55).add(mix(warp.b, broad.r, afar).mul(0.45)))).mul(mix(clamp(luminance(photo).mul(5).add(0.65), 0.75, 1.15), 0.85, plain));
       color.assign(mix(color, bed.mul(mix(1, height.add(0.5), 0.5)), watery));
       // the tide leaves the sand dark and shining, with a film of water in the hollows
       shore.assign(max(shore, watery));
-      const damp = shore.mul(float(1).sub(smoothstep(0.15, 1.1, above.add(warp.r.sub(0.5).mul(0.35))))).toVar();
-      const film = shore.mul(float(1).sub(smoothstep(-0.02, 0.22, above.add(height.sub(0.5).mul(0.16)).add(patches.r.sub(0.5).mul(0.5))))).toVar();
+      const damp = shore.mul(float(1).sub(smoothstep(0.15, 1.1, above.add(mix(warp.r, broad.b, afar).sub(0.5).mul(0.35))))).toVar();
+      const film = shore.mul(float(1).sub(smoothstep(-0.02, 0.22, above.add(height.sub(0.5).mul(0.16)).add(broad.r.sub(0.5).mul(0.5))))).toVar();
       color.mulAssign(mix(1, 0.6, damp));
       roughness.assign(mix(roughness, 0.42, damp.mul(0.7)));
       roughness.assign(mix(roughness, 0.07, film));
