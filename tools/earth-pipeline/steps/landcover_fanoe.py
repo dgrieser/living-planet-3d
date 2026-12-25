@@ -1,10 +1,11 @@
 """Ground classes and inland water of the Fanø box (Fanø, Esbjerg waterfront, Skallingen) → class.pmtiles, water.bin.gz.
 
-    python steps/landcover_fanoe.py fanoe [fetch|vectors|classify|water|pack|check …]      (default: all parts in this order)
+    python steps/landcover_fanoe.py fanoe [fetch|vectors|classify|dunes|water|pack|check …]      (default: all parts in this order)
 
 fetch     spring orthophoto 2026 in colour and near infrared at the pixels of zoom 17, declared field parcels 2026
 vectors   every map layer in the pixel grid of zoom 17; road surfaces from centre lines and road edges
 classify  one class / field / row-direction raster per zoom-15 block (2048 px) into the cache
+dunes     corrects the classes around the dunes: pale spring marram taken for sand, dark tufts on the beach
 pack      512 px tiles z17, majority pyramid down to z13 → class.pmtiles
 water     lakes, dune ponds, ditches and streams → water.bin.gz
 check     structural self-check of both products
@@ -862,6 +863,51 @@ def part_classify():
     log('hectares', {CLASSES[i]['name']: round(float(n[i] * ha), 1) for i in np.argsort(-n) if n[i]})
 
 
+# ---------------------------------------------------------------------------------------------------------------- dunes
+def one_dune(k):
+    """In spring the marram is as pale as straw, and the classifier takes much of it for sand. Bare sand is brighter still, and brighter
+    than what lies around it. The dark dots on the beach in front of the dunes are the first tufts of new ones."""
+    bx, by = k
+    cv2.setNumThreads(2)
+    f = WORK / f'cls_{bx}_{by}.npz'
+    a = np.load(f)['a']
+    cls = a[..., 0]
+    sand, beach = cls == C['dune_bare'], np.isin(cls, (C['beach_dry'], C['beach_wet']))
+    if not sand.any() and not beach.any():
+        return 0, 0
+    b = Block(bx * B - M, by * B - M, B + 2 * M, B + 2 * M)
+    light = b.ortho('rgb').astype(np.float32).mean(2)
+    at = np.s_[M:M + B, M:M + B]
+    mean = lambda r: cv2.blur(light, (2 * r + 1, 2 * r + 1))
+    near = mean(1)
+    bare = ((near > 212) | ((near > 204) & (mean(5) > 206)) | (near > mean(24) + 15))[at]
+    bare = cv2.morphologyEx(bare.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)) > 0
+    grass = sand & ~bare
+    # (not the road that is driven along the beach, and not what the winter storms wash over)
+    tuft = beach & ((near < cv2.GaussianBlur(light, (0, 0), 14) - 11)[at])
+    if tuft.any():
+        tuft &= b.heights()[0][at] > 1.75
+        tuft = cv2.morphologyEx(tuft.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2, 2), np.uint8)) > 0
+    if grass.any() or tuft.any():
+        a = a.copy()
+        a[..., 0][grass | tuft] = C['dune_marram']
+        tmp = WORK / f'cls_{bx}_{by}.part.npz'
+        np.savez_compressed(tmp, a=a)
+        tmp.replace(f)
+    return int(grass.sum()), int(tuft.sum())
+
+
+def part_dunes():
+    todo = [(x, y) for y in range(BY) for x in range(BX)]
+    vectors()
+    n = np.zeros(2, np.int64)
+    for i in range(0, len(todo), 60):
+        with ProcessPoolExecutor(3) as ex:
+            for r in ex.map(one_dune, todo[i:i + 60]):
+                n += r
+    log('hectares of marram found in the sand', round(n[0] * GSD**2 / 1e4, 1), 'and in tufts on the beach', round(n[1] * GSD**2 / 1e4, 2))
+
+
 # ---------------------------------------------------------------------------------------------------------------- water
 def part_water():
     """Lakes at the level of the beds the terrain step has dug (water_bodies.gpkg); streams and ditches in the channel of the LiDAR."""
@@ -1003,7 +1049,7 @@ def part_check():
         raise SystemExit(f'{bad} problems')
 
 
-PARTS = {'fetch': part_fetch, 'vectors': part_vectors, 'classify': part_classify, 'water': part_water, 'pack': part_pack, 'check': part_check}
+PARTS = {'fetch': part_fetch, 'vectors': part_vectors, 'classify': part_classify, 'dunes': part_dunes, 'water': part_water, 'pack': part_pack, 'check': part_check}
 
 
 def main():

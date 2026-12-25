@@ -14,6 +14,7 @@ import { createGlobe } from './globe.js';
 import { SATELLITE_ROWS, createSatelliteMatch } from './satellite.js';
 
 const IDS = 64;
+const TAU = Math.PI * 2;
 const VARIANTS = 16;
 
 /**
@@ -43,6 +44,10 @@ const LOOK = {
   rock: { photo: 0.6, porosity: 0.5, puddles: 0.2, snow: 0.9, regular: 0, relief: 1 },
 };
 const FOREST = new Set([30, 31, 32]);
+/** Plants in tufts, seen beyond the single ones: how strongly light and shade change from tuft to gap, and how much of the bare ground shows between them near by. */
+const TUFTS = { 12: [0.45, 0], 33: [0.4, 0], 34: [0.5, 0], 40: [0.7, 0], 41: [1, 0.55], 42: [0.6, 0.1], 47: [0.4, 0], 48: [0.5, 0], 49: [0.6, 0] };
+/** Compass direction of the beach along which cars leave their tracks (rad). */
+const BEACH = (-22 * Math.PI) / 180;
 
 export async function create(ctx) {
   const { terrain, env, surfaces: kit, quality } = ctx;
@@ -58,6 +63,7 @@ export async function create(ctx) {
   const lookA = uniformArray(looks.map((l) => new THREE.Vector4(l.photo, l.porosity, l.puddles, l.snow)), 'vec4');
   // x laying pattern, y relief, z forest, w field with rows
   const lookB = uniformArray(ids.map((id, i) => new THREE.Vector4(looks[i].regular, looks[i].relief, FOREST.has(id) ? 1 : 0, id >= 20 && id < 30 && id !== 25 ? 1 : 0)), 'vec4');
+  const tufts = uniformArray(ids.map((id) => new THREE.Vector2(...(TUFTS[id] ?? [0, 0]))), 'vec2');
   /** what the photo shows on average for a class (linear), measured by the pipeline; the season's colour is applied relative to it */
   const reference = ids.map((id) => new THREE.Vector3(...landColor(id, 105, 0.5, ctx.areaId).slice(0, 3)));
   const photoMean = uniformArray(reference, 'vec3');
@@ -229,10 +235,49 @@ export async function create(ctx) {
         color.mulAssign(clamp(detail, 0.15, 3));
         roughness.assign(s.roughness);
         ao.mulAssign(mix(1, s.ao, 0.85));
+
+        // tufts: lit tops and dark gaps where the single plants are not drawn; at your feet the floor they stand on
+        const tuft = tufts.element(cls).toVar();
+        const swell = vec2(0).toVar();
+        If(tuft.x.greaterThan(0.01), () => {
+          const fine = kit.noiseAt(p.add(warp.rg.mul(0.8)), 16).toVar();
+          const top = smoothstep(0.24, 0.72, fine.b.mul(0.65).add(warp.b.mul(0.35))).toVar();
+          const single = float(1).sub(smoothstep(grassRange.mul(0.3), grassRange.mul(0.8), distance)).toVar();
+          const strength = tuft.x.mul(float(1).sub(single.mul(0.6))).toVar();
+          const straw = mix(vec3(0.88, 1.03, 0.98), vec3(1.16, 1.0, 0.86), smoothstep(0.3, 0.7, patches.b.mul(0.5).add(fine.r.mul(0.5))));
+          color.mulAssign(mix(vec3(1), straw.mul(mix(float(0.5), float(1.3), top)), strength));
+          const sand = mix(vec3(0.4, 0.355, 0.27), vec3(0.24, 0.2, 0.135), smoothstep(0.3, 0.7, warp.b.mul(0.6).add(fine.r.mul(0.4)))).mul(clamp(detail, 0.6, 1.4));
+          color.assign(mix(color, sand, tuft.y.mul(single)));
+          swell.assign(vec2(fine.r.sub(0.5), fine.g.sub(0.5)).mul(strength).mul(0.8));
+        });
+
+        // the dry beach is trodden, and cars drive on it
+        If(ctx.areaId === 'fanoe' ? step(42.5, cover.x).mul(step(cover.x, 45.5)).greaterThan(0.5).and(distance.lessThan(260)) : step(1, 0).greaterThan(0.5), () => {
+          const dry = smoothstep(1.0, 1.5, vHeight).toVar();
+          const near = float(1).sub(smoothstep(30, 90, distance));
+          const steps = kit.noiseAt(p, 4).toVar();
+          const trodden = smoothstep(0.35, 0.6, patches.g.mul(0.6).add(steps.r.mul(0.4))).mul(dry).mul(near).toVar();
+          swell.addAssign(steps.rg.sub(0.5).add(kit.noiseAt(p, 2).gr.sub(0.5).mul(0.6)).mul(trodden).mul(0.55));
+          color.mulAssign(mix(float(1), steps.b.mul(0.35).add(0.82), trodden));
+          const along = kit.heading(float(BEACH)).toVar();
+          // (without the finer octaves of the noise: a car draws long, calm curves)
+          const bend = kit.noiseAt(inArea, 1700).level(5).toVar();
+          const lane = dot(inArea, vec2(along.y.negate(), along.x)).add(bend.r.sub(0.5).mul(190)).add(kit.noiseAt(inArea, 700).level(5).g.sub(0.5).mul(60)).div(3.7).toVar();
+          const id = floor(lane).toVar();
+          const chance = fract(sin(id.mul(12.9898)).mul(43758.5453)).toVar();
+          const used = step(0.74, chance.mul(0.75).add(kit.noiseAt(inArea.add(vec2(id.mul(37.7), id.mul(11.3))), 900).b.mul(0.5))).mul(step(43.5, cover.x)).toVar();
+          const from = fract(lane).sub(0.5).add(chance.sub(0.5).mul(0.25)).mul(3.7).abs().sub(0.78).toVar();
+          const thin = float(1).sub(smoothstep(0.03, 0.16, fwidth(lane)));
+          const rut = float(1).sub(smoothstep(0.09, 0.16, from.abs())).mul(used).mul(thin).mul(smoothstep(0.75, 1.05, vHeight)).toVar();
+          const tread = sin(dot(p, along).mul(TAU / 0.09)).mul(0.5).add(0.5).mul(float(1).sub(smoothstep(4, 14, distance)));
+          color.mulAssign(mix(float(1), float(0.78).add(tread.mul(0.12)), rut));
+          swell.addAssign(vec2(along.y.negate(), along.x).mul(from.sign()).mul(smoothstep(0.02, 0.12, from.abs())).mul(rut).mul(0.32));
+        });
         shore.assign(step(43, cover.x).mul(step(cover.x, 53.5)).mul(step(cover.x, 47.5).add(step(52.5, cover.x))));
         const t = vec3(s.normal.xy, s.normal.z);
         const turned = select(b.w.greaterThan(0.5), vec2(dot(vec2(t.x, t.y), vec2(across.x, along.x)), dot(vec2(t.x, t.y), vec2(across.y, along.y)).negate()), t.xy);
         normal.assign(kit.layNormal(base, vec3(turned, t.z), b.y.mul(float(1).sub(crowns))));
+        normal.assign(normalize(normal.add(vec3(swell.x, 0, swell.y))));
 
         // a pond or a ditch lies lower than the edge of its area on the map: the bank is damp earth with moss and grass, not shining mud
         const bank = step(49.5, cover.x).mul(step(cover.x, 52.5)).toVar();

@@ -29,7 +29,8 @@ const FLOWERS = new Set([
 
 /**
  * Mixture of one class: list of [card, share of the slots 0 … 1, height (m, null = as pictured), { own, row, along, stiff, wide }]
- * and blades { height, density 0 … 1, width (mm), curl 0 … 1 }, clump 0 … 1 (bare ground between tussocks).
+ * and blades { height, density 0 … 1, width (mm), curl 0 … 1 }, clump 0 … 1 (bare ground between tussocks), turf 1 = short tufts
+ * lie every way and close the ground, 0 = every plant stands; waxy 0 … 1 = grey, stiff leaves that let little light through.
  */
 function mixture(cls, variant, day, shift, out) {
   const offset = (variant + 0.5) / VARIANTS * 2 - 1;
@@ -44,11 +45,13 @@ function mixture(cls, variant, day, shift, out) {
       add('lawn_0', 0.4, 0.075); add('lawn_1', 0.38, 0.07);
       add('daisy', 0.05 * window4(d, 75, 105, 250, 300), 0.085); add('dandelion', 0.02 * window4(d, 98, 110, 128, 140), 0.12); add('clover_white', 0.035 * window4(d, 150, 170, 235, 265), 0.09);
       blades(0.05, 1, 2.6, 0.45);
+      out.turf = 1;
       break;
     case 'sparse_grass':
       add('lawn_0', 0.14, 0.09); add('lawn_1', 0.12, 0.08); add('dandelion', 0.025 * window4(d, 98, 110, 128, 140), 0.12);
       blades(0.06, 0.18, 2.8, 0.5);
       out.clump = 0.55;
+      out.turf = 1;
       break;
     case 'meadow': {
       const m = meadowState(day, shift, offset, {});
@@ -59,6 +62,7 @@ function mixture(cls, variant, day, shift, out) {
       add('buttercup', 0.09 * tall * window4(d, 126, 138, 165, 185), 0.4); add('clover_red', 0.06 * window4(d, 140, 155, 235, 260), 0.24); add('clover_white', 0.05 * window4(d, 150, 170, 240, 265), 0.18);
       if (m.hay > 0.05) add('withered', 0.3 * m.hay, 0.12);
       blades(m.height * 0.9, 1, 3.4, 0.5);
+      out.turf = 1;
       break;
     }
     case 'rough_grass': case 'clearing': case 'scrub': {
@@ -73,7 +77,7 @@ function mixture(cls, variant, day, shift, out) {
     }
     case 'garden':
       add('lawn_0', 0.12, 0.09); add('daisy', 0.06 * window4(d, 100, 130, 270, 300), 0.2); add('poppy', 0.03 * window4(d, 145, 160, 200, 220), 0.45); add('cornflower', 0.05 * window4(d, 150, 170, 240, 270), 0.5);
-      add('clover_red', 0.06 * window4(d, 140, 160, 250, 280), 0.3); add('male_fern', 0.05 * (1 - winter), 0.55); add('sea_lavender', 0.06 * window4(d, 160, 180, 250, 280), 0.32); add('sea_purslane', 0.1, 0.3);
+      add('clover_red', 0.06 * window4(d, 140, 160, 250, 280), 0.3); add('male_fern', 0.02 * (1 - winter), 0.42); add('meadow', 0.12 * (1 - winter), 0.24); add('sea_lavender', 0.06 * window4(d, 160, 180, 250, 280), 0.3); add('sea_purslane', 0.12, 0.24); add('clover_white', 0.05 * (1 - winter), 0.14);
       blades(0.06, 0.12, 3, 0.5);
       out.clump = 0.35;
       break;
@@ -108,28 +112,34 @@ function mixture(cls, variant, day, shift, out) {
     }
     case 'heather': {
       const w = wildState(day, shift, {});
-      add('heather_flower', 0.5 * w.heather, 0.42); add('heather', 0.5 * (1 - w.heather) + 0.06, 0.4); add('crowberry', 0.12, 0.24); add('withered', 0.07, 0.42); add('meadow', 0.04 * (1 - winter), 0.4);
-      blades(0.3, 0.12, 2.4, 0.6);
+      // wavy hair-grass and moor-grass stand between the heather
+      add('heather_flower', 0.4 * w.heather, 0.4, { own: 0.6 }); add('heather', 0.4 * (1 - w.heather) + 0.08, 0.4); add('crowberry', 0.09, 0.24); add('withered', 0.17, 0.44, { own: 0.45 }); add('meadow_seeds', 0.09 * (1 - winter), 0.5); add('meadow', 0.06 * (1 - winter), 0.36);
+      blades(0.32, 0.4, 2.2, 0.75);
       break;
     }
     case 'marram': {
       const w = wildState(day, shift, {});
       const green = ramp(0.45, 0.85, w.marram);
-      add('marram_0', 0.13 * (0.35 + 0.65 * green), 0.85); add('marram_1', 0.13 * (0.35 + 0.65 * green), 0.8); add('marram_winter', 0.18 * (1 - green) + 0.03, 0.72); add('marram_flower', 0.09 * w.marramSpikes, 1);
-      blades(0.78, 0.42, 2.8, 0.95);
-      out.clump = 0.62;
+      const picture = { own: 0.62 };
+      add('marram_0', 0.3 * (0.3 + 0.7 * green), 0.85, picture); add('marram_1', 0.3 * (0.3 + 0.7 * green), 0.78, picture); add('marram_winter', 0.4 * (1 - green) + 0.1, 0.68, picture); add('marram_flower', 0.06 * w.marramSpikes, 1, { own: 0.85 });
+      blades(0.7, 0.8, 2.6, 0.95);
+      out.clump = 0.36;
+      out.waxy = 1;
       break;
     }
     case 'grey_dune':
-      add('crowberry', 0.12, 0.12); add('withered', 0.12, 0.24); add('heather', 0.05, 0.2); add('lawn_1', 0.12, 0.07); add('marram_1', 0.025, 0.6); add('thrift', 0.03 * window4(d, 135, 150, 185, 210), 0.16);
-      blades(0.12, 0.3, 1.8, 0.8);
-      out.clump = 0.4;
+      // grey hair-grass, sand sedge and fescue; the mats of moss, lichen and crowberry are colours of the ground
+      add('withered', 0.3, 0.22, { own: 0.4 }); add('meadow', 0.2 * (1 - winter), 0.16); add('meadow_seeds', 0.07 * (1 - winter), 0.3, { own: 0.3 }); add('marram_1', 0.05, 0.55, { own: 0.6 }); add('marram_winter', 0.03, 0.5, { own: 0.6 }); add('thrift', 0.03 * window4(d, 135, 150, 185, 210), 0.16);
+      blades(0.15, 0.8, 1.7, 0.8);
+      out.clump = 0.26;
+      out.waxy = 0.6;
       break;
     case 'salt_marsh': {
       const w = wildState(day, shift, {});
-      add('sea_purslane', 0.2, 0.24); add('sea_lavender', 0.2 * w.seaLavender, 0.3); add('thrift', 0.1 * window4(d, 130, 145, 175, 200), 0.2); add('sea_aster', 0.1 * window4(d, 215, 230, 265, 285), 0.42); add('glasswort', 0.2 * w.glasswort, 0.2, { own: 1 });
-      add('meadow', 0.16 * (1 - winter), 0.3); add('withered', 0.1 + 0.12 * winter, 0.28); add('lawn_0', 0.16, 0.12);
-      blades(0.2, 0.7, 2.2, 0.85);
+      add('sea_purslane', 0.14, 0.22); add('sea_lavender', 0.2 * w.seaLavender, 0.3); add('thrift', 0.1 * window4(d, 130, 145, 175, 200), 0.2); add('sea_aster', 0.1 * window4(d, 215, 230, 265, 285), 0.42); add('glasswort', 0.2 * w.glasswort, 0.2, { own: 1 });
+      add('meadow', 0.3 * (1 - winter), 0.25); add('withered', 0.1 + 0.2 * winter, 0.26); add('meadow_seeds', 0.08 * (1 - winter), 0.34);
+      blades(0.2, 1, 1.9, 0.85);
+      out.waxy = 0.6;
       break;
     }
     case 'reed': {
@@ -178,15 +188,17 @@ export function createCoverTable(cards) {
   const data = new Float32Array(width * ROWS * 4);
   /** height of the plants by row (m), 0 = nothing grows */
   const tall = new Float32Array(ROWS);
-  const state = { cards: [], height: 0, density: 0, width: 3, curl: 0, clump: 0 };
+  const state = { cards: [], height: 0, density: 0, width: 3, curl: 0, clump: 0, turf: 0, waxy: 0 };
   let key = '';
   function write(row, cls, variant, day, shift) {
     state.cards.length = 0;
     state.clump = 0;
+    state.turf = 0;
+    state.waxy = 0;
     mixture(cls, variant, day, shift, state);
     let o = row * width * 4;
     data.fill(0, o, o + width * 4);
-    data.set([state.height, state.density, state.width / 1000, state.curl, state.clump, 0, 0, 0], o);
+    data.set([state.height, state.density, state.width / 1000, state.curl, state.clump, state.turf, state.waxy, 0], o);
     o += ROW_TEXELS * 4;
     let slot = 0;
     let carry = 0;

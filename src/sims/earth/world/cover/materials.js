@@ -57,7 +57,7 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
   const vNormal = varyingProperty('vec4', 'vCoverNormal'); // normal of the ground, height of the plant (m)
   const vFace = varyingProperty('vec3', 'vCoverFace');
   const vLow = varyingProperty('float', 'vCoverLow'); // 1 lawn … 0 knee-high
-  const vRust = varyingProperty('float', 'vCoverRust'); // 1 dead bracken
+  const vKind = varyingProperty('vec2', 'vCoverKind'); // 1 dead bracken, 1 waxy leaves
 
   /**
    * Plant cards. `ring` { near, far: distances (m), density: cards per m², least: least height of the plants, wide: factor on the width }
@@ -77,7 +77,8 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
       const slot = floor(hash(o.seed.add(uint(1))).mul(SLOTS - 0.001)).mul(SLOT_TEXELS).add(ROW_TEXELS).toVar();
       const s0 = at(slot, o.row).toVar();
       const s1 = at(slot.add(1), o.row).toVar();
-      const clump = at(1, o.row).x.toVar();
+      const habit = at(1, o.row).toVar();
+      const clump = habit.x;
       const bare = step(surfaces.noiseAt(o.p, 8).level(0).b.mul(0.55).add(surfaces.noiseAt(o.p, 32).level(0).g.mul(0.45)).sub(0.5).mul(1.6).add(0.5), clump.mul(0.8));
       If(s0.x.greaterThan(0.5).and(o.track.lessThan(0.5)).and(bare.lessThan(0.5)).and(s1.w.greaterThan(ring.least)), () => {
         // plants in rows stand on their drill line
@@ -101,21 +102,22 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
           const vary = hash(o.seed.add(uint(3))).toVar();
           const plantHeight = c1.y.mul(s0.y).mul(vary.mul(0.4).add(0.78)).mul(grown).mul(saturate(float(1).sub(env.snow.mul(0.8).div(s1.w)))).toVar();
           const low = float(1).sub(smoothstep(0.09, 0.3, s1.w)).toVar();
-          const width = c1.x.mul(s0.z).mul(vary.mul(0.3).add(0.85)).mul(mix(float(ring.wide), float(1), inRow.mul(0.6))).mul(mix(float(1), float(0.62), low));
-          vLow.assign(low);
+          const flat = low.mul(habit.y).toVar(); // the short tufts of a turf lie every way and cover the ground
+          const width = c1.x.mul(s0.z).mul(vary.mul(0.3).add(0.85)).mul(mix(float(ring.wide), float(1), inRow.mul(0.6))).mul(mix(float(1), float(0.62), flat));
+          vLow.assign(low.mul(habit.y.mul(0.6).add(0.4)));
           const turn = r.mul(37).add(vary.mul(11)).mul(TAU).toVar();
           const side = vec3(cos(turn), 0, sin(turn)).toVar();
           const face = vec3(side.z.negate(), 0, side.x).toVar();
           const n = terrain.window.normal(xz).xyz.toVar();
           // cards lean out a little; tall ones bend with the wind, gusts run over the field
           const y = corner.y;
-          const lean = hash(o.seed.add(uint(4))).sub(0.5).mul(mix(float(0.5), float(3.2), low)); // short tufts lie every way and cover the ground
+          const lean = hash(o.seed.add(uint(4))).sub(0.5).mul(mix(float(0.5), float(3.2), flat));
           const force = saturate(length(env.wind).div(15)).toVar();
           const gust = wind.gust(o.p).toVar();
           const flutter = sin(env.time.mul(vary.mul(1.6).add(2.6)).add(r.mul(TAU)).add(o.p.x.mul(0.9))).mul(0.12).add(sin(env.time.mul(5.3).add(vary.mul(60))).mul(0.05));
           const push = force.mul(gust.mul(0.75).add(0.08).add(flutter.mul(gust.add(0.3)))).mul(s1.z).mul(pow(y, 1.7)).mul(plantHeight).mul(0.75).toVar();
           const direction = env.wind.div(max(length(env.wind), 0.01));
-          const bent = face.mul(lean.mul(mix(y.mul(y), y, low)).mul(plantHeight)).add(vec3(direction.x, 0, direction.y).mul(push)).toVar();
+          const bent = face.mul(lean.mul(mix(y.mul(y), y, flat)).mul(plantHeight)).add(vec3(direction.x, 0, direction.y).mul(push)).toVar();
           const top = y.mul(plantHeight).sub(length(push).mul(0.35)).sub(0.012);
           // on a slope the foot of the card follows the ground
           const slope = dot(vec3(n.x, 0, n.z), side).div(max(n.y, 0.4)).negate();
@@ -126,7 +128,7 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
           const photo = terrain.window.photo(xz, float(2));
           vTint.assign(vec4(tint(o.cover.x, o.cover.y, photo).mul(vary.mul(0.22).add(0.9)), y));
           vMean.assign(vec4(c2.rgb, r));
-          vRust.assign(c2.w);
+          vKind.assign(vec2(c2.w, habit.z));
           vNormal.assign(vec4(n, plantHeight));
           vFace.assign(face);
         });
@@ -149,7 +151,7 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
       const green = saturate(a.g.sub(max(a.r, a.b)).mul(30));
       a.rgb.assign(mix(a.rgb, a.rgb.mul(vec3(1.14, 0.9, 1.15)).add(vec3(0.005, 0.003, 0.005)), green));
       // dead bracken is rust-brown, and rain darkens it
-      a.rgb.mulAssign(mix(vec3(1), mix(vec3(0.5, 0.4, 0.37), vec3(0.32, 0.245, 0.22), env.wetness), vRust));
+      a.rgb.mulAssign(mix(vec3(1), mix(vec3(0.5, 0.4, 0.37), vec3(0.32, 0.245, 0.22), env.wetness), vKind.x));
       const n = texture(set.normal, uv).depth(layer).level(level).toVar();
       const ratio = a.rgb.div(max(vMean.rgb, vec3(0.01))).toVar();
       // plants of the ground's own colour keep the light and dark of their picture and part of its hues
@@ -171,7 +173,7 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
       surface.leafy.assign(1);
       surface.sun.assign(depth.mul(0.75).add(0.25));
       surface.gloss.assign(n.a.mul(0.55));
-      surface.through.assign(color.mul(vec3(1.05, 1.12, 0.5)).mul(n.b.mul(0.7).add(0.25)));
+      surface.through.assign(color.mul(mix(vec3(1.05, 1.12, 0.5), vec3(0.42, 0.44, 0.27), vKind.y)).mul(n.b.mul(0.7).add(0.25)));
       color.mulAssign(mix(float(1), float(0.76), env.wetness));
       snowOn(color, y.mul(0.7).add(n.a.mul(0.3)));
       return vec4(color, 1);
@@ -201,7 +203,8 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
       const xz = o.xz;
       const out = vec3(0, -1e4, 0).toVar();
       const b = at(0, o.row).toVar(); // height, density, width, curl
-      const clump = at(1, o.row).x.toVar();
+      const habit = at(1, o.row).toVar();
+      const clump = habit.x;
       const lump = surfaces.noiseAt(o.p, 8).level(0).b.mul(0.55).add(surfaces.noiseAt(o.p, 32).level(0).g.mul(0.45)).sub(0.5).mul(1.6).add(0.5).toVar();
       const r = hash(o.seed.add(uint(2))).toVar();
       If(r.lessThan(b.y).and(lump.greaterThan(clump.mul(0.8))).and(o.track.lessThan(0.5)), () => {
@@ -236,9 +239,10 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
           const photo = terrain.window.photo(xz, float(2));
           const base = tint(o.cover.x, o.cover.y, photo).toVar();
           // some blades are dry, the young ones are lighter
-          const dry = step(0.86, fract(q.mul(17.3))).mul(0.75);
+          const dry = step(mix(float(0.86), float(0.66), habit.z), fract(q.mul(17.3))).mul(0.75);
           vTint.assign(vec4(mix(base.mul(s.mul(0.5).add(1.05)), vec3(0.27, 0.22, 0.11), dry), y));
           vNormal.assign(vec4(n, tall));
+          vKind.assign(vec2(0, habit.z));
           // bent across: the two halves of a blade face apart
           vFace.assign(normalize(vec3(0, lean.mul(y).mul(1.2).add(0.25), 0).sub(dir.mul(0.8)).add(side.mul(corner.x.mul(1.1)))));
         });
@@ -259,7 +263,7 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
       surface.leafy.assign(1);
       surface.sun.assign(depth.mul(0.8).add(0.2));
       surface.gloss.assign(y.mul(0.9));
-      surface.through.assign(color.mul(vec3(1.05, 1.15, 0.45)).mul(0.75));
+      surface.through.assign(color.mul(mix(vec3(1.05, 1.15, 0.45), vec3(0.45, 0.47, 0.28), vKind.y)).mul(0.75));
       color.mulAssign(mix(float(1), float(0.76), env.wetness));
       snowOn(color, y);
       return vec4(color, 1);

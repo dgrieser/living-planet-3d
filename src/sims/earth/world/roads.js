@@ -140,6 +140,15 @@ export async function create(ctx) {
       const rut = float(1).sub(smoothstep(0.2, 0.42, abs(across.sub(0.8)).add(fray.sub(0.5).mul(0.35)))).mul(track).toVar();
       If(mat.equal(13), () => { keep.assign(select(w.greaterThan(2.2), rut.mul(0.95), keep.mul(0.6))); });
       If(mat.equal(5).or(mat.equal(6)), () => { keep.mulAssign(float(1).sub(middle.mul(smoothstep(0.35, 0.6, n64.g)).mul(0.92))); });
+      // out on the beach a track is no more than the ruts of the last cars in the sand
+      const inland = float(1e5).toVar();
+      if (beach) {
+        const at = clamp(position.z.add(env.anchor.z).div(2000).add(3), 0, beach.length - 1.001).toVar();
+        const line = beach.slice(1).reduce((sum, x, i) => sum.add(clamp(at.sub(i), 0, 1).mul(x - beach[i])), float(beach[0]));
+        inland.assign(position.x.add(env.anchor.x).sub(line).mul(0.93));
+      }
+      const onSand = smoothstep(25, -15, inland).mul(select(mat.equal(5).or(mat.equal(6)).or(mat.equal(13)), 1, 0)).toVar();
+      keep.assign(mix(keep, rut.mul(smoothstep(0.25, 0.6, n64.r.mul(0.6).add(n8.g.mul(0.4)))).mul(0.6), onSand));
       // the photo takes over
       const gone = smoothstep(range.x, range.y, distance);
       Discard(keep.lessThan(random.mul(0.98).add(0.01)).or(gone.greaterThan(random.oneMinus())));
@@ -297,14 +306,11 @@ export async function create(ctx) {
 
       // --- sand from the beach
       if (beach) {
-        const at = clamp(position.z.add(env.anchor.z).div(2000).add(3), 0, beach.length - 1.001).toVar();
-        const edge = beach.slice(1).reduce((sum, x, i) => sum.add(clamp(at.sub(i), 0, 1).mul(x - beach[i])), float(beach[0]));
-        const inland = position.x.add(env.anchor.x).sub(edge).mul(0.93);
         const near = saturate(float(1).sub(inland.sub(60).div(380))).toVar();
         If(near.greaterThan(0.01), () => {
           const waves = n8.r.mul(0.6).add(n64.g.mul(0.5)).add(n2.r.mul(0.12)).toVar();
-          const cover = smoothstep(0.86, 1.06, waves.add(near.mul(0.42)).sub(smoothstep(0.1, 1.6, rim).mul(0.2)).sub(wheel.mul(0.12))).toVar();
-          color.assign(mix(color, vec3(0.44, 0.37, 0.26).mul(n2.b.mul(0.25).add(0.86)), cover));
+          const cover = smoothstep(0.86, 1.06, waves.add(near.mul(0.42)).sub(smoothstep(0.1, 1.6, rim).mul(0.2)).sub(wheel.mul(0.12))).max(onSand).toVar();
+          color.assign(mix(color, vec3(0.43, 0.38, 0.292).mul(n2.b.mul(0.25).add(0.86)).mul(onSand.mul(-0.2).add(1)), cover));
           roughness.assign(mix(roughness, 0.9, cover));
           relief.mulAssign(cover.mul(-0.6).add(1));
         });
