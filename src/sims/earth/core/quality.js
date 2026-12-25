@@ -5,18 +5,18 @@
 export const QUALITY = Object.freeze({
   low: {
     id: 'low', renderScale: 0.75, maxPixels: 0.75e6, tileError: 2.2, tileSegments: 32,
-    geoLayers: 128, orthoLayers: 72, classLayers: 62, anisotropy: 2,
+    geoLayers: 128, orthoLayers: 80, classLayers: 62, anisotropy: 2,
     cascades: 3, shadowSize: 1024, shadowTaps: 4, ao: false, aerialSteps: 6, cloudSteps: 32, cloudLightSteps: 4, cloudShadow: 256, reflections: false,
     materialSize: 512, grassDistance: 22, treeDistance: 1200, grass: 0.35, trees: 0.45, props: 0.5,
   },
   medium: {
     id: 'medium', renderScale: 1, maxPixels: 1.15e6, tileError: 1.7, tileSegments: 32,
-    geoLayers: 160, orthoLayers: 96, classLayers: 62, anisotropy: 4,
+    geoLayers: 160, orthoLayers: 112, classLayers: 62, anisotropy: 4,
     cascades: 3, shadowSize: 1536, shadowTaps: 5, ao: true, aerialSteps: 8, cloudSteps: 48, cloudLightSteps: 5, cloudShadow: 384, reflections: true,
     materialSize: 512, grassDistance: 45, treeDistance: 2000, grass: 0.6, trees: 0.7, props: 0.8,
   },
   high: {
-    id: 'high', renderScale: 1, maxPixels: 2.3e6, tileError: 1.3, tileSegments: 64,
+    id: 'high', renderScale: 1, maxPixels: 2.3e6, tileError: 1.3, tileSegments: 48,
     geoLayers: 224, orthoLayers: 160, classLayers: 64, anisotropy: 8,
     cascades: 4, shadowSize: 2048, shadowTaps: 8, ao: true, aerialSteps: 10, cloudSteps: 72, cloudLightSteps: 6, cloudShadow: 512, reflections: true,
     materialSize: 1024, grassDistance: 80, treeDistance: 3200, grass: 1, trees: 1, props: 1,

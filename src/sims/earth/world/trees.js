@@ -19,10 +19,11 @@ const BINS = CHUNK / BIN;
 const MAX_NEAR = 4096;
 /** lod: distance factor of the impostors; spray: smallest size of a spray on the screen (pixels) before some are left out. */
 const DETAIL = {
-  low: { lod: 0.5, spray: 22 },
-  medium: { lod: 0.7, spray: 17 },
-  high: { lod: 1, spray: 12 },
-  ultra: { lod: 1.5, spray: 9 },
+  // shadow: share of the sprays that cast one, larger ones instead; far: share of the trees drawn at the end of the forest
+  low: { lod: 0.5, spray: 22, shadow: 0.25, far: 0.16 },
+  medium: { lod: 0.7, spray: 17, shadow: 0.4, far: 0.22 },
+  high: { lod: 1, spray: 12, shadow: 0.6, far: 0.28 },
+  ultra: { lod: 1.5, spray: 9, shadow: 1, far: 0.4 },
 };
 
 const NEEDLES = new Set(['spruce', 'scots_pine', 'larch', 'mountain_pine', 'sitka_spruce', 'lodgepole_pine', 'douglas_fir']);
@@ -214,14 +215,15 @@ export async function create(ctx) {
     const steps = [cards, 4096, 2048, 1024, 512, 256].filter((n, i) => !i || n < cards);
     const woodSteps = [{ n: wood, sides: 4, room: 128 }, { n: Math.min(wood, 420), sides: 4, room: 256 }, { n: woodFar, sides: 3, room: 512 }, { n: WOOD_FAR, sides: 3, room: 3072 }];
     const list = (geometry, material, capacity, name, layer) => createList(scene, geometry, material, { capacity, name, layer });
-    const shadowCards = [Math.min(2048, cards), 1024, 384, 256];
+    const shadowCards = [Math.min(2048, cards), 1024, 384, 256].map((n) => Math.round(n * detail.shadow));
+    const shadowWood = [woodFar, detail.shadow < 1 ? WOOD_FAR * 2 : woodFar, WOOD_FAR, WOOD_FAR].map((n) => Math.min(n, woodFar));
     return {
-      materials, impostors, steps, woodSteps, shadowCards,
+      materials, impostors, steps, woodSteps, shadowCards, shadowWood,
       bent: list(sprayGeometry(cards, true), materials.leaf, 48, 'sprays close up'),
       leaves: steps.map((n, i) => list(sprayGeometry(n, false), materials.leaf, i ? Math.min(3072, 128 << i) : 64, `sprays ${i}`)),
       wood: woodSteps.map(({ n, sides, room }, i) => list(woodGeometry(n, sides), materials.wood, room, `wood ${i}`)),
       leafShadows: shadowCards.slice(0, ctx.quality.cascades).map((n, i) => list(sprayGeometry(n, false), materials.leafShadow, [192, 512, 2048, 2048][i], `spray shadows ${i}`, CASCADE_LAYER + i)),
-      woodShadows: shadowCards.slice(0, ctx.quality.cascades).map((n, i) => list(woodGeometry(i < 2 ? woodFar : WOOD_FAR, 3), materials.woodShadow, [192, 512, 2048, 2048][i], `wood shadows ${i}`, CASCADE_LAYER + i)),
+      woodShadows: shadowCards.slice(0, ctx.quality.cascades).map((n, i) => list(woodGeometry(shadowWood[i], 3), materials.woodShadow, [192, 512, 2048, 2048][i], `wood shadows ${i}`, CASCADE_LAYER + i)),
     };
   }
 
@@ -265,7 +267,7 @@ export async function create(ctx) {
 
   function drawNear(tick, focal) {
     const { eye, anchor, camera } = tick;
-    const { impostors, bent, leaves, wood, leafShadows, woodShadows, steps, woodSteps, shadowCards } = draws;
+    const { impostors, bent, leaves, wood, leafShadows, woodShadows, steps, woodSteps, shadowCards, shadowWood } = draws;
     const lod = detail.lod * (focal / 800) ** 0.6;
     impostors.range.lod.value = lod;
     const all = [bent, ...leaves, ...wood, ...leafShadows, ...woodShadows];
@@ -344,10 +346,10 @@ export async function create(ctx) {
         const reach = radius * 1.12 + Math.max(h * 0.5, r) + 1;
         if (along < -reach || vx * vx + vy * vy + vz * vz - along * along > reach * reach) continue;
         const texels = (spray * mapSize) / (2 * radius);
-        const keep = clamp((texels / 9) ** 2, 60 / full, 1);
+        const keep = clamp((texels / 11) ** 2, 60 / full, 1);
         const count = Math.min(full * keep, shadowCards[c]);
         write(leafShadows[c], tree, anchor, count, natural * (count / full) ** -0.46, scale, 0, 0);
-        write(woodShadows[c], tree, anchor, Math.min(model.woodFarCount, c < 2 ? Infinity : WOOD_FAR), 1, scale, tables.offsets.woodFar, 0);
+        write(woodShadows[c], tree, anchor, Math.min(model.woodFarCount, shadowWood[c]), 1, scale, tables.offsets.woodFar, 0);
       }
     }
     for (const list of all) list.end();
@@ -371,7 +373,7 @@ export async function create(ctx) {
       if (chunk.state !== 'ready') continue;
       if (!chunk.mesh) buildChunk(chunk);
       const visible = chunk.distance < ctx.quality.treeDistance;
-      const keep = clamp((1000 * detail.lod) / Math.max(1, chunk.distance), 0.32, 1);
+      const keep = clamp((800 * detail.lod) / Math.max(1, chunk.distance), detail.far, 1);
       chunk.mesh.visible = visible;
       chunk.mesh.userData.keep = chunk.shadow.userData.keep = keep;
       chunk.mesh.geometry.instanceCount = Math.min(chunk.count, Math.ceil(chunk.count * (keep + 0.09)));

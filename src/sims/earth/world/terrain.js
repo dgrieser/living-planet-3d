@@ -179,14 +179,20 @@ export function createTerrain(ctx, sources) {
     },
   };
   const arrivals = [];
-  function request(node, name, priority) {
+  function request(node, name, priority, extra = false) {
     const slot = node[name];
+    if (name !== 'cover' && !extra && slot.state !== 'missing') demand[name]++;
     if (slot.state === 'loading') {
       if (slot.job) slot.job.priority = priority; // else: arrived, waiting for its upload
       slot.wanted = tick;
       return;
     }
-    if (slot.state === 'ready' || slot.state === 'missing') return;
+    if (slot.state === 'ready') { // what is asked for stays, even when finer tiles cover it at the moment
+      pools[name].touch(slot.layer, tick);
+      if (name === 'height') pools.surface.touch(slot.surface, tick);
+      return;
+    }
+    if (slot.state === 'missing') return;
     if (slot.state === 'failed' && tick < slot.retry) return;
     const layer = LAYERS[name];
     const source = layer.source(node.z, node.x, node.y);
@@ -210,10 +216,28 @@ export function createTerrain(ctx, sources) {
       },
     });
   }
+  /** More than 1: the view needs more tiles than the pools hold, so all of them get coarser until they fit. */
+  let pressure = 1;
+  /** layers this frame's view asks for */
+  const demand = { height: 0, photo: 0, unseen: 0 };
+  /** … and there are layers left for the tiles behind the camera */
+  let room = true;
+  function relieve() {
+    const load = Math.max(demand.height / quality.geoLayers, demand.photo / quality.orthoLayers);
+    room = Math.max((demand.height + demand.unseen) / quality.geoLayers, (demand.photo + demand.unseen) / quality.orthoLayers) < 0.9;
+    stats.load = load;
+    demand.height = demand.photo = demand.unseen = 0;
+    if (load > 0.94) pressure = Math.min(4, pressure * Math.min(1.25, Math.sqrt(load / 0.88)));
+    else if (load < 0.74 && tick % 20 === 0) pressure = Math.max(1, pressure / 1.04);
+  }
   /** Uploads a few arrived tiles per frame. */
   function storeArrivals(budget) {
     for (let i = 0; i < budget && arrivals.length; i++) {
       const { node, slot, layer, result } = arrivals.shift();
+      if (slot.wanted < tick - 120) { // the camera went on
+        slot.state = 'none';
+        continue;
+      }
       if (layer.store(node, slot, result)) {
         slot.state = 'ready';
         revision++;
@@ -288,13 +312,15 @@ export function createTerrain(ctx, sources) {
     // what is out of view only casts shadows and waits for the camera to turn: coarser will do
     const seen = frustum.intersectsSphere(sphere);
     const coarser = seen ? 1 : d < 400 ? 2 : 5;
-    const wantsSplit = node.z < maxZoomOf(node.z, node.x, node.y) && (node.size * view.focal) / d > PHOTO * quality.tileError * coarser;
+    const wantsSplit = node.z < maxZoomOf(node.z, node.x, node.y) && (node.size * view.focal) / d > PHOTO * quality.tileError * coarser * pressure;
     // A tile without data of its own shows its ancestor's, so splitting never has to wait. A few levels are loaded before
     // everything else, so that there always is an ancestor; then what is drawn, near first.
     const priority = d / node.size + (seen ? 0 : 4) + (wantsSplit ? node.z * 0.1 - 20 : 0);
-    if (!wantsSplit || KEY_ZOOMS.has(node.z)) {
-      request(node, 'height', priority);
-      request(node, 'photo', priority + 0.4);
+    const extra = !seen && !(wantsSplit && KEY_ZOOMS.has(node.z));
+    if (extra && !wantsSplit) demand.unseen++;
+    if ((!wantsSplit || KEY_ZOOMS.has(node.z)) && (!extra || room)) {
+      request(node, 'height', priority, extra);
+      request(node, 'photo', priority + 0.4, extra);
     }
     if (wantsSplit) {
       node.children ??= [0, 1, 2, 3].map((k) => getNode(node.z + 1, node.x * 2 + (k & 1), node.y * 2 + (k >> 1)));
@@ -579,6 +605,7 @@ export function createTerrain(ctx, sources) {
   function update({ eye, anchor, camera, focal, center, shadowDistance }) {
     tick++;
     storeArrivals(ctx.state.fast ? 24 : 5);
+    relieve();
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth);
     frustum.planes[5].constant = Infinity; // no far plane
@@ -644,6 +671,7 @@ export function createTerrain(ctx, sources) {
     stats.drawn = stats.drawnNext ?? 0;
     stats.drawnNext = 0;
     stats.pending = client.pending + arrivals.length;
+    stats.pressure = pressure;
     if (tick % 300 === 0) prune();
   }
 

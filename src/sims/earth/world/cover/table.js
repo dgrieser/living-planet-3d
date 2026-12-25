@@ -149,7 +149,7 @@ function mixture(cls, variant, day, shift, out) {
     case 'forest_deciduous': {
       const w = wildState(day, shift, {});
       const summer = window4(d, 112, 145, 285, 325);
-      add('wood_anemone', 0.34 * w.anemone, 0.16); add('male_fern', 0.04 * summer, 0.5); add('bramble', 0.04 * (0.4 + 0.6 * summer), 0.34, { wide: 1.5 }); add('bracken_dead', 0.035 * (1 - summer), 0.35);
+      add('wood_anemone', 0.34 * w.anemone, 0.16); add('male_fern', 0.04 * summer, 0.5); add('bramble', 0.04 * (0.4 + 0.6 * summer), 0.34, { wide: 1.5 });
       add('lawn_1', 0.05, 0.12, { own: 1 }); add('nettle', 0.03 * summer, 0.5);
       blades(0.14, 0.05, 2.4, 0.8);
       out.clump = 0.78;

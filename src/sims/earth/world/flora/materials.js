@@ -109,12 +109,13 @@ export function createPlantMaterials(ctx, tables, wind) {
         petal.assign(smoothstep(0.44, 0.38, r).mul(step(0.25, h)));
         alpha.mulAssign(max(petal, step(h, 0.45).mul(0.35)));
       });
-      // gaps between groups of leaves: a full picture would look like one huge leaf from below
-      If(vLayer.y.greaterThan(0.5).and(vLayer.x.lessThan(Math.min(...needles) - 0.5).or(vLayer.x.greaterThan(Math.max(...needles) + 0.5))), () => {
+      // gaps between groups of leaves: from afar a full picture would look like one huge leaf; close up the leaves themselves are seen
+      const apart = smoothstep(6, 16, length(cameraPosition.sub(positionWorld))).toVar();
+      If(apart.greaterThan(0).and(vLayer.y.greaterThan(0.5).and(vLayer.x.lessThan(Math.min(...needles) - 0.5).or(vLayer.x.greaterThan(Math.max(...needles) + 0.5)))), () => {
         const q = vUv.mul(12);
         const h = fract(sin(dot(floor(q), vec2(12.9898, 78.233)).add(vNormal.w.mul(40))).mul(43758.5453)).toVar();
         const center = vec2(fract(h.mul(71.7)), fract(h.mul(33.1))).mul(0.3).add(0.35);
-        alpha.mulAssign(float(1).sub(step(h, 0.46).mul(smoothstep(0.62, 0.44, length(fract(q).sub(center))))));
+        alpha.mulAssign(float(1).sub(step(h, apart.mul(0.46)).mul(smoothstep(0.62, 0.44, length(fract(q).sub(center))))));
       });
       // blades seen edge-on would show as lines
       alpha.mulAssign(smoothstep(0.02, 0.2, slant.abs()));

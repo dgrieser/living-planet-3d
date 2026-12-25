@@ -8,7 +8,7 @@
  * (lamps, windows) multiply their physical value by `exposure` themselves.
  */
 import * as THREE from 'three/webgpu';
-import { uniform, renderGroup } from 'three/tsl';
+import { uniform, renderGroup, uniformArray } from 'three/tsl';
 
 const shared = (value, type) => uniform(value, type).setGroup(renderGroup);
 
@@ -82,6 +82,10 @@ export function createEnv() {
     // --- water
     /** sea level (m, national height) including the tide and the water level control */
     seaLevel: shared(0),
+    /** ships under way (world/landmarks.js): x, z of the middle in the area frame, share of the full speed, half length (m); 0 length = none */
+    ships: uniformArray([new THREE.Vector4(), new THREE.Vector4()], 'vec4').setGroup(renderGroup),
+    /** … and x, z of the direction they move in */
+    shipCourses: uniformArray([new THREE.Vector4(1, 0, 0, 0), new THREE.Vector4(1, 0, 0, 0)], 'vec4').setGroup(renderGroup),
     /** significant wave height offshore (m), direction the waves run towards */
     waveHeight: shared(0.8),
     waveDir: shared(new THREE.Vector2(1, 0)),

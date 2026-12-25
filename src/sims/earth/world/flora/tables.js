@@ -97,7 +97,7 @@ export function createPlantTables(ctx) {
       for (let k = 0; k < TIMINGS; k++) {
         speciesState(look.name, day, shift, (k / (TIMINGS - 1)) * 2 - 1, state);
         const { spring = look.green, autumn = look.green, dead = look.green } = look.seasons;
-        const fresh = mix3(look.green, spring, state.spring * 0.85);
+        const fresh = mix3(look.green, onTheTree(spring), state.spring * 0.75);
         const turned = mix3(autumn, dead, look.deciduous ? Math.min(1, Math.max(0, 0.85 - state.leaves) * 0.8) : 0);
         const early = mix3(fresh, turned, Math.min(1, state.autumn * 1.3));
         const late = mix3(fresh, turned, Math.max(0, state.autumn * 1.3 - 0.3));

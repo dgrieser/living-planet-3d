@@ -72,6 +72,20 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
   ctx.post = createPost(ctx);
 
   const modules = [];
+  /** A module that fails rests for a while: the world without it is better than none. */
+  const resting = new Map();
+  function attempt(mod, method, tick) {
+    if (!mod[method]) return;
+    const rest = resting.get(mod);
+    if (rest && rest.until > frames) return;
+    try {
+      mod[method](tick);
+    } catch (error) {
+      const times = (rest?.times ?? 0) + 1;
+      resting.set(mod, { times, until: frames + 60 * 4 ** Math.min(times, 6) });
+      if (times < 4) console.error(error);
+    }
+  }
   const anchor = new THREE.Vector3(0, 0, 0);
   const tick = { dt: 0, time: 0, date: state.date, eye: view.position, anchor, camera, height: 0, agl: 0, moved: false, cut: true };
   let cut = true;
@@ -121,7 +135,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     tick.date = state.date;
     tick.cut = cut;
     // before the camera is read: controls, clock, weather
-    for (const m of modules) m.before?.(tick);
+    for (const m of modules) attempt(m, 'before', tick);
 
     const eye = view.position;
     const height = heightOf(eye);
@@ -184,7 +198,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     ctx.surfaces.update(tick);
     ctx.lamps.update(tick);
     ctx.terrain.update({ eye, anchor, camera, focal, center, shadowDistance: sun.shadow.distance * 1.6 });
-    for (const mod of modules) mod.update?.(tick);
+    for (const mod of modules) attempt(mod, 'update', tick);
 
     // draw with the sub-pixel shift, resolve without it
     const jitter = ctx.post.taa.jitter();

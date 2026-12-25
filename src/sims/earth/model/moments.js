@@ -17,11 +17,11 @@ export const PLACES = Object.freeze({
   luebbecke: [
     { id: 'oldTown', lat: 52.30655, lon: 8.62265, agl: 95, heading: 205, pitch: -13 },
     { id: 'market', lat: 52.30292, lon: 8.61862, agl: 1.7, heading: 188, pitch: 5 },
-    { id: 'reineberg', lat: 52.2944, lon: 8.6296, agl: 32, heading: 325, pitch: -11 },
+    { id: 'reineberg', lat: 52.2944, lon: 8.6296, agl: 48, heading: 325, pitch: -11 },
     { id: 'wurzelbrink', lat: 52.28315, lon: 8.61515, agl: 24, heading: 352, pitch: -9 },
     { id: 'beechForest', lat: 52.29007, lon: 8.60553, agl: 1.7, heading: 140, pitch: 3 },
-    { id: 'canal', lat: 52.3331, lon: 8.6236, agl: 6, heading: 292, pitch: -5 },
-    { id: 'moor', lat: 52.32375, lon: 8.67693, agl: 9, heading: 60, pitch: -5 },
+    { id: 'canal', lat: 52.33408, lon: 8.6236, agl: 6, heading: 284, pitch: -5 },
+    { id: 'moor', lat: 52.32378, lon: 8.677, agl: 8.5, heading: 60, pitch: -5 },
   ],
   fanoe: [
     { id: 'beach', lat: 55.4342, lon: 8.3585, agl: 1.7, heading: 215, pitch: -2 },

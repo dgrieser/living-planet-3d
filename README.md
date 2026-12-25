@@ -833,10 +833,16 @@ These things in the tree are **not** covered by that grant and keep their own te
     [`tools/texture-pipeline/planets/README.md`](tools/texture-pipeline/planets/README.md)
 - `src/sims/galactic-zone/magellanic-clouds.webp` – from the same Deep Star Maps 2020
 - `public/previews/` – pictures of the simulations that contain these maps; the same attributions apply
-- `public/earth/` – data derived for the Living Earth: `fanoe-buildings.bin.gz` is a derived database of
-  OpenStreetMap (**ODbL 1.0**, © OpenStreetMap contributors); `hero-geoids.json` holds GCG2016 (© BKG,
-  CC BY 4.0) and DVR90(2023) (© Klimadatastyrelsen, CC BY 4.0); `egm2008-0p5.bin` (NGA, public domain)
-  and `gebco2026-16min.bin.gz` (GEBCO Compilation Group 2026, public domain with acknowledgement). The
-  Data sources list inside the simulation names every source and its terms.
+- `public/earth/` – data derived for the Living Earth. Every file has a `*.meta.json` next to it that names its sources,
+  their licences and the attribution they ask for; the Data sources list inside the simulation shows the same.
+  - `luebbecke/`: height, photos and buildings from © Geobasis NRW (**dl-de/zero-2.0**), forest data of Land NRW (Wald und
+    Holz NRW, **dl-de/by-2.0**), modified Copernicus Sentinel-2 data 2023 processed by Geobasis NRW (**dl-de/by-2.0**).
+  - `fanoe/`: height, photos, buildings and GeoDanmark objects from Klimadatastyrelsen (**CC BY 4.0**), sea floor from the
+    EMODnet Bathymetry Consortium (**CC BY 4.0**).
+  - Both contain features of OpenStreetMap (© OpenStreetMap contributors): the vector products (buildings, trees, roads,
+    water, street furniture) and the land cover are derived databases under the **ODbL 1.0**.
+  - `global/`: NASA (Earth Observatory, GIBS, Scientific Visualization Studio), GEBCO 2026 Grid (public domain, not for
+    navigation), EMODnet (**CC BY 4.0**), ESA Ocean Colour CCI, NSIDC sea ice, the Bright Star Catalogue, Mapterhorn relief.
+  - `materials/`: scanned surfaces and plants under **CC0**, listed one by one in `materials.json`.
 - `three` and the other npm dependencies, which ship under their own licences
   (Three.js is MIT).

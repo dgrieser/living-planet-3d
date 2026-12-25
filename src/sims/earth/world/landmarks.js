@@ -97,6 +97,8 @@ export async function create(ctx) {
       const aside = 26 * Math.min(1, where.way * 8, (1 - where.way) * 8) * where.direction;
       const [x, z] = [where.x - where.dz * aside, where.z + where.dx * aside];
       const near = Math.hypot(x - eye.x, z - eye.z) < RANGE;
+      env.ships.array[i].set(x, z, near ? where.moving : 0, near ? FERRY.length / 2 : 0);
+      env.shipCourses.array[i].set(where.dx * where.direction, where.dz * where.direction, 0, 0);
       if (!ships[i]) {
         if (!near) continue;
         ships[i] = ships[1 - i]?.clone() ?? mesh(ferry, 0);
@@ -109,8 +111,8 @@ export async function create(ctx) {
       ship.visible = near;
       if (!near) continue;
       const swell = Math.min(1, env.wind.value.length() / 14) * (0.35 + 0.65 * where.moving);
-      const ground = ctx.terrain.heightAt(x, z);
-      ship.position.set(x, Math.max(env.seaLevel.value + Math.sin(time * 0.7 + i) * 0.05 * swell, (ground > -900 ? ground : -99) + FERRY.draught), z);
+      const ground = ctx.terrain.heightAt(x, z); // the surveyed bed is less deep than the dredged channel: only dry ground lifts the ship
+      ship.position.set(x, Math.max(env.seaLevel.value + Math.sin(time * 0.7 + i) * 0.05 * swell, ground > -900 ? ground + 0.3 : -99), z);
       ship.rotation.set(Math.sin(time * 0.83 + i * 2) * 0.006 * swell, Math.atan2(where.dx, where.dz), Math.sin(time * 0.61 + i) * 0.012 * swell, 'YXZ');
     }
   }

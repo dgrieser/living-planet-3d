@@ -38,13 +38,9 @@ export async function createMaterials(ctx) {
     const size = Math.min(set.size ?? 1024, ctx.quality.materialSize);
     const names = set.layers.filter((n) => set.materials[n]);
     const mips = Math.log2(size) + 1;
-    const options = { size, layers: names.length, mips, anisotropy: ctx.quality.anisotropy };
+    const options = { size, layers: names.length, mips, anisotropy: ctx.quality.anisotropy, wrap: THREE.RepeatWrapping };
     const albedo = createLayerPool(ctx.renderer, { name: `${name} albedo`, srgb: true, ...options });
     const normal = createLayerPool(ctx.renderer, { name: `${name} normal`, ...options });
-    for (const pool of [albedo, normal]) {
-      pool.texture.wrapS = THREE.RepeatWrapping;
-      pool.texture.wrapT = THREE.RepeatWrapping;
-    }
     const info = names.map((n) => set.materials[n]);
     loading++;
     const ready = Promise.all(names.map(async (n, i) => {

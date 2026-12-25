@@ -20,7 +20,7 @@ Contract between the pipeline (Python, `tools/earth-pipeline/`) and the client (
 | File | Zooms | Content |
 |---|---|---|
 | `height.pmtiles` (13–16), `height-17.pmtiles` | 13–16 everywhere in the box, 17 in the focus zones | 259² lossless WebP: H (land *and* sea floor, bare earth), B = vegetation height |
-| `class.pmtiles` | 13–17 (17 = 0.37 m px in the whole box; sea-only tiles may stop at 14) | 512² lossless WebP: class id, field id, row direction. Lower zooms by majority |
+| `class.pmtiles` | 13–17 (17 = 0.37 m px in the whole box; sea-only tiles may stop at 14) | 512² lossless WebP: class id, field id (0 = none; also on slivers along field edges, < 0.2 % of the crops), row direction. Lower zooms by majority |
 | `ortho.pmtiles` (split into `ortho-<n>.pmtiles` if > 48 MB, listed in `ortho.json`) | 13–17 everywhere on land, 18 focus zones, 19 village / town cores; open water ≤ 15 | 512² WebP photo, colour-calibrated |
 
 Focus zones – Lübbecke: old town and its surroundings, the Reineberg–Wurzelbrink–Kniebrink ridge, Gehlenbeck, the canal
@@ -70,14 +70,22 @@ crown radius), `tSpecies` u8, `tFlags` u8 (`species.json`), `tTint` u8 (0–255 
 ## `roads/<cx>_<cz>.bin.gz`
 
 Surfaces that lie on the terrain with crisp edges: carriageways, pavements, kerbs, squares, paths, parking, platforms, rails.
-meta: `{ "version": 1, "vertices": V, "triangles": T }`. `px`, `pz` f32 (chunk-relative), `py` f32, `pu`, `pv` f32 (metres: v along
-the road, u across from the left edge; squares: metres in x/z), `pw` f32 (total width at the vertex, 0 for areas), `pMat` u8
+meta: `{ "version": 3, "vertices": V, "triangles": T, "tops": t, "scale": [6 numbers] }`. The first t triangles are
+the surfaces, the others vertical faces, shoulders and skirts. All sections are planes of bytes that compress well; readers:
+`load_chunk` in steps/roads.py, `build` in world/roads.js.
+- `index` u8×9T: 3T low, middle and high bytes of `next − index`, where `next` is the number of vertices used so far (0 = the next new vertex).
+- `place` u8×18V: `px`, `py`, `pz`, `pu`, `pv`, `pw` one after the other, each as V low, V middle and V high bytes of the difference (modulo 2²⁴,
+  signed) to the corner that stands before the vertex' first use in the index, in steps of 1 / `scale` m.
+- `look` u8×9V: `pn` x, y, z (i8), `pMat`, `pMark`, `pEdge` × 4, one after the other, as differences to the same corner (modulo 256).
+
+`px`, `pz` are chunk-relative; `pu`, `pv` metres (v along the road, u across from the left edge; squares: metres in x/z), `pw` = total width at the
+vertex, 0 for areas, `pMat` u8
 (0 asphalt road · 1 worn asphalt · 2 concrete slabs pavement · 3 clinker / block paving · 4 historic cobbles · 5 gravel · 6 dirt /
 sand path · 7 kerb stone · 8 concrete · 9 rail ballast · 10 steel rail · 11 sleepers · 12 wooden boardwalk · 13 grass verge track ·
 14 painted metal: bridge railings), `pMark` u8 (lane markings: 0 none · 1 dashed centre line · 2 solid centre line · 3 dashed centre +
-edge lines · 4 zebra crossing · 5 parking bays · 6 cycle lane · 7 give-way line · 8 stop line), `pn` i8×3 (normal), `pEdge` u8×4 (what
+edge lines · 4 zebra crossing · 5 parking bays · 6 cycle lane · 7 give-way line · 8 stop line), `pEdge` (what
 lies beyond the left and right edge of the strip: open left, open right, kerb left, kerb right, 0–255; areas with `pw` = 0: x = 255 on a
-free sloping rim), `index` u32×3T. Roads lie 3 cm above the terrain, kerbs are 10 cm high with a visible vertical face, free edges slope
+free sloping rim). Roads lie 3 cm above the terrain, kerbs are 10 cm high with a visible vertical face, free edges slope
 down over 22 cm, every outer edge has a skirt 35 cm down so nothing shows under it.
 Where the coordinates mean something else: give-way lines `pv` = 0 … 0.55 m from the line's front edge, `pu` from the left kerb seen
 towards the junction; parking `pu` = distance from the aisle, `pv` along it, `pw` = 5; pavements and kerbs `pu` = distance from the

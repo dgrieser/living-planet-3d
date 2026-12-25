@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 
 const CHANNELS = { r: [THREE.RedFormat, 1], rg: [THREE.RGFormat, 2], rgba: [THREE.RGBAFormat, 4] };
 
-export function createLayerPool(renderer, { name, size, layers, format = 'rgba', type = 'u8', srgb = false, mips = 1, filter = 'linear', anisotropy = 1 }) {
+export function createLayerPool(renderer, { name, size, layers, format = 'rgba', type = 'u8', srgb = false, mips = 1, filter = 'linear', anisotropy = 1, wrap = THREE.ClampToEdgeWrapping }) {
   const [threeFormat, channels] = CHANNELS[format];
   const TypedArray = type === 'f32' ? Float32Array : Uint8Array;
   const texture = new THREE.DataArrayTexture(new TypedArray(size * size * channels), size, size, layers);
@@ -19,6 +19,7 @@ export function createLayerPool(renderer, { name, size, layers, format = 'rgba',
   texture.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   texture.magFilter = filter === 'linear' ? THREE.LinearFilter : THREE.NearestFilter;
   texture.minFilter = filter === 'linear' ? (mips > 1 ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter) : THREE.NearestFilter;
+  texture.wrapS = texture.wrapT = wrap; // WebGL reads it only here, when the texture is created
   texture.anisotropy = filter === 'linear' && mips > 1 ? anisotropy : 1;
   texture.generateMipmaps = mips > 1; // allocates the levels; their content comes from upload()
   texture.unpackAlignment = 1;

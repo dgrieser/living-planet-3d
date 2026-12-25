@@ -14,7 +14,7 @@ export const SHADOW_LAYER = 1;
 export const CASCADE_LAYER = 2;
 const MAX = 4;
 /** frames between two updates of a cascade */
-const INTERVAL = [1, 1, 3, 7];
+const INTERVAL = [1, 2, 4, 8];
 const FADE = 0.12;
 const CASTER_HEIGHT = 900; // metres above the slice from which casters still count
 
