@@ -143,11 +143,11 @@ const FRAGMENT = /* glsl */ `
     vec2 around = p.yz / width;
     vec2 a = noise(vec3((p.x + uFlow) * .010, around * .31), 0.);
     vec2 b = noise(vec3((p.x + uFlow) * .021, around * .95 + (a.x - .5) * .22), 0.);
-    float rays = smoothstep(.34, .74, a.x * .42 + b.x * .58);
+    float rays = smoothstep(.36, .70, a.x * .36 + b.x * .64);
     float flanks = smoothstep(.10, .85, rho / width);
     float fade = exp(-down / (uPlumeReach * .30)) * smoothstep(1., .55, age);
-    vec3 fresh = vec3(.16, .52, 1.), old = vec3(.46, .20, 1.);
-    return mix(fresh, old, smoothstep(.02, .42, age)) * wake * (.10 + 1.5 * rays) * (.35 + .9 * flanks) * fade * supply * .16;
+    vec3 fresh = vec3(.62, .50, 1.), old = vec3(1., .26, .66);
+    return mix(fresh, old, smoothstep(.0, .16, age)) * wake * (.08 + 1.9 * rays * rays) * (.30 + 1.1 * flanks) * fade * supply * .55;
   }
 
   // --- inside the magnetopause ----------------------------------------------------------------

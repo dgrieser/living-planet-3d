@@ -28,7 +28,7 @@
     },
     "hints": {
       "galacticZone": "Ziehen dreht · Zwei Finger zoomen · Sonne ziehen: andere Umlaufbahn",
-      "habitableZone": "Ziehen dreht · Zwei Finger zoomen · Tippen auf den Sternnamen zeigt beide",
+      "habitableZone": "Ziehen dreht · Zwei Finger zoomen · Tippen auf den Stern fliegt hin",
       "axialTilt": "Ziehen dreht · Zwei Finger zoomen · Auf die Erde tippen, um einen Ort anzuheften",
       "magnetosphere": "Ziehen dreht · Zwei Finger zoomen · CME auslösen und zusehen, wie der Schild nachgibt",
       "solarOrbit": "Ziehen dreht · Zwei Finger zoomen · Auf einen Planeten tippen, um hinzufliegen",
@@ -261,6 +261,7 @@
         "subsolar": "Subsolarer Punkt (Sonne im Zenit)",
         "dayTemp": "Tagtemperatur (Ortsmittag, gewählter Breitengrad)",
         "nightTemp": "Nachttemperatur (Ortsmitternacht, gewählter Breitengrad)",
+        "selected": "Gewählter Breitengrad",
         "heatTitle": "Mittlere Tageseinstrahlung je Breitengrad",
         "heatLow": "0 W/m²",
         "heatHigh": "≥ 550 W/m²",
@@ -531,7 +532,7 @@
         "frameZone": "Zone",
         "frameZoneAria": "Zone: Stern, Planet und bewohnbare Zone automatisch im Blick behalten",
         "followPlanet": "Planet",
-        "followPlanetAria": "Planet aus der Nähe: mit dem Planeten mitfliegen, seine Tagseite im Blick",
+        "followPlanetAria": "Planet aus der Nähe: seine ganze Tagseite, am Stern vorbei gesehen, dessen Rand daneben leuchtet",
         "pair": "Stern & Planet",
         "pairAria": "Stern und Planet: durch ein Teleskop am Stern vorbei, beide hellen Seiten im Blick",
         "night": "Nachtseite",
@@ -582,7 +583,7 @@
       },
       "hints": {
         "system": "Planeten ziehen, um ihn zu verschieben · Stern hoch oder runter ziehen für einen anderen Typ · Anklicken fliegt hin",
-        "follow": "Klick auf den Sternnamen zeigt beide",
+        "follow": "Klick auf den Stern fliegt hin",
         "night": "Klick auf Planet oder Stern fliegt hin",
         "star": "Stern hoch oder runter ziehen für einen anderen Typ"
       },

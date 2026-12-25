@@ -9,7 +9,7 @@ import * as THREE from 'three';
 
 const { clamp, degToRad, lerp, radToDeg, smoothstep } = THREE.MathUtils;
 const UP = THREE.Object3D.DEFAULT_UP;
-const FOV = Object.freeze({ planet: 34, night: 58, system: 42, star: 34 });
+const FOV = Object.freeze({ night: 58, system: 42, star: 34 });
 
 const outward = new THREE.Vector3();
 const across = new THREE.Vector3();
@@ -41,45 +41,34 @@ export function createViews({ camera, free, bodies }) {
     return { v, h: v * camera.aspect * free() };
   }
 
-  /** The planet, most of its day side towards us, the night with its city lights at the edge. */
-  function planetView() {
-    frame();
-    const { v, h } = room(FOV.planet);
-    const tall = smoothstep(v / h, 0.9, 1.6);
-    const distance = bodies.planetRadius() / Math.sin(Math.atan(Math.min(v * 0.70, h * lerp(0.70, 0.80, tall))));
-    // 68° between star and eye: two thirds of the disc are lit, and the light still models the globe
-    const dir = outward.clone().negate().applyAxisAngle(UP, degToRad(68));
-    dir.y = Math.tan(degToRad(14));
-    return { target: planet.clone(), dir: dir.normalize(), distance, fov: FOV.planet };
-  }
-
   /**
    * Star and planet in one picture, both with their bright side towards us: a telescope far beyond the
    * star, on the line on to the planet, brings the two together. Any place beside the planet would
    * either lose the star or look at the night side, as the two are sixty planet radii apart.
-   * In landscape the star stands on the left, in portrait above.
+   * In landscape the star stands on the left, in portrait above, in between in the upper left corner.
+   * @param {(wide: number, ratio: number) => { size: number[], at: number[], limb: number[] }} compose
+   *   In halves of the picture's height, each for landscape and for portrait: radius of the planet, and where its
+   *   centre and the edge of the star stand, across in landscape and upright in portrait. wide: half the free
+   *   width, ratio: how much larger than the planet the star appears.
    */
-  function pairView() {
+  function pastStar(compose) {
     frame();
     const { v, h } = room(FOV.system);
-    const wide = h / v; // half the free width, in halves of the height
+    const wide = h / v;
     const tall = smoothstep(v / h, 0.85, 1.25);
     const orbit = planet.length();
     const rs = bodies.starRadius(), rp = bodies.planetRadius();
     const back = orbit * 3; // of the camera behind the star
-    // The planet keeps its size until its star is several times larger; then the two share the difference,
-    // up to a wall of light with a dot beside it at true scale.
     const ratio = (rs / rp) * (4 / 3);
-    const planetSize = lerp(0.33, 0.44 * wide, tall) * Math.min(1, (4.4 / ratio) ** 0.8);
-    const half = rs / (ratio * planetSize); // half the height of the picture where the star stands, scene units
-    const starSize = rs / half;
-    // farther out the planet also stands farther from the star
-    const out = clamp(Math.log(orbit / bodies.unit) / 1.6, -1, 1);
-    const at = lerp((0.47 + 0.09 * out) * wide, -0.33 - 0.07 * out, tall);
-    const limb = lerp(-0.17 * wide, 0.36, tall);
-    // from star to planet across the picture; a planet close to its star cannot get farther away than its orbit
-    let dx = lerp(at + starSize - limb, 0, tall);
-    let dy = lerp(-0.14, at - starSize - limb, tall);
+    const { size, at, limb } = compose(wide, ratio);
+    const half = rs / (ratio * lerp(...size, tall)); // half the height of the picture where the star stands, scene units
+    // From star to planet across the picture. The way between them turns from landscape to portrait at full
+    // length, or the planet would slip behind the star. A planet close to its star cannot get farther away
+    // than its orbit.
+    const apart = rs / half + lerp(at[0] - limb[0], limb[1] - at[1], tall);
+    const slant = lerp(-Math.asin(Math.min(1, 0.14 / apart)), -Math.PI / 2, tall);
+    let dx = apart * Math.cos(slant);
+    let dy = apart * Math.sin(slant);
     let deep = orbit;
     let turn = 0, rise = 0;
     for (let i = 0; i < 4; i++) {
@@ -99,11 +88,31 @@ export function createViews({ camera, free, bodies }) {
     side.copy(UP).cross(dir).normalize();
     above.copy(dir).cross(side);
     const scale = (half * (back + deep)) / back;
-    const target = planet.clone().addScaledVector(side, -lerp(at, 0, tall) * scale).addScaledVector(above, -lerp(-0.08, at, tall) * scale);
+    const target = planet.clone().addScaledVector(side, -lerp(at[0], 0, tall) * scale).addScaledVector(above, -lerp(-0.08, at[1], tall) * scale);
     dir.copy(position).sub(target);
     const distance = dir.length();
     return { target, dir: dir.divideScalar(distance), distance, fov: 2 * radToDeg(Math.atan(half / back)) };
   }
+
+  /** The planet large with its whole day side, as the star sees it; the edge of the star glows at the side of the picture. */
+  const planetView = () => pastStar((wide, ratio) => {
+    const give = Math.min(1, (6 / ratio) ** 0.35); // a little less beside a giant
+    return { size: [Math.min(0.62, 0.5 * wide) * give, 0.72 * wide * give], at: [0.3 * wide, -0.3], limb: [-0.66 * wide, 0.5] };
+  });
+
+  /** Star and planet as equals. */
+  const pairView = () => pastStar((wide, ratio) => {
+    // farther out the planet also stands farther from the star
+    const out = clamp(Math.log(planet.length() / bodies.unit) / 1.6, -1, 1);
+    // The planet keeps its size until its star is several times larger; then the two share the difference,
+    // up to a wall of light with a dot beside it at true scale.
+    const give = Math.min(1, (4.4 / ratio) ** 0.8);
+    return {
+      size: [0.33 * give, 0.44 * wide * give],
+      at: [(0.47 + 0.09 * out) * wide, -0.33 - 0.07 * out],
+      limb: [-0.17 * wide, 0.36],
+    };
+  });
 
   /** The way the camera has to look so that something in this direction appears at (x, y) in the picture, horizon level. */
   function lookSo(direction, x, y, v) {

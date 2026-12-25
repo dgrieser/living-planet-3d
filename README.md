@@ -420,7 +420,10 @@ disposers.push(viewShift.dispose);
     planet radii apart. The planet keeps its size in the picture until the star is about four times larger; from there on the
     two share the difference, up to a wall of light with a dot beside it at true scale. Landscape puts the star on the left,
     portrait above. Only the part of the orbit around the planet is drawn, as the rest would cross the star.
-  - **Planet** (`follow`, the opening view – the planet is what the simulation is about): two thirds of the disc lit; a label at the edge points to the star behind the camera.
+  - **Planet** (`follow`, the opening view – the planet is what the simulation is about): the same telescope, turned to the
+    planet. Its whole day side is large in the picture and the edge of the star glows on the left (portrait: above). The planet gives way
+    a little beside a star that is drawn much larger, as at true scale. A camera close to the planet cannot do this: with the star in
+    its picture it would face the night, as the view below does.
   - **Night side** (`night`): city lights, a crescent of day, and the star beside it (portrait: above). The camera's place is
     found by a few Newton steps, so that both bodies land where the composition wants them with the horizon level.
   - **Zone** (`fit`) keeps star, orbit and zone framed. It re-frames when a gesture *ends*, never while one runs, so the view
@@ -579,7 +582,8 @@ disposers.push(viewShift.dispose);
   integrates the budget in substeps of ≤ 20 kyr (≤ 200 per frame). Switching things back stops the clock but nothing
   comes back; the scrub slider's "back to today" – and the panel's overall reset – does.
 - "Magnetic field off" hides the field lines and the aurora and lets the boundary fall onto the ionosphere at 1.1 R⊕,
-  with a small shock at 1.45 R⊕ and an ion tail of the escaping air behind the planet. Stripping is energy-limited: `Ṃ
+  with a small shock at 1.45 R⊕ and an ion tail of the escaping air behind the planet, pale violet where it leaves and pink further
+  down (the colours are illustrative). Stripping is energy-limited: `Ṃ
   = ε·½ρv³·πR²/(GM/R)` with R the 500-km exobase and ε = 0.25 %, calibrated so the quiet wind gives 1.7 kg/s – the ≈
   1–2 kg/s measured today at Venus, Earth and Mars alike (Gunell et al. 2018). That is ≈ 95 Gyr for the 5.15 × 10¹⁸ kg
   of air; the rate grows as n·v³, so 100 cm⁻³ at 2000 km/s strips 4.3 t/s. Only the steady slider wind is integrated –

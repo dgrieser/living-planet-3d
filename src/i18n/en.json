@@ -28,7 +28,7 @@
     },
     "hints": {
       "galacticZone": "Drag to rotate · Pinch to zoom · Drag the Sun to another orbit",
-      "habitableZone": "Drag to rotate · Pinch to zoom · Tap the star’s name to see both",
+      "habitableZone": "Drag to rotate · Pinch to zoom · Tap the star to fly there",
       "axialTilt": "Drag to rotate · Pinch to zoom · Tap Earth to pin a place",
       "magnetosphere": "Drag to rotate · Pinch to zoom · Launch a CME and watch the shield give way",
       "solarOrbit": "Drag to rotate · Pinch to zoom · Tap a planet to fly there",
@@ -261,6 +261,7 @@
         "subsolar": "Subsolar point (Sun at zenith)",
         "dayTemp": "Day temperature (local noon, selected latitude)",
         "nightTemp": "Night temperature (local midnight, selected latitude)",
+        "selected": "Selected latitude",
         "heatTitle": "Daily mean insolation per latitude",
         "heatLow": "0 W/m²",
         "heatHigh": "≥ 550 W/m²",
@@ -531,7 +532,7 @@
         "frameZone": "Zone",
         "frameZoneAria": "Zone: keep the star, the planet and the habitable zone in view automatically",
         "followPlanet": "Planet",
-        "followPlanetAria": "Planet close-up: ride along with the planet, its day side towards us",
+        "followPlanetAria": "Planet close-up: its whole day side, seen past the star, whose edge glows beside it",
         "pair": "Star & planet",
         "pairAria": "Star and planet: through a telescope past the star, both bright sides towards us",
         "night": "Night side",
@@ -582,7 +583,7 @@
       },
       "hints": {
         "system": "Drag the planet to move it · Drag the star up or down to change its type · Click one of them to fly there",
-        "follow": "Click the star’s name to see both",
+        "follow": "Click the star to fly there",
         "night": "Click the planet or the star to fly there",
         "star": "Drag the star up or down to change its type"
       },

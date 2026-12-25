@@ -89,6 +89,7 @@ const COLORS = Object.freeze({
   subsolar: 0xffe9a8,
   dayTemp: 0xffc37a,
   nightTemp: 0x9dbcff,
+  selected: 0xf58fdc,
   season: 0xc7d3ea,
   livable: 0x5adc8c,
   pinHead: 0xd8231a,
@@ -473,7 +474,7 @@ export default function mount(container, meta) {
   let linesKey = '';
   function updateLines() {
     const { bands } = ensureHabitability();
-    const key = `${state.tiltDeg}|${state.latitudeDeg}|${state.showEquator}|${state.showCircles}|${state.showLivable}|${state.showTemps}|${!!pin}`;
+    const key = `${state.tiltDeg}|${state.latitudeDeg}|${state.showEquator}|${state.showCircles}|${state.showLivable}|${state.showTemps}`;
     if (key === linesKey) return;
     linesKey = key;
     const lines = [];
@@ -489,7 +490,8 @@ export default function mount(container, meta) {
       for (const lat of bands.flat()) if (Math.abs(lat) < 89.9) add(lat, COLORS.livable, { width: 1.8 }); // the poles are not a border
     }
     // the selected latitude, warm where it is day and blue where it is night, like the two temperatures on it
-    if (state.showTemps || pin) add(state.latitudeDeg, COLORS.dayTemp, { width: 1.2, opacity: 0.62, dayNight: true });
+    if (state.showTemps) add(state.latitudeDeg, COLORS.dayTemp, { width: 1.2, opacity: 0.62, dayNight: true });
+    else add(state.latitudeDeg, COLORS.selected, { width: 1.2, opacity: 0.8 });
     surface.setLines(lines);
   }
 
@@ -1376,6 +1378,7 @@ export default function mount(container, meta) {
     { key: `${KEYS}.legend.subsolar`, color: COLORS.subsolar, shown: () => state.showSubsolar },
     { key: `${KEYS}.legend.dayTemp`, color: COLORS.dayTemp, shown: () => state.showTemps },
     { key: `${KEYS}.legend.nightTemp`, color: COLORS.nightTemp, shown: () => state.showTemps },
+    { key: `${KEYS}.legend.selected`, color: COLORS.selected, shown: () => !state.showTemps },
     { key: `${KEYS}.legend.livableBorder`, color: COLORS.livable, shown: () => state.showLivable },
   ]);
   legend.sync();

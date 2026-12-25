@@ -66,6 +66,7 @@ const CAMERA_VIEWS = Object.freeze([
 const CAMERA_MODES = Object.freeze(['pair', 'follow', 'night', 'fit', 'star', 'free']);
 const VIEW_HINTS = Object.freeze(['follow', 'night', 'star']); // views in which other gestures count than in the rest
 const RIDING_MODES = Object.freeze(['pair', 'follow', 'night']);
+const PAST_STAR = Object.freeze(['pair', 'follow']); // … and look past the star at the planet, through a telescope
 const FIT_TOLERANCE = 1.06; // how far the framing may drift before the fit mode re-frames
 const FIT_TOLERANCE_PLAYING = 1.3; // ... and while stellar evolution runs, so the camera does not creep along with it
 
@@ -220,8 +221,8 @@ export default function mount(container, meta) {
   let shellLevel = 0;
   let stillFor = 0; // seconds without any motion
   let held = false; // the visitor has a hand on the view
-  // more than all of it, but the pair view shows only the part around the planet, as the rest would cross the star
-  const orbitArcGoal = () => (state.cameraMode === 'pair' ? 1.3 : 7);
+  // more than all of it, but the views past the star show only the part around the planet, as the rest would cross the star
+  const orbitArcGoal = () => (PAST_STAR.includes(state.cameraMode) ? 1.3 : 7);
   let orbitArc = orbitArcGoal();
 
   /** Sizes of the two bodies: enlarged, true, or on the way from one to the other. */
@@ -305,7 +306,7 @@ export default function mount(container, meta) {
     else controls.minDistance = 0.02;
     if (flight.active) controls.minDistance = 1e-6;
     // an exposure made for the bright disc of the star leaves nothing of the night sky, and through the
-    // telescope of the pair view its stars would race past while the camera rides along
+    // telescope of the views past the star its stars would race past while the camera rides along
     const sunlitGlobe = clamp(planet.radius / Math.max(toPlanet + planet.radius, 1e-9) * 3, 0, 1);
     sky.brightness = (1 - 0.35 * sunlitGlobe) * (1 - 0.96 * star.filter) * HZ.smoothstep(3, 26, camera.fov);
     planet.setPhase(seenFrom.copy(camera.position).sub(planetPos).normalize().dot(inward));
@@ -390,7 +391,7 @@ export default function mount(container, meta) {
     star: labelSet.add({
       text: '', body: { position: starTag, radius: () => starTagRadius }, occluders: [planetBody],
       priority: 2, strong: false, anchor: ['bottom', 'right', 'left', 'top'], color: 0xffe9c8, edge: 'clamp',
-      onClick: () => setCameraMode(state.cameraMode === 'follow' ? 'pair' : 'star', { announce: true }),
+      onClick: () => setCameraMode('star', { announce: true }),
     }),
     zone: labelSet.add({ textKey: `${KEYS}.zone.edges`, position: onRing(() => (model.zone.inner + model.zone.outer) / 2, -0.62), color: 0x9ff5bd, priority: 1 }),
     inner: labelSet.add({ text: '', position: onRing(() => model.zone.inner, 0.5), color: 0xc9f7b0, priority: 1, gap: 8, anchor: ['topLeft', 'bottomRight', 'top', 'bottom'] }),
@@ -876,8 +877,7 @@ export default function mount(container, meta) {
   /** Share of the canvas height each picture needs, for the part of the screen a panel or sheet leaves free. */
   function span() {
     const upright = layoutMode() === 'sheet';
-    if (state.cameraMode === 'follow') return upright ? 0.56 : 0.86;
-    if (state.cameraMode === 'pair' || state.cameraMode === 'night') return upright ? 0.86 : 0.8;
+    if (RIDING_MODES.includes(state.cameraMode)) return upright ? 0.86 : 0.8;
     if (state.cameraMode === 'star') return upright ? 0.62 : 0.86;
     return upright ? 0.7 : 0.8;
   }
@@ -1223,7 +1223,7 @@ export default function mount(container, meta) {
     caption(on) {
       if (!on) return t(`${KEYS}.scale.enlarged`, { star: formatFactor(starFactor), planet: formatFactor(planetFactor) });
       // seen through a telescope past the star, the planet seems to hang right beside its limb
-      const past = state.cameraMode === 'pair' && (autopilot || camera.position.distanceTo(planetPos) > camera.position.length());
+      const past = PAST_STAR.includes(state.cameraMode) && (autopilot || camera.position.distanceTo(planetPos) > camera.position.length());
       if (!past) return t(`${KEYS}.scale.true`);
       return t(`${KEYS}.scale.telescope`, { n: fmt(state.distanceAU / (HZ.SOLAR_RADIUS_AU * model.star.radiusSolar), 0) });
     },
