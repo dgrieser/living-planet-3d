@@ -93,7 +93,10 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
         const ground = vec3(xz.x, drawn(xz, h), xz.y).toVar();
         const distance = length(ground.sub(cameraPosition)).toVar();
         const r = hash(o.seed.add(uint(2))).toVar();
-        const present = smoothstep(range.x, range.y, distance).mul(float(1).sub(smoothstep(range.z, range.w, distance)));
+        // an upright card shows its edge from above: there the picture from the air on the ground takes over (ground.js), where there is one
+        const above = cameraPosition.y.sub(ground.y).toVar();
+        const steep = smoothstep(0.07, 0.2, above.div(distance)).mul(smoothstep(3, 7, above)).mul(habit.w);
+        const present = smoothstep(range.x, range.y, distance).mul(float(1).sub(smoothstep(range.z, range.w, distance))).mul(steep.oneMinus());
         const grown = saturate(present.sub(r.mul(0.98)).mul(6)).toVar();
         const c0 = texture(cards).load(ivec2(0, int(s0.x.sub(0.5)))).toVar();
         const c1 = texture(cards).load(ivec2(1, int(s0.x.sub(0.5)))).toVar();

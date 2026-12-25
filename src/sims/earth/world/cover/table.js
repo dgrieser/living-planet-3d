@@ -15,6 +15,9 @@ export const ROWS = 64 + CROPS * VARIANTS;
 export const SLOT_TEXELS = 2;
 export const ROW_TEXELS = 2;
 
+/** Scan of the same plants from the air: it takes over where the single ones end, and near by when you look down on them. */
+export const FROM_ABOVE = { 12: 'tussock', 33: 'tussock', 34: 'tussock', 40: 'heather', 41: 'marram', 42: 'marram', 47: 'tussock', 49: 'tussock' };
+
 export const isField = (cls) => cls >= FIRST_CROP && cls < FIRST_CROP + CROPS;
 export const rowOf = (cls, variant) => (isField(cls) ? 64 + (cls - FIRST_CROP) * VARIANTS + variant : cls);
 
@@ -198,7 +201,7 @@ export function createCoverTable(cards) {
     mixture(cls, variant, day, shift, state);
     let o = row * width * 4;
     data.fill(0, o, o + width * 4);
-    data.set([state.height, state.density, state.width / 1000, state.curl, state.clump, state.turf, state.waxy, 0], o);
+    data.set([state.height, state.density, state.width / 1000, state.curl, state.clump, state.turf, state.waxy, FROM_ABOVE[cls] || state.turf ? 1 : 0], o); // (the scan of short turf is a picture from above already)
     o += ROW_TEXELS * 4;
     let slot = 0;
     let carry = 0;

@@ -5,17 +5,30 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, int, ivec2, length, luminance, mat4, max, mix, normalize,
-  positionWorld, pow, select, sin, smoothstep, step, texture, uniform, uniformArray, varying, vec2, vec3, vec4, renderGroup,
+  positionWorld, pow, select, sin, smoothstep, specularColor, specularColorBlended, specularF90, step, texture, uniform, uniformArray, varying, vec2, vec3, vec4, renderGroup,
 } from 'three/tsl';
 import classInfo from '../shared/classes.json';
 import { landColor } from '../model/landColors.js';
 import { DATA_URL } from '../data/sources.js';
+import { FROM_ABOVE } from './cover/table.js';
 import { createGlobe } from './globe.js';
 import { SATELLITE_ROWS, createSatelliteMatch } from './satellite.js';
 
 const IDS = 64;
 const TAU = Math.PI * 2;
 const VARIANTS = 16;
+
+/** Ground reflects as its surface allows: `shine` 0 … 1 scales what a smooth one of its roughness would reflect. */
+class GroundMaterial extends THREE.MeshStandardNodeMaterial {
+  static get type() { return 'GroundMaterial'; }
+  setupSpecular() {
+    super.setupSpecular();
+    if (!this.shineNode) return;
+    specularColor.mulAssign(this.shineNode);
+    specularColorBlended.mulAssign(this.shineNode);
+    specularF90.assign(this.shineNode);
+  }
+}
 
 /**
  * Per class: photo = how much of the photo's own hue stays (0: only its light and dark), porosity (darkens when wet), puddles,
@@ -31,8 +44,8 @@ const LOOK = {
   gravel: { photo: 0.5, porosity: 0.6, puddles: 0.9, snow: 0.8, regular: 0, relief: 1 },
   dirt: { photo: 0.5, porosity: 0.9, puddles: 1, snow: 0.8, regular: 0, relief: 1 },
   ballast: { photo: 0.4, porosity: 0.6, puddles: 0, snow: 0.7, regular: 0, relief: 1 },
-  lawn: { photo: 0.3, porosity: 0.35, puddles: 0, snow: 1, regular: 0, relief: 0.8 },
-  meadow: { photo: 0.35, porosity: 0.35, puddles: 0, snow: 1, regular: 0, relief: 1 },
+  lawn: { photo: 0.45, porosity: 0.35, puddles: 0, snow: 1, regular: 0, relief: 0.8 },
+  meadow: { photo: 0.55, porosity: 0.35, puddles: 0, snow: 1, regular: 0, relief: 1 },
   soil: { photo: 0.1, porosity: 0.9, puddles: 0.5, snow: 1, regular: 0, relief: 1 },
   ploughed: { photo: 0.3, porosity: 0.9, puddles: 0.4, snow: 1, regular: 0, relief: 1 },
   leaf_litter: { photo: 0, porosity: 0.6, puddles: 0.2, snow: 0.8, regular: 0, relief: 1 },
@@ -46,6 +59,8 @@ const LOOK = {
 const FOREST = new Set([30, 31, 32]);
 /** Plants in tufts, seen beyond the single ones: how strongly light and shade change from tuft to gap, and how much of the bare ground shows between them near by. */
 const TUFTS = { 12: [0.45, 0], 33: [0.4, 0], 34: [0.5, 0], 40: [0.7, 0], 41: [1, 0.55], 42: [0.6, 0.1], 47: [0.4, 0], 48: [0.5, 0], 49: [0.6, 0] };
+/** Share of the mirror-like reflection that is left: blades and grains of sand shade each other, only smooth ground shines at a flat angle. */
+const SHINE = { asphalt: 0.7, asphalt_worn: 0.6, paving_slabs: 0.7, cobblestone: 0.8, concrete: 0.6, rock: 0.6, sand_wet: 1, mud: 1 };
 /** Compass direction of the beach along which cars leave their tracks (rad). */
 const BEACH = (-22 * Math.PI) / 180;
 
@@ -59,7 +74,9 @@ export async function create(ctx) {
   const nameOf = (id) => classInfo.classes[id]?.ground ?? 'photo';
   const ids = Array.from({ length: IDS }, (_, i) => i);
   const looks = ids.map((id) => LOOK[nameOf(id)] ?? LOOK.default);
-  const layerOf = uniformArray(ids.map((id) => Math.max(0, scans?.index(nameOf(id) === 'photo' ? 'dirt' : nameOf(id)) ?? 0)), 'float');
+  // (every array is a uniform buffer of its own, and a shader may have twelve: hence the packing)
+  /** x layer of the scan, y that of the plants from the air (−1 none), z shine, w wild plants that grow into each other */
+  const layers = uniformArray(ids.map((id) => new THREE.Vector4(Math.max(0, scans?.index(nameOf(id) === 'photo' ? 'dirt' : nameOf(id)) ?? 0), scans?.index(FROM_ABOVE[id] ?? '') ?? -1, SHINE[nameOf(id)] ?? 0.12, id === 11 || TUFTS[id] ? 1 : 0)), 'vec4');
   const lookA = uniformArray(looks.map((l) => new THREE.Vector4(l.photo, l.porosity, l.puddles, l.snow)), 'vec4');
   // x laying pattern, y relief, z forest, w field with rows
   const lookB = uniformArray(ids.map((id, i) => new THREE.Vector4(looks[i].regular, looks[i].relief, FOREST.has(id) ? 1 : 0, id >= 20 && id < 30 && id !== 25 ? 1 : 0)), 'vec4');
@@ -107,7 +124,7 @@ export async function create(ctx) {
   };
 
   function build(tile) {
-    const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+    const material = new GroundMaterial({ metalness: 0 });
     material.name = 'ground';
     const vHeight = varying(tile.height, 'vGroundHeight');
     // Beyond the range of the single trees the forest is a raised, rough canopy.
@@ -138,9 +155,12 @@ export async function create(ctx) {
       const roughness = float(0.92).toVar();
       const ao = surface.w.toVar();
       const height = float(0.5).toVar();
+      /** direct light that the relief of the ground lets through */
+      const own = float(1).toVar();
       const look = vec4(0.5, 0.6, 0.2, 1).toVar();
       const glow = vec3(0).toVar();
       const shore = float(0).toVar();
+      const shine = float(0.2).toVar();
 
       const warp = kit.noiseAt(p, 8).toVar();
       const patches = kit.noiseAt(p, 128).toVar();
@@ -148,11 +168,18 @@ export async function create(ctx) {
       // The class map has 0.4 m pixels: a small warp and a per-pixel jitter turn its stairs into soft, natural edges.
       const jitter = warp.rg.sub(0.5).mul(0.9).add(vec2(random, kit.dither(2)).sub(0.5).mul(0.42));
       const cover = terrain.window.cover(world.xz.add(jitter)).toVar();
+      // wild plants grow into each other where the map has a clean line between them
+      If(layers.element(int(cover.x)).w.mul(cover.w).greaterThan(0.5), () => {
+        const mingled = kit.noiseAt(p, 16).rg.sub(0.5).mul(7).add(patches.rg.sub(0.5).mul(9)).add(vec2(random, kit.dither(2)).sub(0.5).mul(1.6));
+        const other = terrain.window.cover(world.xz.add(mingled)).toVar();
+        If(layers.element(int(other.x)).w.mul(other.w).greaterThan(0.5), () => { cover.assign(other); });
+      });
       const known = cover.w.mul(tile.hero).toVar();
       // around the survey the satellite's colours are richer and darker than those of the aerial photos
       // (from high above the open sea is only a picture: calm and blue instead of the brownish squares of the compressed photo; not in the
       // polders of Holland, which lie as low)
-      const around = smoothstep(170000, 100000, length(inArea));
+      // (from space the corrected land would lie on the continent like a patch)
+      const around = smoothstep(170000, 100000, length(inArea)).mul(smoothstep(450000, 90000, distance));
       const pictured = float(1).sub(env.seaShown).mul(around).mul(smoothstep(0.6, 0.1, vHeight)).mul(smoothstep(0.2, 0.09, luminance(photo))).mul(smoothstep(0.02, 0.006, photo.g.sub(max(photo.r, photo.b)))).toVar();
       photo.assign(mix(photo, vec3(0.013, 0.03, 0.043).add(photo.mul(0.12)), pictured.mul(0.85)));
       const tame = float(1).sub(known).mul(tile.hero).mul(smoothstep(60000, 9000, distance)).mul(float(1).sub(pictured)).toVar();
@@ -187,23 +214,39 @@ export async function create(ctx) {
         const crowns = b.z.mul(smoothstep(treeRange.mul(0.86), treeRange, distance.add(random.sub(0.5).mul(treeRange).mul(0.08)))).toVar();
         const floorOnly = b.z.mul(float(1).sub(crowns)).toVar();
         const light = clamp(luminance(photo).div(max(luminance(mean), 0.01)), 0.25, 2.6).toVar();
-        const own = photo.mul(clamp(season.rgb.div(max(mean, 0.01)), 0.2, 4));
-        const pure = season.rgb.mul(pow(light, 0.6));
-        color.assign(mix(pure, own, a.x));
+        // sunlit paving is overexposed in the photo: it takes only a little of its light and dark
+        const paved = step(cover.x, 9.5).add(step(59.5, cover.x).mul(step(cover.x, 60.5)));
+        const calm = select(paved.greaterThan(0.5), clamp(pow(light, 0.4), 0.7, 1.2), light).toVar();
+        const lively = photo.mul(calm.div(light)).mul(clamp(season.rgb.div(max(mean, 0.01)), 0.2, 4));
+        const pure = season.rgb.mul(pow(calm, 0.75));
+        color.assign(mix(pure, lively, a.x));
 
         // rows of the fields: tramlines every 24 m, drills and furrows along the field
         const angle = cover.z.mul(Math.PI);
         const along = kit.heading(angle).toVar();
         const across = vec2(along.y.negate(), along.x).toVar();
         const q = select(b.w.greaterThan(0.5), vec2(dot(p, across), dot(p, along).negate()), p).toVar();
-        const s = kit.sampleScan(scans, layerOf.element(cls), q, {
+        // the scan from the air has the size of whole plants: its share grows with the distance, and as you look down from above
+        const down = view.y.div(distance).toVar();
+        const scan = layers.element(cls).toVar();
+        const aloft = scan.y;
+        const over = step(-0.5, aloft).mul(max(smoothstep(grassRange.mul(0.4), grassRange.mul(0.95), distance), smoothstep(0.07, 0.2, down).mul(smoothstep(3, 7, view.y)))).toVar();
+        const layer = select(kit.dither(5).lessThan(over), aloft, scan.x).toVar();
+        shine.assign(scan.z);
+        const s = kit.sampleScan(scans, layer, q, {
           regular: b.x, random: kit.dither(3), dx: select(b.w.greaterThan(0.5), vec2(dot(dx, across), dot(dx, along).negate()), dx), dy: select(b.w.greaterThan(0.5), vec2(dot(dy, across), dot(dy, along).negate()), dy),
         });
         height.assign(s.height);
-        const floorColor = scans.mean.element(int(layerOf.element(cls))).mul(patches.r.mul(0.5).add(0.72)).mul(vec3(0.88, 0.8, 0.72));
+        const sun = env.lightDir.xz;
+        own.assign(kit.selfShade(s, select(b.w.greaterThan(0.5), vec2(dot(sun, across), dot(sun, along).negate()), sun), dot(env.lightDir, base)));
+        // plants let a part of the light through
+        own.assign(mix(own, own.mul(0.5).add(0.5), step(9.5, cover.x).mul(step(cover.x, 42.5).add(step(46.5, cover.x).mul(step(cover.x, 49.5))))));
+        const litterColor = scans.mean.element(int(scan.x)).toVar();
+        // (the scans are of fresh, red needles: those of last year have gone grey)
+        const floorColor = mix(vec3(luminance(litterColor)).mul(vec3(1.12, 1, 0.74)), litterColor, 0.4).mul(patches.r.mul(0.5).add(0.72)).mul(0.86);
         color.assign(mix(color, floorColor, floorOnly));
         // moss and bare patches on the forest floor
-        color.assign(mix(color, vec3(0.035, 0.055, 0.014), floorOnly.mul(smoothstep(0.62, 0.78, kit.noiseAt(p, 32).r.mul(0.7).add(warp.b.mul(0.3)))).mul(0.75)));
+        color.assign(mix(color, mix(vec3(0.035, 0.055, 0.014), vec3(0.062, 0.074, 0.026), patches.g), floorOnly.mul(smoothstep(0.4, 0.66, kit.noiseAt(p, 32).r.mul(0.7).add(warp.b.mul(0.3)))).mul(0.85)));
 
         // fallen leaves: single ones at your feet, from farther away their colour
         If(floorOnly.mul(litter.x).greaterThan(0.01).and(cls.equal(30).or(cls.equal(32))), () => {
@@ -231,7 +274,8 @@ export async function create(ctx) {
         const track = float(1).sub(smoothstep(0.16, max(0.3, fwidth(lane).mul(24)), offset)).mul(b.w).mul(season.a).mul(float(1).sub(smoothstep(0.02, 0.12, fwidth(lane))));
         color.assign(mix(color, soil.mul(0.85), track.mul(0.75)));
 
-        const detail = mix(vec3(1), s.ratio, mix(0.85, 1, a.x));
+        // (plants of the season's colour: the scan gives light and dark and half of its hues)
+        const detail = mix(vec3(1), mix(s.ratio, mix(vec3(luminance(s.ratio)), s.ratio, 0.6), over), mix(0.85, 1, a.x));
         color.mulAssign(clamp(detail, 0.15, 3));
         roughness.assign(s.roughness);
         ao.mulAssign(mix(1, s.ao, 0.85));
@@ -243,11 +287,11 @@ export async function create(ctx) {
           const fine = kit.noiseAt(p.add(warp.rg.mul(0.8)), 16).toVar();
           const top = smoothstep(0.24, 0.72, fine.b.mul(0.65).add(warp.b.mul(0.35))).toVar();
           const single = float(1).sub(smoothstep(grassRange.mul(0.3), grassRange.mul(0.8), distance)).toVar();
-          const strength = tuft.x.mul(float(1).sub(single.mul(0.6))).toVar();
+          const strength = tuft.x.mul(float(1).sub(single.mul(0.6))).mul(mix(float(1), float(0.45), over)).toVar();
           const straw = mix(vec3(0.88, 1.03, 0.98), vec3(1.16, 1.0, 0.86), smoothstep(0.3, 0.7, patches.b.mul(0.5).add(fine.r.mul(0.5))));
           color.mulAssign(mix(vec3(1), straw.mul(mix(float(0.5), float(1.3), top)), strength));
           const sand = mix(vec3(0.4, 0.355, 0.27), vec3(0.24, 0.2, 0.135), smoothstep(0.3, 0.7, warp.b.mul(0.6).add(fine.r.mul(0.4)))).mul(clamp(detail, 0.6, 1.4));
-          color.assign(mix(color, sand, tuft.y.mul(single)));
+          color.assign(mix(color, sand, tuft.y.mul(single).mul(over.oneMinus())));
           swell.assign(vec2(fine.r.sub(0.5), fine.g.sub(0.5)).mul(strength).mul(0.8));
         });
 
@@ -316,6 +360,7 @@ export async function create(ctx) {
         });
         color.assign(mix(color, color.mul(0.55).add(vec3(0.001, 0.005, 0.012)), water.mul(wide.mul(0.6).add(0.4))));
         roughness.assign(mix(roughness, 0.3, water));
+        shine.assign(mix(shine, 1, water));
         look.assign(mix(look, vec4(0.5, 0, 0, 0), water));
       });
 
@@ -345,7 +390,9 @@ export async function create(ctx) {
       // no snow stays where the tide comes and goes
       const tidal = tile.hero.mul(step(44.5, cover.x)).mul(step(cover.x, 46.5).add(step(52.5, cover.x).mul(step(cover.x, 53.5)))).mul(known).mul(smoothstep(1.25, 0.85, vHeight)).toVar();
       const out = kit.weather({ color, normal, roughness, ao }, { p, height, porosity: look.y, puddles: look.z, keepSnow: look.w.mul(float(1).sub(max(tidal, flats))).mul(float(1).sub(smoothstep(60000, 200000, distance))), distance });
-      return mat4(vec4(out.color, out.roughness), vec4(out.normal, out.ao), vec4(glow, 0), vec4(0));
+      // rain and the tide leave a skin of water that mirrors
+      const mirror = max(max(shine, damp.mul(0.6)), max(film, smoothstep(0.75, 0.4, out.roughness)));
+      return mat4(vec4(out.color, out.roughness), vec4(out.normal, out.ao), vec4(glow, mirror), vec4(mix(own, 1, film), 0, 0, 0));
     })().toVar();
 
     material.colorNode = shade.element(0).xyz;
@@ -353,6 +400,8 @@ export async function create(ctx) {
     material.roughnessNode = shade.element(0).w;
     material.aoNode = shade.element(1).w;
     material.emissiveNode = shade.element(2).xyz;
+    material.shineNode = shade.element(2).w;
+    material.receivedShadowNode = (shadow) => shadow.mul(shade.element(3).x);
     return material;
   }
 
