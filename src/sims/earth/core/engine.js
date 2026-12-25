@@ -5,13 +5,13 @@
  * single precision is enough from orbit down to a blade of grass. `view` holds the camera in the area frame in double
  * precision; objects of the area hang below `world` (which carries −anchor), one group per 1024 m chunk.
  *
- * A module is `create(ctx) → { update?(tick), setQuality?(q), dispose?() }`; `tick` is
+ * A module is `create(ctx) → { update?(tick), dispose?() }`; `tick` is
  * { dt, time, date, eye, anchor, camera, height, agl, moved }.
  */
 import * as THREE from 'three/webgpu';
 import { createEnv } from './env.js';
 import { createFrame } from './frame.js';
-import { QUALITY, autoQuality } from './quality.js';
+import { tierOf } from './quality.js';
 import { createAtmosphere } from '../sky/atmosphere.js';
 import { createEnvironment } from '../sky/environment.js';
 import { createSunLight } from '../sky/shadows.js';
@@ -26,7 +26,7 @@ import { createSurfaces } from '../world/surfaces.js';
 const ANCHOR = 1024;
 
 export async function createEngine({ container, area: areaId = 'luebbecke', quality: tier = 'auto', forceWebGL = false, onError }) {
-  const quality = QUALITY[tier] ?? QUALITY[autoQuality()];
+  const quality = tierOf(tier);
   const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, forceWebGL, reversedDepthBuffer: true, powerPreference: 'high-performance', requiredLimits: undefined });
   await renderer.init();
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the last pass encodes the picture itself
@@ -242,12 +242,6 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
       if (running) return;
       running = true;
       renderer.setAnimationLoop(loop);
-    },
-    setQuality(id) {
-      ctx.quality = QUALITY[id] ?? QUALITY[autoQuality()];
-      ctx.post.setQuality(ctx.quality);
-      for (const mod of modules) mod.setQuality?.(ctx.quality);
-      size = { width: 0, height: 0 };
     },
     dispose() {
       renderer.setAnimationLoop(null);

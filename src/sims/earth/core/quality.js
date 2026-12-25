@@ -1,6 +1,6 @@
 /**
  * Quality tiers. `auto` picks by device and lets the engine lower the render scale when frames take too long.
- * Modules read their own figures in create() and setQuality().
+ * Modules read their own figures in create(): another tier means another engine.
  */
 export const QUALITY = Object.freeze({
   low: {
@@ -29,6 +29,9 @@ export const QUALITY = Object.freeze({
   },
 });
 export const QUALITY_IDS = ['auto', 'low', 'medium', 'high', 'ultra'];
+
+/** The tier an id stands for on this device. */
+export const tierOf = (id) => QUALITY[id] ?? QUALITY[autoQuality()];
 
 /** Tier for `auto`: phones and tablets get `medium`, small-memory devices `low`, desktops `high`. */
 export function autoQuality() {

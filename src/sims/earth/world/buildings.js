@@ -30,7 +30,7 @@ export async function create(ctx) {
   const { world, renderer, area, env } = ctx;
   const scans = ctx.materials.get('facade');
   if (!scans) return null;
-  let detail = DETAIL[ctx.quality.id] ?? DETAIL.high;
+  const detail = DETAIL[ctx.quality.id] ?? DETAIL.high;
   const tables = createHouseTables(renderer, detail);
   const materials = createHouseMaterials(ctx, tables);
   const layers = Object.fromEntries(scans.names.map((name, i) => [name, i]));
@@ -354,10 +354,6 @@ export async function create(ctx) {
       pump();
       updateShops();
       idle = waiting === 0 && jobs.length === 0;
-    },
-    setQuality(q) {
-      // the tables keep their size
-      detail = { ...DETAIL[q.id], faces: detail.faces, cells: detail.cells };
     },
     dispose() {
       disposed = true;

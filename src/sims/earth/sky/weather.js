@@ -18,7 +18,8 @@ const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 const ARCHIVE_URL = 'https://archive-api.open-meteo.com/v1/archive';
 const PAST_DAYS = 12;
 const FORECAST_DAYS = 16;
-const ARCHIVE_FROM = Date.UTC(1940, 0, 10);
+const ARCHIVE_START = Date.UTC(1940, 0, 1);
+const ARCHIVE_FROM = ARCHIVE_START + 9 * DAY;
 const CLIMATE_BLOCK = 20 * DAY;
 /** A block of data is asked for once the clock has stayed with it this long (s): scrubbing does not flood the service. */
 const SETTLE = 0.35;
@@ -55,7 +56,7 @@ function createClient(siteId, place) {
     const [y, m] = key.split('-').map(Number);
     // a few days more: ground and sea remember them
     const end = Math.min(Date.UTC(y, m, 1), now - DAY);
-    return `${ARCHIVE_URL}?${query({ hourly: ARCHIVE_VARIABLES.join(), start_date: iso(Date.UTC(y, m - 1, 1) - 6 * DAY), end_date: iso(end) })}`;
+    return `${ARCHIVE_URL}?${query({ hourly: ARCHIVE_VARIABLES.join(), start_date: iso(Math.max(ARCHIVE_START, Date.UTC(y, m - 1, 1) - 6 * DAY)), end_date: iso(end) })}`;
   }
   function request(key, now) {
     if (loading.has(key) || series.has(key) || now < blocked) return;

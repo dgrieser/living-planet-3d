@@ -26,10 +26,19 @@ const NEEDED_ABOVE = 9000; // m
 const TIMEOUT = 40000;
 const FADE = 1.2; // s
 
-const load = async (url) => {
-  const response = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT) });
-  if (!response.ok || !(response.headers.get('content-type') ?? '').startsWith('image/')) throw new Error(`cloud picture: ${response.status}`);
-  return createImageBitmap(await response.blob(), { colorSpaceConversion: 'none' });
+const load = async (url, leaving) => {
+  const request = new AbortController();
+  const stop = () => request.abort();
+  const timer = setTimeout(stop, TIMEOUT);
+  leaving.addEventListener('abort', stop);
+  try {
+    const response = await fetch(url, { signal: request.signal });
+    if (!response.ok || !(response.headers.get('content-type') ?? '').startsWith('image/')) throw new Error(`cloud picture: ${response.status}`);
+    return await createImageBitmap(await response.blob(), { colorSpaceConversion: 'none' });
+  } finally {
+    clearTimeout(timer);
+    leaving.removeEventListener('abort', stop);
+  }
 };
 const pictureUrl = (ms, width, height) => `${WMS}?${new URLSearchParams({
   service: 'WMS', version: '1.3.0', request: 'GetMap', layers: 'mumi:worldcloudmap_ir108', styles: '', crs: 'EPSG:4326', bbox: '-90,-180,90,180', width, height, format: 'image/jpeg',
@@ -155,6 +164,8 @@ export function createGlobalClouds(ctx) {
     return p;
   }
 
+  /** ends the requests when the visitor leaves while pictures are on their way */
+  const leaving = new AbortController();
   const small = new Map(); // time → bitmap of the background days
   let current = null; // time of the picture in the target
   let loading = null;
@@ -173,10 +184,15 @@ export function createGlobalClouds(ctx) {
   async function fetchPicture(slot) {
     const times = BACKGROUND_DAYS.map((d) => slot.time + d * DAY);
     const jobs = times.map(async (t) => {
-      if (!small.has(t)) small.set(t, await load(pictureUrl(t, BW, BH)));
+      if (!small.has(t)) small.set(t, await load(pictureUrl(t, BW, BH), leaving.signal));
       return small.get(t);
     });
-    const [main, ...days] = await Promise.allSettled([load(pictureUrl(slot.time, width, width / 2)), ...jobs]);
+    const [main, ...days] = await Promise.allSettled([load(pictureUrl(slot.time, width, width / 2), leaving.signal), ...jobs]);
+    if (leaving.signal.aborted) {
+      main.value?.close();
+      for (const day of days) day.value?.close();
+      return;
+    }
     const views = days.filter((d) => d.status === 'fulfilled').map((d) => d.value);
     if (main.status !== 'fulfilled' || views.length < 3) throw new Error('no cloud picture');
     background.image.data.set(clearSky(views));
@@ -202,6 +218,10 @@ export function createGlobalClouds(ctx) {
       if (!started) {
         started = true;
         new THREE.ImageBitmapLoader().setOptions({ colorSpaceConversion: 'none' }).load(FALLBACK, (bitmap) => {
+          if (leaving.signal.aborted) {
+            bitmap.close();
+            return;
+          }
           fallback.image = bitmap;
           fallback.needsUpdate = true;
           status.ready = true;
@@ -221,6 +241,7 @@ export function createGlobalClouds(ctx) {
       }
     },
     dispose() {
+      leaving.abort();
       pass?.dispose();
       for (const t of [target, picture, fallback, background]) t.dispose();
       for (const bitmap of small.values()) bitmap.close();

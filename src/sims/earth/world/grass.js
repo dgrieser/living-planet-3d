@@ -75,7 +75,7 @@ export async function create(ctx) {
     return { ...ring, count, mesh, geometry, cells, uniform: range, reach: 0, perPart: geometry.index.count / count };
   });
 
-  let quality = ctx.quality;
+  const { quality } = ctx;
   function setRanges() {
     const reach = quality.grassDistance / 80;
     const near = Math.min(1.25, Math.max(0.55, reach));
@@ -184,10 +184,6 @@ export async function create(ctx) {
       group.visible = true;
       materials.pixel.value = (2 * Math.tan((tick.camera.fov * Math.PI) / 360)) / Math.max(1, ctx.renderer.domElement.height);
       select(tick);
-    },
-    setQuality(q) {
-      quality = q;
-      setRanges();
     },
     dispose() {
       group.removeFromParent();

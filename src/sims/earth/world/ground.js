@@ -328,10 +328,6 @@ export async function create(ctx) {
       const fallen = day > 200 ? ramp(272, 312) : 0.75 * (1 - ramp(60, 150));
       litter.value.set(fallen, day > 200 ? 1 - 0.8 * ramp(318, 360) : 0.2 * (1 - ramp(0, 60)));
     },
-    setQuality(q) {
-      treeRange.value = q.treeDistance ?? 3000;
-      grassRange.value = q.grassDistance ?? 60;
-    },
     dispose() {
       seasons.dispose();
       globe.dispose();

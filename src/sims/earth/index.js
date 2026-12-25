@@ -11,7 +11,7 @@ import { createViewPrefs } from '../../lib/prefs.js';
 import { isWebGLAvailable } from '../../lib/webgl.js';
 import { createSession } from './core/session.js';
 import { offsetPlace, course, naturalPitch } from './core/flight.js';
-import { QUALITY_IDS } from './core/quality.js';
+import { QUALITY_IDS, tierOf } from './core/quality.js';
 import { AREAS } from './data/sources.js';
 import { createClock, placeTimeZone, localDayStart, MS_PER_DAY } from './model/clock.js';
 import { topocentric, riseSet } from './model/ephemeris.js';
@@ -92,8 +92,8 @@ export default function mount(container, meta) {
   let busy = true;
   /** counts the changes of place that set `busy`: only the latest one may clear it */
   let turn = 0;
-  /** where the flight in after opening the page leads to, until it is over */
-  let arriving = null;
+  /** Where the camera is on its way to, { area, to | moment }, until it is there or the visitor takes over: an engine that has to be replaced meanwhile goes on to it. */
+  let goal = null;
   /** the development hook has taken over */
   let captured = false;
   let failed = false;
@@ -222,9 +222,8 @@ export default function mount(container, meta) {
     }
     lastLoss = performance.now();
     console.warn('[living-earth] starting over:', error.message);
-    const to = arriving ?? undefined;
-    arriving = null;
-    changeArea(state.area, { from: pose, to });
+    const { area = state.area, to, moment } = goal ?? {};
+    changeArea(area, { from: moment ? undefined : area === state.area ? pose : HALFWAY, to, moment });
   }
 
   /** Opens an area behind the curtain. @returns {Promise<number>} the number of the visit, 0 when it was given up */
@@ -239,13 +238,18 @@ export default function mount(container, meta) {
     panel.setArea(area);
     let next;
     try {
-      next = await createSession({
-        container: viewport, area, quality: state.quality, forceWebGL: query.get('renderer') === 'webgl', parts, clock, state,
-        controls: { reducedMotion: () => motion.matches, onMode, onInput },
-        cancelled: () => disposed || mine !== visit,
-        onProgress: (share, stage) => curtain.progress(share, stage),
-        onBefore, onFrame, onError: onStopped,
-      });
+      let tier;
+      do {
+        next?.dispose(); // the visitor chose another quality while this one was loading
+        tier = tierOf(state.quality);
+        next = await createSession({
+          container: viewport, area, quality: state.quality, forceWebGL: query.get('renderer') === 'webgl', parts, clock, state,
+          controls: { reducedMotion: () => motion.matches, onMode, onInput },
+          cancelled: () => disposed || mine !== visit,
+          onProgress: (share, stage) => curtain.progress(share, stage),
+          onBefore, onFrame, onError: onStopped,
+        });
+      } while (next && tierOf(state.quality) !== tier);
     } catch (error) {
       if (mine === visit) fail(error);
       return 0;
@@ -263,7 +267,7 @@ export default function mount(container, meta) {
     engine.state.viewShift = shift.now = shift.to;
     applyWeather();
     applyView();
-    panel.sync(session);
+    onMode(controls.mode); // the last engine may have been left on foot
     if (import.meta.env.DEV) exposeHook();
     return mine;
   }
@@ -324,27 +328,29 @@ export default function mount(container, meta) {
     if (link.time !== undefined || !link.moment) setStartTime();
     const mine = await open(state.area);
     if (!mine) return;
-    const goal = link.pose ?? link.moment?.camera ?? first;
+    if (goal) link.pose = link.moment = undefined; // reset while the engine was loading
+    const target = link.pose ?? link.moment?.camera ?? first;
     const direct = !!link.pose || !!link.moment || motion.matches;
-    if (!direct) arriving = first;
-    if (!(await reveal(mine, direct ? goal : approach(goal))) || captured) return;
+    const way = direct ? null : { area: state.area, to: first };
+    goal = way;
+    if (!(await reveal(mine, direct ? target : approach(target))) || captured) return;
     if (link.moment) announceMoment(link.moment);
     else {
-      if (goal === first) state.place = first.id;
+      if (target === first) state.place = first.id;
       caption.show({ titleKey: `${KEYS}.areas.${state.area}.name`, meta: localTime, textKey: `${KEYS}.hints.${touch.matches ? 'touch' : 'mouse'}`, seconds: direct ? 9 : 14 });
     }
     if (!direct) {
       const removeSkip = addSkip(() => {
-        stand(goal);
+        stand(target);
         state.place = first.id;
         panel.sync(session);
       });
       await wait(500);
-      if (mine === visit && !captured && !(await session.controls.flyTo({ ...goal, duration: 11 }))) await wait(TAP_MS);
+      if (mine === visit && !captured && !(await session.controls.flyTo({ ...target, duration: 11 }))) await wait(TAP_MS);
       removeSkip();
     }
     if (mine !== visit) return;
-    arriving = null;
+    if (goal === way) goal = null;
     busy = false;
     panel.sync(session);
   }
@@ -359,7 +365,8 @@ export default function mount(container, meta) {
     const own = ++turn;
     const old = session;
     // whatever was under way, a flight in or a moment, ends here
-    arriving = null;
+    const way = to || moment ? { area, to, moment } : null;
+    goal = way;
     veil.classList.remove('is-drawn');
     if (old) old.engine.state.fast = false;
     if (!from && !moment && old) {
@@ -367,7 +374,12 @@ export default function mount(container, meta) {
       const now = old.controls.pose;
       old.controls.setMode('fly', { move: false });
       if (now.agl < HALFWAY.agl * 0.7 && !motion.matches && !(await old.controls.flyTo({ ...HALFWAY, duration: 5.5 }))) {
-        if (own === turn) busy = false; // the visitor took over
+        if (goal === way) goal = null;
+        // the visitor took over
+        if (own === turn) {
+          busy = false;
+          applyQuality();
+        }
         return;
       }
       if (session !== old) return;
@@ -387,9 +399,10 @@ export default function mount(container, meta) {
     if (moment) applyMoment(moment);
     const mine = await open(area, picture);
     if (!mine || !(await reveal(mine, start))) return;
-    if (moment) announceMoment(moment);
-    else if (to) await flyToPlace(to);
+    if (goal?.to) await flyToPlace(goal.to); // not always `to`: everything may have been reset while the engine was loading
+    else if (moment) announceMoment(moment);
     if (mine !== visit) return;
+    if (goal === way) goal = null;
     if (own === turn) busy = false;
     panel.sync(session);
   }
@@ -419,7 +432,10 @@ export default function mount(container, meta) {
     Object.assign(state, { place: target.id ?? null, moment: null });
     panel.sync(session);
     const title = target.id && caption.show({ titleKey: `${KEYS}.places.${target.id}`, meta: localTime, textKey: `${KEYS}.placeTexts.${target.id}` });
+    const way = { area: state.area, to: target };
+    goal = way;
     const arrived = await controls.flyTo(target);
+    if (goal === way) goal = null;
     if (title) caption.hide(arrived ? 7 : 0, title);
     if (arrived && target.agl < 2.5) controls.setMode('walk', { move: false });
     return arrived;
@@ -461,6 +477,8 @@ export default function mount(container, meta) {
     busy = true;
     const own = ++turn;
     controls.cancel();
+    const way = { area: state.area, moment };
+    goal = way;
     caption.hide();
     veil.classList.add('is-drawn');
     await wait(motion.matches ? 0 : 420);
@@ -474,6 +492,7 @@ export default function mount(container, meta) {
     if (own !== turn) return;
     engine.state.fast = false;
     veil.classList.remove('is-drawn');
+    if (goal === way) goal = null;
     if (!go || state.moment !== id) {
       busy = false;
       return;
@@ -533,11 +552,17 @@ export default function mount(container, meta) {
     }
     caption.show({ titleKey: `${KEYS}.share.${done}`, textKey: `${KEYS}.share.${done}Text`, seconds: 6 });
   }
+  /** Sizes of textures, shadows and tables are fixed when an engine starts: another tier gets a new one at the same place. */
+  function applyQuality() {
+    const { area = state.area, to, moment } = goal ?? {};
+    // (while one is loading, or on the way to the other area, the next one gets it anyway)
+    if (session && session.engine.quality !== tierOf(state.quality) && area === state.area) changeArea(area, { from: moment ? undefined : session.controls.pose, to, moment });
+    else panel.sync(session);
+  }
   function setQuality(quality) {
     state.quality = quality;
     prefs.set('quality', quality);
-    session?.engine.setQuality(quality);
-    panel.sync(session);
+    applyQuality();
   }
   function reset() {
     Object.assign(state, DEFAULTS);
@@ -547,9 +572,18 @@ export default function mount(container, meta) {
     setStartTime();
     panel.setExposure(DEFAULTS.exposure);
     panel.setFov(VIEW_DEFAULTS.fov);
-    setQuality(VIEW_DEFAULTS.quality);
-    applyWeather();
-    goToArea(state.area);
+    state.quality = VIEW_DEFAULTS.quality;
+    prefs.set('quality', state.quality);
+    const [first] = PLACES[state.area];
+    if (session && session.engine.quality !== tierOf(state.quality)) {
+      // a new engine opens at the first place
+      state.place = first.id;
+      changeArea(state.area, { from: first });
+    } else {
+      if (!session) goal = { area: state.area, to: first }; // the one that is loading goes there
+      applyWeather();
+      goToArea(state.area);
+    }
   }
 
   const panel = createEarthPanel({
@@ -579,6 +613,7 @@ export default function mount(container, meta) {
         ui(false);
       }
       busy = false;
+      goal = null;
       if (options.date || !dated) {
         clock.setTime(+new Date(options.date ?? '2026-07-10T15:00:00Z')); // without a date: a summer afternoon
         clock.setPlaying(false);

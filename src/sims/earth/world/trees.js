@@ -124,7 +124,7 @@ export async function create(ctx) {
   const tables = createPlantTables(ctx);
   const wind = createWind(ctx);
   const pool = createPool(ctx.quality.trees >= 1 ? 3 : 2);
-  let detail = DETAIL[ctx.quality.id] ?? DETAIL.high;
+  const detail = DETAIL[ctx.quality.id] ?? DETAIL.high;
   let texturesReady = false;
   Promise.all([tables.leaves.ready, tables.bark.ready]).then(() => { texturesReady = true; });
 
@@ -415,7 +415,6 @@ export async function create(ctx) {
       drawFar(tick, focal);
       loading = pool.busy || !texturesReady || draws.impostors.pending > 0 || [...chunks.values()].some((c) => c.state === 'loading');
     },
-    setQuality(q) { detail = DETAIL[q.id] ?? DETAIL.high; },
     /**
      * Trees around a place (area frame) that are loaded, for other modules: leaf litter, drip lines, footpaths.
      * @returns {{ x, y, z, height, radius, species: string }[]}

@@ -55,7 +55,7 @@ export async function create(ctx) {
   const models = createModels({ danish });
   const look = createPropMaterial(ctx, signs);
   const batch = new Batch();
-  let share = ctx.quality.props;
+  const share = ctx.quality.props;
 
   // --- what stands where ------------------------------------------------------------------------------------------------------
   const kindName = (i) => meta.pointKinds[data.kind[i]];
@@ -389,11 +389,6 @@ export async function create(ctx) {
       for (const map of Object.values(live)) for (const cell of map.values()) {
         if (cell.mesh?.visible) stats.triangles += Math.min(cell.mesh.geometry.index.count, cell.mesh.geometry.drawRange.count) / 3;
       }
-    },
-    setQuality(q) {
-      share = q.props;
-      look.setQuality(q);
-      clear();
     },
     dispose() {
       clear();

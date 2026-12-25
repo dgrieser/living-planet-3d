@@ -30,7 +30,7 @@ function createCameraNodes(reversed) {
 
 export function createPost(ctx) {
   const { renderer, env, atmosphere } = ctx;
-  let quality = ctx.quality;
+  const { quality } = ctx;
   const reversed = renderer.reversedDepthBuffer === true;
   const cam = createCameraNodes(reversed);
 
@@ -304,7 +304,6 @@ export function createPost(ctx) {
      * @param {{ scene: THREE.Scene, active: () => boolean }} overlay
      */
     addOverlay(overlay) { overlays.push(overlay); },
-    setQuality(q) { quality = q; },
     setSize(w, h) {
       if (w === width && h === height) return;
       width = w;

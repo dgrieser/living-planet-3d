@@ -61,7 +61,7 @@ const createObserver = () => ({
 
 export async function create(ctx) {
   const { renderer, env, atmosphere, post } = ctx;
-  let { quality } = ctx;
+  const { quality } = ctx;
   const noise = await createCloudNoise(renderer);
   const shapeTex = texture3D(noise.shape);
   const detailTex = texture3D(noise.detail);
@@ -877,7 +877,6 @@ export async function create(ctx) {
       }
       if (tick.cut) first = true;
     },
-    setQuality(q) { quality = q; },
     dispose() {
       tracePass.dispose();
       resolvePass.dispose();

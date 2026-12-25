@@ -464,7 +464,6 @@ export async function create(ctx) {
         stats.triangles += chunk.triangles[chunk.sides ? 1 : 0];
       }
     },
-    setQuality(q) { range.value.set(...(RANGE[q.id] ?? RANGE.high)); },
     dispose() {
       for (const chunk of [...chunks.values()]) drop(chunk);
       material.dispose();

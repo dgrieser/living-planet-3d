@@ -43,7 +43,7 @@ terrain, materials, surfaces, lamps, post, modules, stats, cut(), add()`.
   really drawn: `clouds.js` reads its small panorama back every few seconds and adds up the light it sends to the ground. The panorama is
   drawn again after a jump in time or weather. Light that comes through a closed cloud cover loses its colour (`u.closed` in `clouds.js`), and
   the colour balance of dusk in `post.js` differs for an open and a closed sky.
-- `ctx.quality` – tier figures (`core/quality.js`); react in `setQuality(q)` where it is cheap, else read them at creation.
+- `ctx.quality` – tier figures (`core/quality.js`); read them at creation: another tier starts a new engine at the same place.
 - `ctx.terrain` – `heightAt(x, z)`, `heightAtLonLat(lon, lat)`, `coverAt(x, z)` on the CPU (area frame, finest loaded tile);
   `terrain.window.cover / height / normal / photo(positionWorld.xz)` in shaders: land cover (class id, field id, row direction), ground
   height, normal + vegetation height, photo colour around the camera (zoom 17: ± 2 tiles ≈ 370 m; cover also zoom 15 to 750 m and zoom 13 to 6 km).
@@ -62,7 +62,7 @@ terrain, materials, surfaces, lamps, post, modules, stats, cut(), add()`.
 
 ## Modules
 
-`export function create(ctx) → { before?(tick), update?(tick), setQuality?(q), dispose(), idle?, … }` in its own file; `tick` = `{ dt, time, date, eye,
+`export function create(ctx) → { before?(tick), update?(tick), dispose(), idle?, … }` in its own file; `tick` = `{ dt, time, date, eye,
 anchor, camera, height, agl, ground, lon, lat, light, cut }`. `idle` is false while something is still loading (captures wait for it).
 Other modules are reachable through `ctx.modules.<name>` – check for null.
 A module that throws in `before` or `update` is logged and rests for a while, longer each time; the rest of the world goes on.

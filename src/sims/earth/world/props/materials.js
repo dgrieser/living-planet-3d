@@ -273,10 +273,6 @@ export function createPropMaterial(ctx, signs) {
   return {
     material,
     update(eyeAt, anchor) { eye.value.copy(eyeAt).sub(anchor); },
-    setQuality(q) {
-      near.value = NEAR[q.id] ?? NEAR.high;
-      detail.value = detailOf(q.id);
-    },
     near, detail,
     danish,
     dispose() { material.dispose(); },

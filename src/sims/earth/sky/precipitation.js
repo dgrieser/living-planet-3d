@@ -152,7 +152,7 @@ export function create(ctx) {
   });
 
   // --- drops and flakes -----------------------------------------------------------------------------------------------------
-  let quality = ctx.quality;
+  const { quality } = ctx;
   function createFall(name) {
     const kind = KINDS[name];
     const rain = name === 'rain';
@@ -503,7 +503,6 @@ export function create(ctx) {
       flash.air.value = extinction;
       updateLightning(tick, values?.thunder ?? 0, below);
     },
-    setQuality(q) { quality = q; },
     dispose() {
       for (const mesh of [rain.mesh, snow.mesh, splash, bolt]) {
         mesh.geometry.dispose();
