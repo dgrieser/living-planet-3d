@@ -596,6 +596,8 @@ def roofs():
 
 # ------------------------------------------------------------------------------------------------------- attributes
 OLD_TOWN = (8.6178, 52.3036, 330)                              # centre and radius (m)
+MARKET = (8.61835, 52.30285, 350)                              # shopping streets around the market place: no steel halls here
+STEEL_AREA = 600                                               # m²: smaller halls are only clad with steel on industrial land and farms
 TIMBER = {'Burgmannshof', 'Heimathaus', 'Alte Brennerei', 'Moorhus', 'Gehrmker Hius'}
 MILLS = {'Königsmühle', 'Windmühle Struckhof'}
 #: ALKIS function (last four digits) → style of PRODUCTS.md
@@ -611,6 +613,8 @@ def attributes(B):
     x, _, z = FRAME.from_lonlat(lon, lat)
     ox, _, oz = FRAME.from_lonlat(OLD_TOWN[0], OLD_TOWN[1])
     old = np.hypot(x - ox, z - oz) < OLD_TOWN[2]
+    mx, _, mz = FRAME.from_lonlat(MARKET[0], MARKET[1])
+    town = np.hypot(x - mx, z - mz) < MARKET[2]
     osm = gpd.read_file(RAW / 'osm.gpkg', layer='areas', columns=['building', 'name', 'shop', 'amenity'])
     osm = osm[osm.building.notna()].reset_index(drop=True)
     tree = STRtree(osm.geometry.values)
@@ -620,6 +624,8 @@ def attributes(B):
     farmland = gpd.read_file(RAW / 'alkis.gpkg', layer='Nutzung', where="nutzart = 'Landwirtschaft'")
     ftree = STRtree(farmland.geometry.values)
     country = np.bincount(ftree.query(pts, predicate='dwithin', distance=45)[0], minlength=len(B)) > 0
+    works = gpd.read_file(RAW / 'alkis.gpkg', layer='Nutzung', where="nutzart = 'Industrie- und Gewerbefläche'")
+    industry = np.bincount(STRtree(works.geometry.values).query(pts, predicate='within')[0], minlength=len(B)) > 0
     out = []
     for i, b in enumerate(B):
         code = int(b['function'].split('_')[1])
@@ -645,11 +651,14 @@ def attributes(B):
         elif kind in ('church', 'chapel'):
             style = 12
         elif code == 2000 or kind in ('industrial', 'warehouse', 'retail', 'supermarket', 'commercial'):
-            style = 11 if kind in ('retail', 'supermarket') or (t is not None and isinstance(t.shop, str)) else 9 if area_ > 350 else 4 if old[i] else 9 if ridge < 6 else 10
+            shop = kind in ('retail', 'supermarket') or (t is not None and isinstance(t.shop, str))
+            style = 11 if shop or (town[i] and area_ > 60) else 9 if area_ > 350 else 4 if old[i] else 9 if ridge < 6 else 10
         elif area_ < 28 and ridge < 4.2:
             style = 8
         elif code in (1000, 1100, 9998, 1001, 1002, 1003, 1008):
-            if code == 9998 and ridge < 6 and area_ < 120:
+            if code == 9998 and town[i] and area_ > 40:
+                style = 4                                      # unknown use in the shopping streets: extension or small shop
+            elif code == 9998 and ridge < 6 and area_ < 120:
                 style = 7 if country[i] else 8
             elif old[i] and code != 9998:
                 style = 5 if area_ < 260 and ridge > 7 and seed % 100 < 24 else 4
@@ -661,7 +670,11 @@ def attributes(B):
                 style = 2 if party > 18 else 1
         else:
             style = 0
-        out.append({'style': style, 'floors': floors, 'name': name, 'function': code, 'seed': seed, 'eave': max(eave, 1.8), 'ridge': ridge, 'old': bool(old[i])})
+        if style == 9 and town[i]:
+            style = 11 if area_ > 60 else 8
+        steel = not town[i] and (area_ > STEEL_AREA or bool(industry[i]) or bool(country[i]) or kind in ('industrial', 'warehouse'))
+        out.append({'style': style, 'floors': floors, 'name': name, 'function': code, 'seed': seed, 'eave': max(eave, 1.8), 'ridge': ridge, 'old': bool(old[i]),
+                    'town': bool(town[i]), 'steel': steel})
     return out
 
 
@@ -669,7 +682,7 @@ def attributes(B):
 BRICK, YELLOW, WHITE = np.array([0.26, 0.115, 0.075]), np.array([0.42, 0.31, 0.19]), np.array([0.62, 0.59, 0.53])
 
 
-def wall_material(c, style, seed, measured):
+def wall_material(c, style, seed, measured, steel):
     """Wall material and a cleaned-up colour."""
     if style == 14:
         return 8, np.array([0.5, 0.55, 0.55])
@@ -679,7 +692,7 @@ def wall_material(c, style, seed, measured):
     rg, rb = c[0] / max(c[1], 1e-3), c[0] / max(c[2], 1e-3)
     if style == 5:
         return 3, WHITE * 1.02
-    if style in (9,) and lum > 0.10 and rg < 1.3:
+    if style == 9 and steel and lum > 0.10 and rg < 1.3:
         return 6, c
     if rg > 1.28 and lum < 0.42:
         # the mesh is soft: joints, windows and haze wash the brick out
@@ -718,11 +731,11 @@ def bake():
         if st == 14:
             rm = 7
         elif pitched_area > flat_area:
-            rm = 3 if low > 0.6 * pitched_area and (st in (7, 9, 11) or b['fp'].area > 300) else 1 if st == 12 or (lum < 0.05 and a['seed'] % 5 == 0) else 0
+            rm = 3 if low > 0.6 * pitched_area and not a['town'] and (st in (7, 9, 11) or b['fp'].area > 300) else 1 if st == 12 or (lum < 0.05 and a['seed'] % 5 == 0) else 0
         else:
             rm = 6 if mean[1] > 1.12 * mean[0] and mean[1] > 1.3 * mean[2] and lum < 0.2 else 5 if lum > 0.16 else 2
         measured = i in walls
-        wm, wc = wall_material(walls.get(i, BRICK), st, a['seed'], measured)
+        wm, wc = wall_material(walls.get(i, BRICK), st, a['seed'], measured, a['steel'])
         name = a['name']
         landmark = name in ('St.-Andreas-Kirche', 'Wartturm', *MILLS)       # drawn by its own model
         rec.append({'o': b['o'], 'lo': b['lo'], 'hi': b['hi'], 'eave': a['eave'], 'ridge': a['ridge'], 'style': st, 'function': a['function'], 'year': 0,

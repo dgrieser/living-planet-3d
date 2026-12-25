@@ -81,6 +81,7 @@ export function createImpostors(ctx, tables, wind) {
   const write = (detail, leaf, sky, normal, depth) => select(u.mode.lessThan(0.5), vec4(detail.mul(0.5), leaf, sky, 1), vec4(packNormal(normal).mul(0.5).add(0.5), depth.mul(0.5).add(0.5), 1));
 
   const { leaves, bark } = tables;
+  const petals = uniformArray(tables.petals.map((c) => new THREE.Vector4(...c)), 'vec4');
   const luminance = (c) => dot(c, vec3(0.3, 0.59, 0.11));
   const photoLeaf = new THREE.NodeMaterial();
   photoLeaf.name = 'photo leaves';
@@ -92,7 +93,7 @@ export function createImpostors(ctx, tables, wind) {
     const corner = attribute('position', 'vec3').xy;
     pUv.assign(vec4(vec2(s.cell.mod(2), floor(s.cell.div(2))).add(vec2(corner.x.mul(0.985).add(0.5), float(1).sub(corner.y.mul(0.985)).sub(0.0075))).mul(0.5), s.layer, depth));
     pNormal.assign(normalize(mix(v.normal.mul(sign(dot(v.normal, v.outward))), v.outward, 0.72)));
-    pInfo.assign(vec4(v.sky, s.leaf, v.random, s.flower));
+    pInfo.assign(vec4(v.sky, s.leaf, v.random, s.flower.mul(petals.element(int(u.species)).w)));
     return clip;
   })();
   photoLeaf.fragmentNode = Fn(() => {
@@ -195,7 +196,6 @@ export function createImpostors(ctx, tables, wind) {
   };
   /** Share of the chunk's trees that are drawn: distant chunks leave out some and draw the others larger. */
   const keep = uniform(1).onObjectUpdate(({ object }) => object.userData.keep ?? 1);
-  const petals = uniformArray(tables.petals.map((c) => new THREE.Vector3(...c)), 'vec3');
 
   const iA = attribute('iA', 'vec4'); // foot (chunk frame), height
   const iB = attribute('iB', 'vec4'); // radius, model × 32 + species, timing + 8 × phase (0 … 255) + 2048 × rank (0 … 255), tint + 256 × crowding
@@ -297,7 +297,7 @@ export function createImpostors(ctx, tables, wind) {
       const foliage = mix(vEarly.rgb, vLate.rgb, mixed).toVar();
       const wood = mix(vBark.rgb, vBarkLow.rgb, smoothstep(vBark.w.mul(1.25), vBark.w.mul(0.75), upwards));
       const color = mix(wood, foliage, leaf).mul(detail).toVar();
-      color.assign(mix(color, petals.element(int(vLook.w.add(0.5))).mul(0.9), petal));
+      color.assign(mix(color, petals.element(int(vLook.w.add(0.5))).xyz.mul(0.9), petal));
       const n = s.normal;
       const normal = normalize(vec3(n.x.mul(vTurn.x).add(n.z.mul(vTurn.y)), n.y, n.z.mul(vTurn.x).sub(n.x.mul(vTurn.y)))).toVar();
       const deep = mix(float(1), smoothstep(-0.1, 0.95, upwards).mul(0.75).add(0.25), vLook.z).toVar();

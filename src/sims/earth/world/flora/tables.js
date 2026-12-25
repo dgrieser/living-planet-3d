@@ -130,7 +130,7 @@ export function createPlantTables(ctx) {
      * light through the leaves, brown leaves in winter; 3: bark, its layer; 4: bark at the foot, relative height of the change
      */
     species: (id, timing, k) => texture(species).load(ivec2(int(timing).mul(STRIDE).add(k), int(id))),
-    petals: looks.map((l) => l.blossom ?? [0.75, 0.73, 0.68]),
+    petals: looks.map((l) => [...(l.blossom ?? [0.75, 0.73, 0.68]), l.flowers ?? 1]),
     moss: looks.map((l) => l.moss ?? 0.2),
     dispose() { pool.dispose(); info.dispose(); species.dispose(); },
   };

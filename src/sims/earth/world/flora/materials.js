@@ -15,7 +15,7 @@ const instanceNodes = () => ['iA', 'iB', 'iC', 'iD', 'iE'].map((n) => attribute(
 export function createPlantMaterials(ctx, tables, wind) {
   const { env, surfaces } = ctx;
   const { leaves, bark } = tables;
-  const petals = uniformArray(tables.petals.map((c) => new THREE.Vector3(...c)), 'vec3');
+  const petals = uniformArray(tables.petals.map((c) => new THREE.Vector4(...c)), 'vec4');
   const moss = uniformArray(tables.moss, 'float');
   const leafSize = leaves.size;
   const needles = ['spruce', 'pine', 'larch'].map((n) => leaves.index(n));
@@ -106,8 +106,9 @@ export function createPlantMaterials(ctx, tables, wind) {
         const h = fract(sin(dot(cell, vec2(12.9898, 78.233)).add(vNormal.w.mul(40))).mul(43758.5453)).toVar();
         const center = vec2(h, fract(h.mul(71.7))).mul(0.4).add(0.3);
         const r = length(fract(q).sub(center));
-        petal.assign(smoothstep(0.44, 0.38, r).mul(step(0.25, h)));
-        alpha.mulAssign(max(petal, step(h, 0.45).mul(0.35)));
+        const dense = petals.element(int(vLayer.y)).w.toVar();
+        petal.assign(smoothstep(0.44, 0.38, r).mul(step(float(1).sub(dense.mul(0.75)), h)));
+        alpha.mulAssign(max(max(petal, step(h, 0.45).mul(0.35)), step(dense, 0.5)));
       });
       // gaps between groups of leaves: from afar a full picture would look like one huge leaf; close up the leaves themselves are seen
       const apart = smoothstep(6, 16, length(cameraPosition.sub(positionWorld))).toVar();
@@ -129,7 +130,7 @@ export function createPlantMaterials(ctx, tables, wind) {
       const up = normalize(cross(blade, side)).negate();
       const detail = normalize(side.mul(xy.x).add(up.mul(xy.y)).add(blade.mul(flip).mul(sqrt(max(float(1).sub(dot(xy, xy)), 0.1))))).toVar();
       const color = albedo.rgb.mul(vColor.rgb).toVar();
-      color.assign(mix(color, petals.element(int(vLayer.y)).mul(float(0.8).add(n.a.mul(0.25))), petal));
+      color.assign(mix(color, petals.element(int(vLayer.y)).xyz.mul(float(0.8).add(n.a.mul(0.25))), petal));
       const outward = normalize(vOutward.xyz).toVar();
       // where single leaves cannot be told apart, the crown shades as a whole and not spray by spray
       const merge = saturate(cover.level.mul(0.3)).mul(0.45).add(0.2);

@@ -141,7 +141,8 @@ export const speciesId = (name) => idOf[name] ?? 17;
 /**
  * Looks by species; colours are linear albedo. `leaf` summer leaves (default: the scanned mean), `through` how much light the leaves
  * let pass, `bark` of the upper trunk and `barkLow` of its foot up to the relative height `barkAt`, `moss` algae on the weather side,
- * `blossom` petals, `dry` share of brown leaves that stay on the twigs in winter.
+ * `blossom` petals, `flowers` how densely they stand on a spray (1 = all petals, less = single flowers among the leaves),
+ * `dry` share of brown leaves that stay on the twigs in winter.
  */
 const LOOK = {
   beech: { through: 1.1, bark: [0.2, 0.2, 0.178], barkLow: [0.17, 0.172, 0.142], barkAt: 0.12, moss: 0.5 },
@@ -164,7 +165,7 @@ const LOOK = {
   douglas_fir: { leaf: [0.03, 0.05, 0.024], through: 0.35, bark: [0.13, 0.105, 0.085], barkLow: [0.1, 0.078, 0.062], barkAt: 0.4, moss: 0.3 },
   dead_snag: { bark: [0.24, 0.225, 0.2], through: 0, moss: 0.1 },
   hedge: { through: 0.9, bark: [0.13, 0.12, 0.1], moss: 0.3, dry: 0.55 },
-  dune_shrub: { leaf: [0.1, 0.12, 0.066], through: 0.7, bark: [0.13, 0.11, 0.085], blossom: [0.5, 0.05, 0.14], moss: 0.1 },
+  dune_shrub: { leaf: [0.1, 0.12, 0.066], through: 0.7, bark: [0.13, 0.11, 0.085], blossom: [0.5, 0.05, 0.14], flowers: 0.08, moss: 0.1 },
   evergreen_shrub: { through: 0.5, bark: [0.12, 0.105, 0.085], moss: 0.2 },
   broadleaf: { through: 0.95, bark: [0.15, 0.137, 0.112], barkLow: [0.125, 0.115, 0.093], barkAt: 0.3, moss: 0.4 },
 };

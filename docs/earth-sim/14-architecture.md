@@ -39,13 +39,15 @@ terrain, materials, surfaces, lamps, post, modules, stats, cut(), add()`.
   Use the uniform nodes directly in TSL; they update once per render for all materials.
 - **Light is pre-exposed**: 1 klux · `env.exposure` = buffer irradiance. An emitter of `L` kcd/m² writes `L × env.exposure`
   (a lit window ≈ 0.05–0.3 kcd/m², a street lamp head ≈ 5–20 kcd/m²). Materials with `lights` just work: Sun or Moon is one
-  DirectionalLight, the sky is `scene.environment`.
+  DirectionalLight, the sky is `scene.environment`. The exposure follows the light computed in `sky/light.js`, corrected by the sky as it was
+  really drawn: `clouds.js` reads its small panorama back every few seconds and adds up the light it sends to the ground.
 - `ctx.quality` – tier figures (`core/quality.js`); react in `setQuality(q)` where it is cheap, else read them at creation.
 - `ctx.terrain` – `heightAt(x, z)`, `heightAtLonLat(lon, lat)`, `coverAt(x, z)` on the CPU (area frame, finest loaded tile);
   `terrain.window.cover / height / normal / photo(positionWorld.xz)` in shaders: land cover (class id, field id, row direction), ground
   height, normal + vegetation height, photo colour around the camera (zoom 17: ± 2 tiles ≈ 370 m; cover also zoom 15 to 750 m and zoom 13 to 6 km).
   `terrain.addSurface({ name, segments, accept, build(tile) → material })` draws another surface over the selected quadtree tiles
-  (ground and sea do).
+  (ground and sea do). Tiles live in texture pools of fixed size (`geoLayers`, `orthoLayers`). A view that asks for more makes all tiles
+  coarser (`stats.pressure` > 1) until they fit; tiles behind the camera only load while there is room.
 - `ctx.materials.get('ground' | 'facade' | …)` – scanned surfaces as texture arrays with `index(name)`, `tile`, `mean` and `sample(layer, uv, grad)`.
 - `ctx.surfaces` (`world/surfaces.js`) – what all outdoor surfaces share: `sampleScan(set, layer, p)` (no visible repetition), `weather(surface, …)`
   (rain, puddles, snow), `noiseAt(p, size)`, `dither(salt)`.
@@ -61,6 +63,7 @@ terrain, materials, surfaces, lamps, post, modules, stats, cut(), add()`.
 `export function create(ctx) → { before?(tick), update?(tick), setQuality?(q), dispose(), idle?, … }` in its own file; `tick` = `{ dt, time, date, eye,
 anchor, camera, height, agl, ground, lon, lat, light, cut }`. `idle` is false while something is still loading (captures wait for it).
 Other modules are reachable through `ctx.modules.<name>` – check for null.
+A module that throws in `before` or `update` is logged and rests for a while, longer each time; the rest of the world goes on.
 
 ### Ground cover (`world/grass.js`, `world/cover/`)
 
@@ -76,7 +79,14 @@ fade into the ground they stand on. Four rings: blades (≈ 8 m), cards (24 m), 
 `kit.js` is a small modelling kit (walls with real openings, towers, turned parts, slabs, beams); churches, mills, the watchtower and the ferry
 are functions that build with it. One material serves all. `landmarks.json` places them; `draws(name)` tells `buildings.js` which houses of the
 survey to leave out. Sails turn with the wind of the simulation. The ferries follow `ferry-route.json` by a timetable that is a pure function
-of the local time, so replay and time lapse show them where they belong.
+of the local time, so replay and time lapse show them where they belong. Their place and speed are in `env.ships` for the wakes in the sea.
+
+### Water (`world/water.js`, `world/water/`)
+
+`waves.js` draws four sets of directional waves into small textures, steered by the wind. `shoreWorker.js` works out when and how high they reach
+every point of the shore for the present tide; `sea.js` turns that into surf, run-up and wet sand. `inland.js` draws canals, ponds, bog
+pools and streams from `water.bin.gz`. All share `optics.js` (reflection, light through the water, foam). Mind the Earth's curve: a level at
+x, z lies `(x² + z²) / (2 · 6 371 000)` m below the tangent plane of the area frame.
 
 ## Rules for shaders (TSL)
 
