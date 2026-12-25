@@ -32,6 +32,8 @@ export function createFlags(ctx, poles) {
   geometry.instanceCount = 0;
   const towards = uniform(new THREE.Vector2(1, 0)).setGroup(renderGroup);
   const force = uniform(4).setGroup(renderGroup);
+  /** phase of the waves in the cloth: they run faster in stronger wind */
+  const clock = uniform(0).setGroup(renderGroup);
   const vFlag = varyingProperty('vec4', 'vFlagUv');
   const vNormal = varyingProperty('vec3', 'vFlagNormal');
 
@@ -41,21 +43,26 @@ export function createFlags(ctx, poles) {
     const place = attribute('flagAt', 'vec4');
     const size = attribute('flagCloth', 'vec4');
     const seed = place.w;
-    const side = vec3(towards.y.negate(), 0, towards.x);
+    const gale = smoothstep(9, 22, force).toVar();
     const blow = smoothstep(0.6, 8.5, force.mul(sin(env.time.mul(0.31).add(seed.mul(60))).mul(0.18).add(1))).toVar();
-    const droop = mix(float(1.42), float(0.1), blow).toVar();
-    const t = env.time.mul(blow.mul(5.5).add(1.6)).add(seed.mul(77)).toVar();
+    // in a gale the cloth stands out flat, snaps at its end and swings with the gusts
+    const droop = mix(float(1.42), mix(float(0.1), float(-0.02), gale), blow).toVar();
+    const t = clock.add(seed.mul(77)).toVar();
+    const swing = sin(env.time.mul(1.9).add(seed.mul(40))).mul(0.5).add(sin(env.time.mul(4.3).add(seed.mul(90))).mul(0.3)).mul(gale).mul(0.24).toVar();
+    const along = normalize(vec2(towards.x.sub(towards.y.mul(swing)), towards.y.add(towards.x.mul(swing)))).toVar();
     /** Point of the cloth: u along it from the pole, v down the hoist. */
     const shape = (u, v) => {
       const s = u.mul(size.x);
       const w = size.w.mul(u).oneMinus(); // pennants taper
-      const amplitude = mix(float(0.05), float(0.16), blow).mul(size.y.min(1.6)).mul(smoothstep(0, 0.35, u)).mul(u.mul(0.6).add(0.4));
-      const swing = sin(s.mul(2.9).sub(t.mul(1.7)).add(v.mul(0.9))).add(sin(s.mul(5.3).sub(t.mul(2.6)).add(v.mul(2.1)).add(seed.mul(9))).mul(0.42));
-      const angle = droop.add(sin(t.mul(0.6).add(s)).mul(0.07));
+      const amplitude = mix(float(0.05), mix(float(0.16), float(0.2), gale), blow).mul(size.y.min(1.6)).mul(smoothstep(0, 0.35, u)).mul(u.mul(0.6).add(0.4));
+      const wave = sin(s.mul(2.9).sub(t.mul(1.7)).add(v.mul(0.9))).add(sin(s.mul(5.3).sub(t.mul(2.6)).add(v.mul(2.1)).add(seed.mul(9))).mul(0.42)).toVar();
+      // short hard waves run out to the free end
+      wave.addAssign(sin(s.mul(8.6).sub(t.mul(4.1)).add(v.mul(3.3)).add(seed.mul(31))).mul(0.45).mul(gale).mul(u));
+      const angle = droop.add(sin(t.mul(0.6).add(s)).mul(0.07)).add(sin(s.mul(3.7).sub(t.mul(1.9))).mul(0.16).mul(gale).mul(u));
       // a hanging flag falls into folds along the pole
-      const gather = mix(float(0.42), float(1), blow);
+      const gather = mix(float(0.42), mix(float(1), float(0.93), gale), blow);
       const down = v.sub(0.5).mul(w).add(0.5).mul(size.y);
-      return vec3(towards.x, 0, towards.y).mul(s.mul(cos(angle)).mul(gather).add(0.05)).add(side.mul(swing.mul(amplitude))).sub(vec3(0, s.mul(sin(angle)).mul(0.9).add(down), 0));
+      return vec3(along.x, 0, along.y).mul(s.mul(cos(angle)).mul(gather).add(0.05)).add(vec3(along.y.negate(), 0, along.x).mul(wave.mul(amplitude))).sub(vec3(0, s.mul(sin(angle)).mul(0.9).add(down), 0));
     };
     const u = positionGeometry.x;
     const v = positionGeometry.y;
@@ -105,10 +112,11 @@ export function createFlags(ctx, poles) {
   let nightWas = null;
 
   return {
-    update({ eye }) {
+    update({ eye, dt }) {
       const { x, y } = env.wind.value;
       const speed = Math.hypot(x, y);
       force.value = speed;
+      clock.value = (clock.value + dt * (1.6 + 5.5 * THREE.MathUtils.smoothstep(speed, 0.6, 8.5) + 6 * THREE.MathUtils.smoothstep(speed, 9, 22))) % 6283.185;
       if (speed > 0.3) towards.value.set(x / speed, y / speed);
       const night = env.night.value > 0.5;
       if (night !== nightWas || last.distanceToSquared(eye) > 900) {
