@@ -229,9 +229,11 @@ export function createSea(ctx, { waves, shore, foam, optics }) {
       // --- water: green-brown and turbid near the coast, clearer outside
       const shallow = float(1).sub(smoothstep(1, 7, f.z)).toVar();
       const stirred = saturate(shallow.mul(0.7).add(s.share).add(gust.a.sub(0.5).mul(0.5))).toVar();
-      const body = mix(vec3(0.006, 0.026, 0.034), vec3(0.04, 0.052, 0.042), stirred).toVar();
+      // (the waves lift sand and the tide carries mud: one hardly sees one's feet)
+      const sandy = float(1).sub(smoothstep(0.4, 2.4, f.z)).mul(stirred).toVar();
+      const body = mix(mix(vec3(0.009, 0.028, 0.034), vec3(0.05, 0.058, 0.047), stirred), vec3(0.098, 0.092, 0.07), sandy.mul(0.75)).toVar();
       if (wake) body.assign(mix(body, vec3(0.16, 0.21, 0.18), wake.churned.mul(0.55)));
-      const extinction = mix(vec3(0.7, 0.3, 0.36), vec3(1.7, 1.25, 1.6), stirred);
+      const extinction = mix(vec3(0.7, 0.3, 0.36), vec3(2.4, 1.9, 2.4), stirred).add(sandy.mul(1.9));
       // light through the crests that stand against the Sun
       const against = pow(saturate(dot(eye, env.lightDir.negate()).mul(0.5).add(0.5)), 3);
       const crest = saturate(squeeze.mul(1.1).add(s.size.mul(s.broken.oneMinus()).mul(pow(max(s.age.mul(2).sub(1), 0), 2)).mul(1.4)));
@@ -243,9 +245,9 @@ export function createSea(ctx, { waves, shore, foam, optics }) {
         const q = xz.add(env.anchorXZ).add(ripple.mul(depth.mul(0.9))).toVar();
         const drift = vec2(env.time.mul(0.11), env.time.mul(0.07));
         const net = min(foam.at(q.add(drift), 3.2).r, foam.at(q.yx.sub(drift.yx).add(1.3), 2.56).r);
-        const lines = pow(smoothstep(0.34, 0.8, net), 1.6).mul(1.5).add(0.82);
+        const lines = pow(smoothstep(0.34, 0.8, net), 1.6).mul(0.8).add(0.88);
         const sun = luminance(light.sun).toVar();
-        const shown = smoothstep(0.3, 0.75, sun.div(sun.add(luminance(light.sky)))).mul(smoothstep(0.02, 0.25, depth)).mul(float(1).sub(smoothstep(0.01, 0.12, footprint)));
+        const shown = smoothstep(0.3, 0.75, sun.div(sun.add(luminance(light.sky)))).mul(smoothstep(0.02, 0.2, depth)).mul(float(1).sub(smoothstep(0.35, 0.9, depth))).mul(float(1).sub(smoothstep(0.01, 0.12, footprint)));
         caustics = mix(float(1), lines, shown);
       }
       const out = optics.shade({
