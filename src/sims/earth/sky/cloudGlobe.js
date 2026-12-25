@@ -121,13 +121,15 @@ export function createGlobe({ ctx, u, observer, rayFrame, crossings, column, bro
         });
         return sum;
       };
-      const beside = dot(n, areaUp).toVar();
-      const within = ([from, to]) => smoothstep(Math.cos(to / WGS84.a), Math.cos(from / WGS84.a), beside);
+      // the local weather has a ragged edge, not that of a disc
+      const ragged = shapeTex.sample(n.mul(5.3)).level(0).r.sub(0.5).add(shapeTex.sample(n.mul(17).add(0.3)).level(0).r.sub(0.5).mul(0.5)).toVar();
+      const away = acos(clamp(dot(n, areaUp), -1, 1)).mul(WGS84.a).toVar();
+      const within = ([from, to], rough) => smoothstep(to, from, away.mul(ragged.mul(rough).add(1)));
       /** around the area the weather is that of the area, whatever the satellite saw */
-      const here = within(AROUND).toVar();
+      const here = within(AROUND, 1.6).toVar();
       const total = vec2(float(1).sub(u.cover.x.oneMinus().mul(u.cover.y.mul(0.85).oneMinus()).mul(u.cover.z.mul(0.4).oneMinus())), max(max(u.cover.x.mul(0.2), u.cover.y.mul(0.5)), u.cover.z.mul(0.7)));
       /** … and coming down, the clouds are those of the volume, seen flat */
-      const near = local.mul(within(PATTERN)).toVar();
+      const near = local.mul(within(PATTERN, 0.8)).toVar();
       const q = observer.origin.xz.add(flat.mul(t)).toVar();
       /** pixels wider than a cloud see their mean */
       const blur = saturate(foot.div(900)).toVar();
@@ -146,7 +148,10 @@ export function createGlobe({ ctx, u, observer, rayFrame, crossings, column, bro
       const cloudAt = (p, offset) => {
         const c = vec2(0).toVar();
         If(near.lessThan(0.999), () => {
-          const s = mix(cover(p), total, here).toVar();
+          const wide = cover(p).toVar();
+          // it takes the shapes of the wide weather around it, only denser or thinner
+          const own = total.mul(clamp(ragged.mul(1.3).add(wide.x.mul(0.8)).add(0.5), 0.15, 1.35)).toVar();
+          const s = mix(wide, own, here.mul(0.9)).toVar();
           const d = detail(p).toVar();
           // the noise eats into thin cloud and leaves thick cloud whole
           const body = saturate(s.x.add(d.mul(2.3).mul(saturate(s.x.mul(3.5))).mul(s.x.oneMinus().mul(0.8).add(0.2)))).toVar();
