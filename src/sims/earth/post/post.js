@@ -334,7 +334,8 @@ export function createPost(ctx) {
       // three wavelengths stand for the whole spectrum: in twilight, seen through the ozone, that turns the blue hour violet
       const sun = env.sunDir.value.y;
       const dusk = THREE.MathUtils.smoothstep(sun, -0.24, -0.08) * (1 - THREE.MathUtils.smoothstep(sun, -0.02, 0.09));
-      grade.balance.value.set(1 - 0.07 * dusk, 1 + 0.1 * dusk, 1 - 0.07 * dusk);
+      const deep = THREE.MathUtils.smoothstep(sun, -0.2, -0.1) * (1 - THREE.MathUtils.smoothstep(sun, -0.06, -0.01));
+      grade.balance.value.set(1 - 0.07 * dusk - 0.13 * deep, 1 + 0.1 * dusk + 0.045 * deep, 1 - 0.07 * dusk + 0.04 * deep);
       compositePass ??= createPass('composite', buildComposite());
       steps.value = quality.aerialSteps;
       aoOn.value = quality.ao ? 1 : 0;
