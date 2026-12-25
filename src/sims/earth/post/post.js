@@ -335,7 +335,11 @@ export function createPost(ctx) {
       const sun = env.sunDir.value.y;
       const dusk = THREE.MathUtils.smoothstep(sun, -0.24, -0.08) * (1 - THREE.MathUtils.smoothstep(sun, -0.02, 0.09));
       const deep = THREE.MathUtils.smoothstep(sun, -0.2, -0.1) * (1 - THREE.MathUtils.smoothstep(sun, -0.06, -0.01));
-      grade.balance.value.set(1 - 0.07 * dusk - 0.13 * deep, 1 + 0.1 * dusk + 0.045 * deep, 1 - 0.07 * dusk + 0.04 * deep);
+      // only a clear sky turns violet; under clouds the dusk is a cold grey-blue
+      const { x: low, y: mid } = env.cloudCover.value;
+      const closed = THREE.MathUtils.smoothstep(1 - (1 - low) * (1 - mid * 0.85), 0.55, 0.95);
+      const open = 1 - closed;
+      grade.balance.value.set(1 - (0.07 * dusk + 0.13 * deep) * open - 0.05 * deep * closed, 1 + (0.1 * dusk + 0.045 * deep) * open, 1 + (0.04 * deep - 0.07 * dusk) * open + 0.09 * deep * closed);
       compositePass ??= createPass('composite', buildComposite());
       steps.value = quality.aerialSteps;
       aoOn.value = quality.ao ? 1 : 0;

@@ -19,7 +19,7 @@ export const PLACES = Object.freeze({
     { id: 'market', lat: 52.30292, lon: 8.61862, agl: 1.7, heading: 188, pitch: 5 },
     { id: 'reineberg', lat: 52.2944, lon: 8.6296, agl: 48, heading: 325, pitch: -11 },
     { id: 'wurzelbrink', lat: 52.28315, lon: 8.61515, agl: 24, heading: 352, pitch: -9 },
-    { id: 'beechForest', lat: 52.29007, lon: 8.60553, agl: 1.7, heading: 140, pitch: 3 },
+    { id: 'beechForest', lat: 52.29015, lon: 8.6054, agl: 1.7, heading: 150, pitch: 4 },
     { id: 'canal', lat: 52.33408, lon: 8.6236, agl: 6, heading: 284, pitch: -5 },
     { id: 'moor', lat: 52.32378, lon: 8.677, agl: 8.5, heading: 60, pitch: -5 },
   ],
@@ -48,7 +48,7 @@ export const MOMENTS = Object.freeze([
     weather: { cloudLow: 0, cloudMid: 0.1, cloudHigh: 0.35, rain: 0, snowfall: 0, fogDensity: 0.011, fogHeight: 22, fogBase: 62, haze: 1.3, wetness: 0.3, windX: 0.6, windZ: 0.2 }, mood: 'dawn', scene: 'ridge',
   },
   {
-    id: 'beechMay', area: 'luebbecke', camera: { lat: 52.29007, lon: 8.60553, agl: 1.7, heading: 140, pitch: 4 },
+    id: 'beechMay', area: 'luebbecke', camera: { lat: 52.29651, lon: 8.62148, agl: 1.7, heading: 314, pitch: 6 },
     when: { month: 5, day: 8, hour: 9.5 }, weather: 'clear', mood: 'spring', scene: 'forest',
   },
   {
@@ -61,7 +61,7 @@ export const MOMENTS = Object.freeze([
     weather: { cloudLow: 0, cloudMid: 0, cloudHigh: 0.2, rain: 0, snowfall: 0, fogDensity: 0.02, fogHeight: 7, fogBase: 49, haze: 1.2, wetness: 0.3, windX: 0.4, windZ: 0 }, mood: 'mist', scene: 'bog',
   },
   {
-    id: 'firstSnow', area: 'luebbecke', camera: { lat: 52.30335, lon: 8.61795, agl: 1.7, heading: 160, pitch: 4 },
+    id: 'firstSnow', area: 'luebbecke', camera: { lat: 52.304921, lon: 8.616477, agl: 1.7, heading: 166, pitch: 5 },
     when: { month: 12, day: 8, at: 'sunset', offset: 22 }, weather: 'snow', mood: 'snow', scene: 'town',
   },
   {

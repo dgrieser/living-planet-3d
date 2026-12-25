@@ -118,7 +118,7 @@ export function createLight(ctx) {
       // overcast days look dull, fresh snow needs a shorter exposure, a moonlit night stays deep blue
       const dull = (1 - (0.52 + 0.08 * smooth(0.2, 3, env.rain.value)) * smooth(0.7, 1, overcast) * (1 - env.night.value)) * (1 - 0.3 * smooth(0.004, 0.05, env.snow.value)) * (1 - 0.3 * smooth(0.00001, 0.0001, eMoon) * env.night.value);
       const blueHour = smooth(-0.5, -4, sun.altitude) * smooth(-13, -8, sun.altitude);
-      const target = Math.log(mix(Math.min(MAX_EXPOSURE, exposureFor(total) * dull * (1 - 0.52 * lowSun) * (1 - 0.4 * blueHour)), exposureFor(100) * 0.9, spaceBlend)) + ev * Math.LN2;
+      const target = Math.log(mix(Math.min(MAX_EXPOSURE, exposureFor(total) * dull * (1 - 0.52 * lowSun) * (1 - 0.4 * blueHour * (1 - 0.7 * overcast))), exposureFor(100) * 0.9, spaceBlend)) + ev * Math.LN2;
       adapted = adapted && dt < 1 ? adapted + (target - adapted) * (1 - Math.exp(-dt / 0.7)) : target;
       const exposure = Math.exp(adapted);
 
