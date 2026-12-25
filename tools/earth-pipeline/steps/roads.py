@@ -290,6 +290,14 @@ def opened(g, r):
     return common(shapely.buffer(shapely.buffer(g, -r, join_style='mitre'), r * 1.5, join_style='mitre'), g)
 
 
+#: The square in front of the ferry in Nordby, which no register knows: slabs with a ring of cobbles, a strip of red cobbles along the lane
+HARBOUR = (
+    (rn.SLABS, [(142.5, 5548), (150, 5548.5), (164, 5534.8), (160, 5528), (146, 5507), (138, 5494), (136.5, 5496), (141, 5512), (141.5, 5535)]),
+    (rn.COBBLES, [(150 + 4.2 * np.cos(a), 5527.5 + 4.2 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 24, endpoint=False)]),
+    (rn.COBBLES, [(164, 5534.8), (167.5, 5533), (186, 5553.5), (184, 5556), (178, 5552), (170, 5546)]),
+)
+
+
 def square_areas(area, mp, net):
     """Squares and car parks: polygon, material, 'square' | 'parking'."""
     g = rn.read(area.cache() / 'osm.gpkg', 'areas', mp, columns=['highway', 'place', 'amenity', 'surface', 'tags'],
@@ -323,6 +331,8 @@ def square_areas(area, mp, net):
         for p in cells[near]:
             if 60 < p.area < 6000 and shapely.intersection(p, have).area < .3 * p.area and p.area / p.length > 1.2:
                 out.append((p, rn.WORN, 'parking'))
+    if area.id == 'fanoe':
+        out += [(shapely.Polygon(p), mat, 'square') for mat, p in HARBOUR]
     # nothing on top of itself: smaller areas win over the larger ones around them
     out.sort(key=lambda o: o[0].area)
     tree, res = STRtree([o[0] for o in out]), []
@@ -693,6 +703,9 @@ def add_areas(area, strips, areas, heights, dropped, soup):
     k_road = np.flatnonzero((s.qfam == 'road') & ~s.qbridge)
     tree = STRtree(s.poly[k_road])
     drop_tree = STRtree(shapely.points(dropped[:, :2])) if len(dropped) else None
+    # the strips of the roads, to which the areas are welded
+    ribbon_xy, ribbon_z = (np.concatenate([part[q] for part in soup.parts]) for q in (0, 1))
+    ribbons = STRtree(shapely.polygons(ribbon_xy))
     # in blocks: a town has several hundred thousand cells
     size = 60000
     blocks = [(kind, slice(a, a + size)) for kind in ('fill', 'kerb', 'pavement', 'square', 'parking') for a in range(0, len(areas[kind][0]), size)]
@@ -714,9 +727,20 @@ def add_areas(area, strips, areas, heights, dropped, soup):
             z = (zr + h) * (1 - f) + (zg + .01) * f
             z = np.where(d > .3, np.maximum(z, zc + .02), z)
         else:
-            f = smooth((d - (1.0 if kind == 'fill' else 0)) / (9.0 if kind == 'fill' else 6.0))
+            # (one rule for all of them: where two meet there must be no step)
+            f = smooth((d - 1.0) / 9.0)
             z = zr * (1 - f) + zg * f
             z = np.maximum(z, np.where(d > .3, zc + .015, -99))
+            # corners on the edge of a road take its height: no step between a street and the yard beside it
+            a, b = ribbons.query(shapely.points(up), 'dwithin', distance=.004)
+            T, q = ribbon_xy[b], up[a]
+            det = cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+            b1 = cross(q - T[:, 0], T[:, 2] - T[:, 0]) / det
+            b2 = cross(T[:, 1] - T[:, 0], q - T[:, 0]) / det
+            edge = ribbon_z[b, 0] * (1 - b1 - b2) + ribbon_z[b, 1] * b1 + ribbon_z[b, 2] * b2
+            ok = np.isfinite(edge) & (np.abs(edge - z[a]) < .15)
+            n = np.bincount(a[ok], minlength=len(up))
+            z = np.where(n > 0, np.bincount(a[ok], edge[ok], len(up)) / np.maximum(n, 1), z)
         # texture coordinates along the nearest road, or along the long side of the area
         c = shapely.get_coordinates(shapely.centroid(cells))
         near = np.full(len(cells), -1)

@@ -1,11 +1,12 @@
 """Ground classes and inland water of the Fanø box (Fanø, Esbjerg waterfront, Skallingen) → class.pmtiles, water.bin.gz.
 
-    python steps/landcover_fanoe.py fanoe [fetch|vectors|classify|dunes|water|pack|check …]      (default: all parts in this order)
+    python steps/landcover_fanoe.py fanoe [fetch|vectors|classify|dunes|quays|water|pack|check …]      (default: all parts in this order)
 
 fetch     spring orthophoto 2026 in colour and near infrared at the pixels of zoom 17, declared field parcels 2026
 vectors   every map layer in the pixel grid of zoom 17; road surfaces from centre lines and road edges
 classify  one class / field / row-direction raster per zoom-15 block (2048 px) into the cache
 dunes     corrects the classes around the dunes: pale spring marram taken for sand, dark tufts on the beach
+quays     the harbour front of Nordby, which is as pale and as low as the beach, and the cars on the car parks
 pack      512 px tiles z17, majority pyramid down to z13 → class.pmtiles
 water     lakes, dune ponds, ditches and streams → water.bin.gz
 check     structural self-check of both products
@@ -908,6 +909,64 @@ def part_dunes():
     log('hectares of marram found in the sand', round(n[0] * GSD**2 / 1e4, 1), 'and in tufts on the beach', round(n[1] * GSD**2 / 1e4, 2))
 
 
+# ---------------------------------------------------------------------------------------------------------------- quays
+#: harbour front of Nordby between the main road and the edge of the quay; its squares are drawn by the roads step
+QUAY = [(8.40770, 55.45075), (8.40905, 55.45065), (8.40925, 55.45030), (8.40920, 55.44950), (8.40850, 55.44880), (8.40810, 55.44780), (8.40740, 55.44640), (8.40660, 55.44480),
+        (8.40620, 55.44400), (8.40490, 55.44400), (8.40520, 55.44540), (8.40560, 55.44700), (8.40620, 55.44860), (8.40700, 55.45010)]
+
+#: how much more red than blue the photo shows on gravel
+SANDY = -.01
+
+
+def one_quay(k):
+    """What is sand by its colour and height on the quay is paved ground; on car parks cars are neither scrub nor flower beds."""
+    bx, by = k
+    cv2.setNumThreads(2)
+    file = WORK / f'cls_{bx}_{by}.npz'
+    a = np.load(file)['a']
+    b = Block(bx * B - M, by * B - M, B + 2 * M, B + 2 * M)
+    at = np.s_[M:M + B, M:M + B]
+    osm = b.V['osm']['tags']
+    quay = region(b, QUAY)[at] > .5
+    park = (b.burn('parking') | b.burn('osm', lambda i: osm[i].get('amenity') == 'parking'))[at]
+    if not quay.any() and not park.any():
+        return 0
+    cls = a[..., 0].copy()
+    loose = np.isin(cls, [C[n] for n in ('beach_dry', 'beach_wet', 'dune_bare', 'dune_marram', 'dune_grey', 'scrub', 'rough_grass', 'garden_bed', 'mud_flat', 'rock')])
+    if quay.any():
+        h = blur(b.heights()[0], .7)[at]
+        road = cls == C['asphalt_road']
+        cls = np.where(quay & (h > .9) & loose, C['asphalt_yard'], cls)
+        # half cars and shadows were taken for road
+        cls = np.where(quay & road & (cv2.morphologyEx(road.astype(np.uint8), cv2.MORPH_OPEN, np.ones((15, 15), np.uint8)) == 0), C['asphalt_yard'], cls)
+    if park.any():
+        rgb = b.ortho('rgb').astype(np.float32)
+        r, g, bl = (blur(rgb[..., i], 4)[at] for i in range(3))
+        sandy = (r - bl) / (r + g + bl) * 3 > SANDY
+        cls = np.where(park & sandy & (cls == C['asphalt_yard']), C['gravel_track'], cls)
+        cars = park & (loose | ((cls == C['asphalt_road']) & (cv2.morphologyEx((cls == C['asphalt_road']).astype(np.uint8), cv2.MORPH_OPEN, np.ones((21, 21), np.uint8)) == 0)))
+        cars &= b.heights()[1][at] < 2.6
+        cls = np.where(cars, np.where(sandy, C['gravel_track'], C['asphalt_yard']), cls)
+    n = int((cls != a[..., 0]).sum())
+    if n:
+        a = a.copy()
+        a[..., 0] = cls
+        tmp = WORK / f'cls_{bx}_{by}.part.npz'
+        np.savez_compressed(tmp, a=a)
+        tmp.replace(file)
+    return n
+
+
+def part_quays():
+    todo = [(x, y) for y in range(BY) for x in range(BX)]
+    vectors()
+    n = 0
+    for i in range(0, len(todo), 60):
+        with ProcessPoolExecutor(3) as ex:
+            n += sum(ex.map(one_quay, todo[i:i + 60]))
+    log('hectares of quay and car parks corrected', round(n * GSD**2 / 1e4, 1))
+
+
 # ---------------------------------------------------------------------------------------------------------------- water
 def part_water():
     """Lakes at the level of the beds the terrain step has dug (water_bodies.gpkg); streams and ditches in the channel of the LiDAR."""
@@ -951,7 +1010,7 @@ def part_water():
             d /= np.maximum(np.hypot(*d.T), 1e-6)[:, None]
             n, off = np.c_[d[:, 1], -d[:, 0]], np.arange(-2.0, 2.1, 0.5)
             z = np.nan_to_num(at(c[:, :1] + n[:, :1] * off, c[:, 1:] + n[:, 1:] * off), nan=1e3)
-            k = (z + 0.03 * np.abs(off)).argmin(1)
+            k = (z + 0.12 * np.abs(off)).argmin(1)                          # (dear enough not to slip into the low bog beside a ditch)
             c = c + n * ndi.gaussian_filter1d(off[k], 1.6, mode='nearest')[:, None]
             bed = ndi.median_filter(z.min(1), 5, mode='nearest')
             if np.median(bed) < MHW and kind == STREAM and half > 1 or np.median(bed) < 0.2 or bed.max() > 500:
@@ -1049,7 +1108,7 @@ def part_check():
         raise SystemExit(f'{bad} problems')
 
 
-PARTS = {'fetch': part_fetch, 'vectors': part_vectors, 'classify': part_classify, 'dunes': part_dunes, 'water': part_water, 'pack': part_pack, 'check': part_check}
+PARTS = {'fetch': part_fetch, 'vectors': part_vectors, 'classify': part_classify, 'dunes': part_dunes, 'quays': part_quays, 'water': part_water, 'pack': part_pack, 'check': part_check}
 
 
 def main():

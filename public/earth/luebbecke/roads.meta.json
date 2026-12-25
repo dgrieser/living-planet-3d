@@ -1,6 +1,6 @@
 {
  "product": "roads",
- "created": "2026-12-25",
+ "created": "2026-12-26",
  "sources": [
   {
    "name": "ALKIS vereinfacht, DGM1, DOM1",
@@ -32,10 +32,10 @@
   "bridges": 79,
   "giveWayLines": 667,
   "zebraCrossings": 94,
-  "bytes": 22338386,
-  "vertices": 3147600,
-  "triangles": 2850007,
-  "largestTriangles": 107358,
+  "bytes": 22870274,
+  "vertices": 3128185,
+  "triangles": 2765987,
+  "largestTriangles": 103205,
   "chunks": 171
  }
 }

@@ -20,13 +20,13 @@ const CHUNK = 1024;
 const LOOK = [
   { name: 'asphalt road', layer: 'asphalt', porosity: 0.55, puddles: 0.8, snow: 0.2, relief: 0.8, soft: 0.1, photo: 0.45 },
   { name: 'worn asphalt', layer: 'asphalt_worn', porosity: 0.6, puddles: 0.9, snow: 0.55, relief: 0.9, soft: 0.13, photo: 0.6 },
-  { name: 'slabs', layer: 'paving_slabs', laid: 1, porosity: 0.6, puddles: 0.55, snow: 0.55, relief: 1, soft: 0, photo: 0.5 },
-  { name: 'clinker', layer: 'paving_blocks', laid: 1, porosity: 0.6, puddles: 0.6, snow: 0.5, relief: 1, soft: 0.02, photo: 0.75 },
+  { name: 'slabs', layer: 'paving_slabs', laid: 1, porosity: 0.6, puddles: 0.55, snow: 0.55, relief: 1, soft: 0, photo: 0.5, tone: 0.68 },
+  { name: 'clinker', layer: 'paving_blocks', laid: 1, porosity: 0.6, puddles: 0.6, snow: 0.5, relief: 1, soft: 0.02, photo: 0.75, tone: 0.86 },
   { name: 'cobbles', layer: 'cobblestone', laid: 1, porosity: 0.45, puddles: 0.7, snow: 0.55, relief: 1.1, soft: 0.05, photo: 0.6 },
   { name: 'gravel', layer: 'gravel_fine', porosity: 0.6, puddles: 0.8, snow: 0.85, relief: 1, soft: 0.42, photo: 0.6 },
   { name: 'dirt', layer: 'dirt', porosity: 0.9, puddles: 1, snow: 0.85, relief: 1, soft: 0.5, photo: 0.6 },
-  { name: 'kerb', layer: 'concrete', porosity: 0.6, puddles: 0, snow: 0.7, relief: 0.5, soft: 0, photo: 0 },
-  { name: 'concrete', layer: 'concrete', porosity: 0.65, puddles: 0.5, snow: 0.7, relief: 0.9, soft: 0.03, photo: 0.3 },
+  { name: 'kerb', layer: 'concrete', porosity: 0.6, puddles: 0, snow: 0.7, relief: 0.5, soft: 0, photo: 0, tone: 0.76 },
+  { name: 'concrete', layer: 'concrete', porosity: 0.65, puddles: 0.5, snow: 0.7, relief: 0.9, soft: 0.03, photo: 0.3, tone: 0.76 },
   { name: 'ballast', layer: 'ballast', porosity: 0.6, puddles: 0, snow: 0.7, relief: 1.2, soft: 0.35, photo: 0.3 },
   { name: 'steel rail', layer: 'concrete', porosity: 0, puddles: 0, snow: 0.05, relief: 0, soft: 0, photo: 0 },
   { name: 'sleepers', layer: 'concrete', porosity: 0.7, puddles: 0, snow: 0.8, relief: 1, soft: 0, photo: 0 },
@@ -58,7 +58,7 @@ export async function create(ctx) {
     const danish = ctx.areaId === 'fanoe' ? 1 : 0;
     const layerOf = uniformArray(LOOK.map((l) => Math.max(0, scans.index(l.layer))), 'float');
     const lookA = uniformArray(LOOK.map((l) => new THREE.Vector4(l.porosity, l.puddles, l.snow, l.relief)), 'vec4');
-    const lookB = uniformArray(LOOK.map((l) => new THREE.Vector4(l.laid ?? 0, l.soft, l.photo, 0)), 'vec4');
+    const lookB = uniformArray(LOOK.map((l) => new THREE.Vector4(l.laid ?? 0, l.soft, l.photo, l.tone ?? 1)), 'vec4');
     const clinker = scans.index('clinker');
     const bump = 2.2 / ctx.quality.tileSegments; // m: 7 cm on phones, 4 cm on computers
     const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
@@ -99,6 +99,9 @@ export async function create(ctx) {
       const v = strip.y;
       const w = strip.z;
       const flat = normalize(attribute('normal', 'vec3')).toVar();
+      // some of the small steps between two surfaces look into the ground: nobody can see them from there
+      const toEye = cameraPosition.sub(position);
+      flat.assign(select(abs(flat.y).lessThan(0.5).and(dot(flat, toEye).lessThan(0)), flat.negate(), flat));
       const random = kit.dither(5).toVar();
       const a = lookA.element(mat).toVar();
       const b = lookB.element(mat).toVar();
@@ -174,6 +177,8 @@ export async function create(ctx) {
       const gutter = float(1).sub(smoothstep(0.29, 0.31, kerb)).mul(step(int(mat).toFloat(), 1.5)).toVar();
       If(gutter.greaterThan(0.5), () => { layer.assign(scans.index('concrete')); });
       const s = kit.sampleScan(scans, layer, q, { regular: b.x, random: kit.dither(6), dx, dy });
+      const L = env.lightDir;
+      const own = kit.selfShade(s, select(wall, vec2(dot(L.xz, level), L.y), select(laid, vec2(dot(L.xz, eu), dot(L.xz, ev)), L.xz)), dot(L, flat)).toVar();
       const mean = scans.mean.element(int(layer)).toVar();
       // the photo's colour: hue fully, brightness only in part – it holds shadows and cars
       const ratio = photo.div(max(mean, 0.01)).toVar();
@@ -181,7 +186,7 @@ export async function create(ctx) {
       const hue = mix(vec3(1), ratio.div(bright), select(mat.equal(3), float(0.8), float(0.45))).toVar();
       hue.y.assign(min(hue.y, hue.x.add(hue.z).mul(0.505))); // paving is never green, the trees above it are
       const tint = hue.mul(clamp(bright, 0.72, 1.3)).toVar();
-      const color = s.color.mul(mix(vec3(1), clamp(tint, 0.6, 1.5), b.z.mul(seen).mul(float(1).sub(gutter)))).toVar();
+      const color = s.color.mul(mix(vec3(1), clamp(tint, 0.6, 1.5), b.z.mul(seen).mul(float(1).sub(gutter)))).mul(b.w).toVar();
       const roughness = s.roughness.toVar();
       const ao = s.ao.toVar();
       const height = s.height.toVar();
@@ -246,7 +251,8 @@ export async function create(ctx) {
       If(mat.equal(7), () => {
         const joint = line(fract(v).sub(0.5), 0.005, fv).mul(float(1).sub(smoothstep(0.02, 0.08, footprint)));
         color.mulAssign(joint.mul(-0.6).add(1).mul(kit.hash2(floor(v.add(0.5)).mul(vec2(1.7, 9.2))).x.mul(0.22).add(0.66)));
-        color.mulAssign(mix(0.62, 1, smoothstep(0.2, 0.6, flat.y.add(n2.b.mul(0.3)))));
+        // faces: the slabs of paths and squares end in the same pale concrete as their top
+        color.mulAssign(mix(n2.b.mul(0.3).add(1.15), 1, smoothstep(0.2, 0.6, flat.y.add(n2.b.mul(0.3)))));
       });
       If(mat.equal(10), () => {
         const top = smoothstep(0.7, 0.9, flat.y);
@@ -323,7 +329,7 @@ export async function create(ctx) {
       const normal = normalize(vec3(flat.x.add(bump.x), flat.y.mul(s.normal.z), flat.z.add(bump.y))).toVar();
 
       const out = kit.weather({ color: max(color, 0.004), normal, roughness, ao }, { p, height, porosity: a.x, puddles, keepSnow, distance });
-      return mat4(vec4(out.color, out.roughness), vec4(out.normal, out.ao), vec4(metal, 0, 0, 0), vec4(0));
+      return mat4(vec4(out.color, out.roughness), vec4(out.normal, out.ao), vec4(metal, own, 0, 0), vec4(0));
     })().toVar();
 
     material.colorNode = shade.element(0).xyz;
@@ -331,6 +337,7 @@ export async function create(ctx) {
     material.roughnessNode = shade.element(0).w;
     material.aoNode = shade.element(1).w;
     material.metalnessNode = shade.element(2).x;
+    material.receivedShadowNode = (shadow) => shadow.mul(shade.element(2).y);
     return material;
   }
 

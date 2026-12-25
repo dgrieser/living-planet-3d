@@ -1,6 +1,6 @@
 {
  "product": "roads",
- "created": "2026-12-25",
+ "created": "2026-12-26",
  "sources": [
   {
    "name": "GeoDanmark",
@@ -32,10 +32,10 @@
   "bridges": 14,
   "giveWayLines": 578,
   "zebraCrossings": 168,
-  "bytes": 11660747,
-  "vertices": 1505131,
-  "triangles": 1614805,
-  "largestTriangles": 94811,
+  "bytes": 12076913,
+  "vertices": 1502779,
+  "triangles": 1569558,
+  "largestTriangles": 92387,
   "chunks": 111
  }
 }
