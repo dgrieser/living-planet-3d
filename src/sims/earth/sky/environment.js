@@ -33,6 +33,8 @@ export function createEnvironment(ctx) {
       material.needsUpdate = true;
       last = '';
     },
+    /** What the layers show has changed: render again with the next frame. */
+    refresh() { last = ''; },
     /** Re-renders when the light has changed noticeably; `force` for cuts. */
     update(force = false) {
       const c = env.lightColor.value;

@@ -43,7 +43,7 @@ terrain, materials, surfaces, lamps, post, modules, stats, cut(), add()`.
 - `ctx.quality` – tier figures (`core/quality.js`); react in `setQuality(q)` where it is cheap, else read them at creation.
 - `ctx.terrain` – `heightAt(x, z)`, `heightAtLonLat(lon, lat)`, `coverAt(x, z)` on the CPU (area frame, finest loaded tile);
   `terrain.window.cover / height / normal / photo(positionWorld.xz)` in shaders: land cover (class id, field id, row direction), ground
-  height, normal + vegetation height, photo colour around the camera (zoom 17: ± 3 tiles ≈ 560 m, cover also zoom 14: ± 4.5 km).
+  height, normal + vegetation height, photo colour around the camera (zoom 17: ± 2 tiles ≈ 370 m; cover also zoom 15 to 750 m and zoom 13 to 6 km).
   `terrain.addSurface({ name, segments, accept, build(tile) → material })` draws another surface over the selected quadtree tiles
   (ground and sea do).
 - `ctx.materials.get('ground' | 'facade' | …)` – scanned surfaces as texture arrays with `index(name)`, `tile`, `mean` and `sample(layer, uv, grad)`.
@@ -61,6 +61,22 @@ terrain, materials, surfaces, lamps, post, modules, stats, cut(), add()`.
 `export function create(ctx) → { before?(tick), update?(tick), setQuality?(q), dispose(), idle?, … }` in its own file; `tick` = `{ dt, time, date, eye,
 anchor, camera, height, agl, ground, lon, lat, light, cut }`. `idle` is false while something is still loading (captures wait for it).
 Other modules are reachable through `ctx.modules.<name>` – check for null.
+
+### Ground cover (`world/grass.js`, `world/cover/`)
+
+Nothing is stored per plant. `cover/table.js` turns the date into a table: one row per land-cover class, and 16 rows per crop, because fields
+of the same crop are not sown, mown or harvested on the same day (field id → variant, the same rule as the colours in `ground.js`). A row has 32
+slots, each a plant picture with its height, stiffness and row spacing; empty slots are gaps. The CPU only picks the cells around the camera
+that are in view and have plants. The vertex shader scatters the plants of a cell, reads land cover, height and normal from `terrain.window`,
+draws a slot by chance, sets crops onto their drill lines and leaves the tramlines free. Colours come from `ground.tint`, so that the plants
+fade into the ground they stand on. Four rings: blades (≈ 8 m), cards (24 m), wider cards (`quality.grassDistance`), tall crops and reed beyond.
+
+### Landmarks (`world/landmarks.js`, `world/landmarks/`)
+
+`kit.js` is a small modelling kit (walls with real openings, towers, turned parts, slabs, beams); churches, mills, the watchtower and the ferry
+are functions that build with it. One material serves all. `landmarks.json` places them; `draws(name)` tells `buildings.js` which houses of the
+survey to leave out. Sails turn with the wind of the simulation. The ferries follow `ferry-route.json` by a timetable that is a pure function
+of the local time, so replay and time lapse show them where they belong.
 
 ## Rules for shaders (TSL)
 

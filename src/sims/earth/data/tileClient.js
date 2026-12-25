@@ -1,7 +1,7 @@
 /** Runs tile jobs in a few workers: most urgent first, a bounded number at a time per server – a slow one must not hold up the others. */
 const laneOf = (job) => (job.source.archives ? 'own' : job.source.url.slice(8, 40));
 
-export function createTileClient({ workers = Math.min(4, Math.max(2, (navigator.hardwareConcurrency ?? 4) - 2)), parallel = 10 } = {}) {
+export function createTileClient({ workers = Math.min(6, Math.max(2, (navigator.hardwareConcurrency ?? 4) - 3)), parallel = 10 } = {}) {
   const lanes = new Map(); // server → jobs running
   const pool = Array.from({ length: workers }, () => new Worker(new URL('./tileWorker.js', import.meta.url), { type: 'module' }));
   const waiting = [];

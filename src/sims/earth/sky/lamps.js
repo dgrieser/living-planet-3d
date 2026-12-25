@@ -66,7 +66,7 @@ export function createLamps(ctx) {
   grid.name = 'lamp grid';
   const light = new LampField();
   Object.assign(light, {
-    env, grid,
+    env, grid, cell: CELL, cells: CELLS, perCell: PER_CELL,
     origin: uniform(new THREE.Vector2()).setGroup(renderGroup),
     any: uniform(0).setGroup(renderGroup),
     colors: uniformArray(COLORS.map((c) => new THREE.Vector3(...c)), 'vec3'),

@@ -1,7 +1,28 @@
-/** Living Earth – mount point of the simulation. */
+/**
+ * Living Earth – mount point of the simulation: the visit from the first picture on. It owns the clock and the visitor's
+ * choices, opens an area (core/session.js) behind the curtain, flies in, and hands over from one area to the other.
+ *
+ * Query parameters: area, quality, renderer=webgl, only / without (names of MODULES), and the links of link.js.
+ */
 import * as THREE from 'three/webgpu';
-import { el } from '../../lib/ui.js';
-import { createEngine } from './core/engine.js';
+import { bindAttr } from '../../lib/i18n.js';
+import { el, createMessage, createButton } from '../../lib/ui.js';
+import { createViewPrefs } from '../../lib/prefs.js';
+import { isWebGLAvailable } from '../../lib/webgl.js';
+import { createSession } from './core/session.js';
+import { offsetPlace, course, naturalPitch } from './core/flight.js';
+import { QUALITY_IDS } from './core/quality.js';
+import { AREAS } from './data/sources.js';
+import { createClock, placeTimeZone, localDayStart, MS_PER_DAY } from './model/clock.js';
+import { topocentric, riseSet } from './model/ephemeris.js';
+import { PLACES, SPACE, findMoment, resolveMoment } from './model/moments.js';
+import { readLink, writeLink } from './link.js';
+import { createEarthPanel, WATER } from './ui/panel.js';
+import { createCurtain } from './ui/loading.js';
+import { createCaption, createTools, createStick } from './ui/overlay.js';
+import { createLabels } from './ui/labels.js';
+import { createAttribution } from './ui/attribution.js';
+import { formatInstant } from './ui/time.js';
 
 /** The parts of the world in the order they are created and updated. Each file exports `create(ctx)`. */
 const MODULES = {
@@ -19,58 +40,558 @@ const MODULES = {
   precipitation: () => import('./sky/precipitation.js'),
 };
 
-export default async function mount(container) {
-  const viewport = el('div', 'lp-sim__viewport');
-  container.append(viewport);
+const KEYS = 'sims.earth';
+const DEG = Math.PI / 180;
+
+/** What a visit starts from; not remembered. */
+const DEFAULTS = Object.freeze({
+  place: null, moment: null, /** null: the real weather of the date; a preset; or single values */ weather: null,
+  water: 'tide', waterLevel: 0, exposure: 0, mode: 'fly',
+});
+/** Remembered per visitor, see ../../lib/prefs.js. `time`: −1 not chosen yet, 0 live, else the instant (ms). */
+const VIEW_DEFAULTS = Object.freeze({ area: 'luebbecke', quality: 'auto', time: -1, fov: 55, labels: true, clouds: true, trees: true });
+
+/** Between the areas, high enough to see both: here one engine hands over to the other. */
+const HALFWAY = Object.freeze({ lat: 53.85, lon: 8.51, agl: 330000, heading: 0, pitch: -90 });
+/** Close to the other area below this height its engine takes over by itself. */
+const TAKE_OVER = Object.freeze({ distance: 14000, height: 14000 });
+const SHIFT_SECONDS = 0.13;
+const TAP_MS = 400;
+
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
+const distanceTo = (area, pose) => course(pose, AREAS[area].origin).distance;
+const placeOf = (id) => {
+  for (const [area, list] of Object.entries(PLACES)) {
+    const place = list.find((p) => p.id === id);
+    if (place) return { area, place };
+  }
+  return null;
+};
+
+export default function mount(container, meta) {
   const query = new URLSearchParams(location.search);
-  const engine = await createEngine({
-    container: viewport, area: query.get('area') ?? 'luebbecke', quality: query.get('quality') ?? 'auto', forceWebGL: query.get('renderer') === 'webgl',
-  });
+  const link = readLink(query);
+  const prefs = createViewPrefs(meta.id, VIEW_DEFAULTS);
+  const state = { ...DEFAULTS, ...prefs.values, hero: true };
+  state.area = link.area ?? (Object.hasOwn(AREAS, state.area) ? state.area : VIEW_DEFAULTS.area);
+  state.quality = [query.get('quality'), state.quality].find((q) => QUALITY_IDS.includes(q)) ?? 'auto';
+  state.fov = Math.min(90, Math.max(20, state.fov));
   const only = query.get('only')?.split(',');
   const without = query.get('without')?.split(',') ?? [];
-  const modules = {};
-  engine.modules = modules;
-  for (const [name, load] of Object.entries(MODULES)) {
-    if ((only && !only.includes(name)) || without.includes(name)) continue;
-    try {
-      modules[name] = await engine.add((await load()).create);
-    } catch (error) {
-      console.error(`earth module ${name}:`, error);
+  const parts = Object.entries(MODULES).filter(([name]) => (!only || only.includes(name)) && !without.includes(name));
+
+  const clock = createClock();
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const touch = window.matchMedia('(pointer: coarse)');
+
+  let session = null;
+  /** counts the areas opened; a visit that is no longer the current one stops at the next step */
+  let visit = 0;
+  let disposed = false;
+  /** a flight in, a cut or a change of area is under way */
+  let busy = true;
+  /** the development hook has taken over */
+  let captured = false;
+  let failed = false;
+  let lastLoss = -Infinity;
+  const shift = { now: 0, to: 0 };
+
+  // --- the page -------------------------------------------------------------------------------------------------------------
+  container.classList.add('lp-earth');
+  const viewport = el('div', 'lp-sim__viewport');
+  container.append(viewport);
+  const labels = createLabels(container, { areas: AREAS, onArea: (id) => goToArea(id) });
+  labels.visible = state.labels;
+  const attribution = createAttribution(container);
+  const caption = createCaption(container);
+  const stick = createStick(container, () => session?.controls.stick);
+  const tools = createTools(container, {
+    onNorth: () => session?.controls.flyTo({ ...session.controls.pose, heading: 0, duration: 0.9 }),
+    onZoom: (step) => session?.controls.zoomBy(step),
+    onWalk: () => toggleWalk(),
+  });
+  const veil = el('div', 'lp-earth-veil', { 'aria-hidden': 'true' });
+  container.append(veil);
+  const curtain = createCurtain(container);
+
+  // --- where and when the visitor is ------------------------------------------------------------------------------------------
+  const spot = { lat: 0, lon: 0, zone: null, key: '' };
+  /** The place whose clock and Sun the panel shows: the area, or the ground below the camera far away from it. */
+  function place() {
+    const { origin, timeZone } = AREAS[state.area];
+    const pose = session?.controls.pose;
+    const away = pose && pose.agl < 3e6 && distanceTo(state.area, pose) > 1.2e6;
+    const key = away ? `${Math.round(pose.lat)}|${Math.round(pose.lon)}` : state.area;
+    if (key !== spot.key) {
+      Object.assign(spot, away ? { lat: Math.round(pose.lat), lon: Math.round(pose.lon), zone: placeTimeZone({ lonDeg: pose.lon }) } : { ...origin, zone: placeTimeZone({ timeZone }) }, { key });
     }
+    return spot;
+  }
+  const localTime = () => formatInstant(clock.simTime, place().zone);
+
+  /** Now, or – when it is dark there – the last afternoon: a first look should not be at the night. */
+  function setStartTime() {
+    if (link.time === 'live' || (link.time === undefined && prefs.values.time === 0)) return clock.goLive();
+    const chosen = link.time ?? (prefs.values.time > 0 ? prefs.values.time : null);
+    if (chosen === null) {
+      const now = Date.now();
+      const { lat, lon, zone } = place();
+      if (topocentric('sun', new Date(now), lat, lon).altitudeDeg > 4) return clock.goLive();
+      const afternoon = (ms) => +riseSet('sun', new Date(localDayStart(ms, zone.offsetMinutes(ms))), lat, lon).set - 80 * 60000;
+      const today = afternoon(now);
+      clock.setTime(today < now ? today : afternoon(now - MS_PER_DAY));
+    } else clock.setTime(chosen);
+    clock.setPlaying(false);
+    return undefined;
   }
 
-  const euler = new THREE.Euler(0, 0, 0, 'YXZ');
-  /** Development hook: stand at a place and look. heading 0 = north, clockwise; pitch in degrees, down negative. */
-  let last = null;
-  const look = (options) => {
-    last = options;
-    place(options);
-    engine.cut();
-  };
-  const place = ({ lat, lon, agl = 1.7, height, heading = 0, pitch = 0, fov = 60, date }) => {
-    const h = height ?? engine.terrain.heightAtLonLat(lon, lat) + agl;
-    const p = engine.frame.fromLonLat(lon, lat, h);
-    engine.view.position.set(...p);
-    engine.view.quaternion.setFromEuler(euler.set((pitch * Math.PI) / 180, (-heading * Math.PI) / 180, 0));
-    if (Math.abs(p[0]) > 60000 || Math.abs(p[2]) > 60000 || h > 60000) {
-      const up = new THREE.Vector3(...p).sub(engine.view.center).normalize();
-      engine.view.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up));
-    }
-    engine.view.fov = fov;
-    if (date) engine.state.date = new Date(date);
-  };
-  look({ lat: 52.29, lon: 8.6183, agl: 300, pitch: -20, date: '2026-07-10T15:00:00Z' });
-  engine.start();
-  if (import.meta.env.DEV) {
-    const idle = () => {
-      place(last); // the ground may have come up in finer detail
-      return engine.terrain.idle && engine.materials.idle && Object.values(modules).every((m) => m?.idle !== false);
-    };
-    window.__lpEarth = { engine, modules, look, idle, THREE, ready: true };
+  // --- per frame ----------------------------------------------------------------------------------------------------------------
+  let sinceUpdate = 1;
+  let restingFor = 0;
+  function onBefore(tick) {
+    panel.time.advance(tick.dt);
+    shift.now += (shift.to - shift.now) * (1 - Math.exp(-tick.dt / SHIFT_SECONDS));
+    if (Math.abs(shift.to - shift.now) < 0.4) shift.now = shift.to;
+    if (session) session.engine.state.viewShift = shift.now;
   }
+  function onFrame(tick) {
+    if (!session) return;
+    const { engine, controls } = session;
+    labels.update(engine, viewport.clientWidth, viewport.clientHeight);
+    tools.heading(controls.pose.heading);
+    sinceUpdate += tick.dt;
+    if (sinceUpdate < 0.25) return;
+    restingFor = controls.flying || busy ? 0 : restingFor + sinceUpdate;
+    sinceUpdate = 0;
+    state.hero = engine.state.hero;
+    panel.update(session);
+    if (restingFor > 0.5 && !captured) takeOver(controls.pose);
+  }
+  /** The visitor has come down near the other area: its own engine continues from the same place. */
+  function takeOver(pose) {
+    if (pose.agl > TAKE_OVER.height) return;
+    const near = Object.keys(AREAS).find((id) => id !== state.area && distanceTo(id, pose) < TAKE_OVER.distance);
+    if (near) changeArea(near, { from: pose });
+  }
+
+  // --- opening an area ------------------------------------------------------------------------------------------------------------
+  /** Resolves when the ground around the camera has come up, or after `max` seconds. @returns {Promise<boolean>} still wanted */
+  async function ready(mine, max, from = null) {
+    const { engine } = session;
+    const start = performance.now();
+    const firstFrame = engine.stats.frame;
+    let calm = 0;
+    let most = 1;
+    while (mine === visit && !disposed && session) {
+      await wait(80);
+      const elapsed = (performance.now() - start) / 1000;
+      const pending = engine.terrain.stats.pending ?? 0;
+      most = Math.max(most, pending);
+      if (from !== null) curtain.progress(from + (0.99 - from) * Math.min(1, Math.max(1 - pending / most, 0) * Math.min(1, elapsed / 1.2)), 'ground');
+      calm = engine.stats.frame > firstFrame + 6 && session.idle ? calm + 1 : 0;
+      if (calm > 2 || elapsed > max || captured) return mine === visit && !disposed;
+    }
+    return false;
+  }
+
+  function fail(error) {
+    if (disposed || failed) return;
+    console.error('[living-earth]', error);
+    failed = true;
+    visit++;
+    session?.dispose();
+    session = null;
+    curtain.hide({ immediate: true });
+    const kind = isWebGLAvailable() ? 'loadFailed' : 'webgl';
+    const again = createButton({ labelKey: `${KEYS}.loading.retry`, variant: 'primary', onClick: () => location.reload() });
+    container.append(createMessage({ titleKey: `errors.${kind}Title`, bodyKey: `errors.${kind}Body`, actions: [again] }).el);
+  }
+  /** The picture stopped. The graphics device may just have been taken away (a phone waking up): once, start over in place. */
+  function onStopped(error) {
+    if (disposed || !session) return;
+    const pose = session.controls.pose;
+    if (performance.now() - lastLoss < 60000) {
+      fail(error);
+      return;
+    }
+    lastLoss = performance.now();
+    console.warn('[living-earth] starting over:', error.message);
+    changeArea(state.area, { from: pose });
+  }
+
+  /** Opens an area behind the curtain. @returns {Promise<number>} the number of the visit, 0 when it was given up */
+  async function open(area, picture) {
+    const mine = ++visit;
+    curtain.show({ id: area, ...AREAS[area].origin }, picture);
+    session?.dispose();
+    session = null;
+    state.area = area;
+    attribution.setArea(area);
+    labels.setArea(area);
+    panel.setArea(area);
+    let next;
+    try {
+      next = await createSession({
+        container: viewport, area, quality: state.quality, forceWebGL: query.get('renderer') === 'webgl', parts, clock, state,
+        controls: { reducedMotion: () => motion.matches, onMode, onInput },
+        cancelled: () => disposed || mine !== visit,
+        onProgress: (share, stage) => curtain.progress(share, stage),
+        onBefore, onFrame, onError: onStopped,
+      });
+    } catch (error) {
+      if (mine === visit) fail(error);
+      return 0;
+    }
+    if (!next) return 0;
+    session = next;
+    const { engine, controls } = session;
+    labels.setPlaces(session.modules.landmarks?.list);
+    const canvas = engine.renderer.domElement;
+    canvas.tabIndex = 0;
+    canvas.setAttribute('role', 'application');
+    bindAttr(canvas, { 'aria-label': `${KEYS}.tools.canvas` });
+    controls.fov = state.fov;
+    engine.state.ev = state.exposure;
+    engine.state.viewShift = shift.now = shift.to;
+    applyWeather();
+    applyView();
+    panel.sync(session);
+    if (import.meta.env.DEV) exposeHook();
+    return mine;
+  }
+  /** Shows the picture at a pose as soon as it is complete. @returns {Promise<boolean>} still wanted */
+  async function reveal(mine, pose, max = 14) {
+    const { engine, controls } = session;
+    if (!captured) {
+      stand(pose);
+      engine.state.fast = true;
+    }
+    engine.start();
+    const go = await ready(mine, max, 0.6);
+    if (!captured) engine.state.fast = false;
+    if (!go) return false;
+    if (!captured) {
+      controls.place(pose); // the ground may have come up in finer detail
+      engine.cut();
+    }
+    curtain.progress(1);
+    curtain.hide({ immediate: captured });
+    return true;
+  }
+  /** Puts the camera somewhere, on foot when that is at eye level. */
+  function stand(pose) {
+    session.controls.setMode(pose.agl < 2.5 ? 'walk' : 'fly', { move: false });
+    session.controls.place(pose);
+    session.engine.cut();
+  }
+
+  /** Where a flight into an area begins: high in the air behind the place, off to the side. */
+  const approach = (to) => ({ ...offsetPlace(to, 15000, (to.heading + 180 + 32) * DEG), agl: 5200, heading: to.heading - 24, pitch: naturalPitch(5200) / DEG });
+  const spacePose = () => ({ ...SPACE, agl: session.controls.globeHeight() });
+
+  /** A click or a tap on the picture skips the flight in; pressing alone already stops it, dragging takes over from there. */
+  function addSkip(onSkip) {
+    let press = null;
+    const down = (e) => { press = { x: e.clientX, y: e.clientY, time: e.timeStamp }; };
+    const up = (e) => {
+      if (press && e.timeStamp - press.time < TAP_MS && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 8) onSkip();
+      press = null;
+    };
+    viewport.addEventListener('pointerdown', down, true);
+    viewport.addEventListener('pointerup', up, true);
+    return () => {
+      viewport.removeEventListener('pointerdown', down, true);
+      viewport.removeEventListener('pointerup', up, true);
+    };
+  }
+
+  async function arrive() {
+    const first = PLACES[state.area][0];
+    if (link.moment) applyMoment(link.moment);
+    if (link.weather) state.weather = link.weather;
+    if (link.water !== undefined) setWater(typeof link.water === 'number' ? 'set' : link.water, link.water);
+    if (link.time !== undefined || !link.moment) setStartTime();
+    const mine = await open(state.area);
+    if (!mine) return;
+    const goal = link.pose ?? link.moment?.camera ?? first;
+    const direct = !!link.pose || !!link.moment || motion.matches;
+    if (!(await reveal(mine, direct ? goal : approach(goal))) || captured) return;
+    if (link.moment) announceMoment(link.moment);
+    else {
+      if (goal === first) state.place = first.id;
+      caption.show({ titleKey: `${KEYS}.areas.${state.area}.name`, meta: localTime, textKey: `${KEYS}.hints.${touch.matches ? 'touch' : 'mouse'}`, seconds: direct ? 9 : 14 });
+    }
+    if (!direct) {
+      const removeSkip = addSkip(() => {
+        stand(goal);
+        state.place = first.id;
+        panel.sync(session);
+      });
+      await wait(500);
+      if (mine === visit && !captured && !(await session.controls.flyTo({ ...goal, duration: 11 }))) await wait(TAP_MS);
+      removeSkip();
+    }
+    busy = false;
+    if (mine === visit) panel.sync(session);
+  }
+
+  /**
+   * Hands over to the engine of another area. Without `from` the camera first climbs to a point from which both look the same.
+   * @param {{ from?: object, to?: object, moment?: object }} way  poses; a moment cuts straight to its place
+   */
+  async function changeArea(area, { from, to, moment } = {}) {
+    if (failed) return;
+    busy = true;
+    const old = session;
+    if (!from && !moment && old) {
+      caption.hide();
+      const now = old.controls.pose;
+      old.controls.setMode('fly', { move: false });
+      if (now.agl < HALFWAY.agl * 0.7 && !motion.matches && !(await old.controls.flyTo({ ...HALFWAY, duration: 5.5 }))) {
+        busy = false; // the visitor took over
+        return;
+      }
+      if (session !== old) return;
+    }
+    const start = from ?? moment?.camera ?? (motion.matches ? to : { ...HALFWAY, ...pick(old) });
+    let picture = null;
+    if (old && !failed) {
+      old.engine.step(performance.now()); // the canvas can only be copied right after drawing
+      picture = old.engine.renderer.domElement;
+    }
+    prefs.set('area', area);
+    if (moment) applyMoment(moment);
+    const mine = await open(area, picture);
+    if (!mine || !(await reveal(mine, start))) return;
+    if (moment) announceMoment(moment);
+    else if (to) await flyToPlace(to);
+    if (mine !== visit) return;
+    busy = false;
+    panel.sync(session);
+  }
+  /** From high above the camera stays where it is. */
+  const pick = (from) => {
+    const pose = from?.controls.pose;
+    return pose && pose.agl > HALFWAY.agl * 0.7 ? { lat: pose.lat, lon: pose.lon, agl: pose.agl, heading: pose.heading, pitch: pose.pitch } : {};
+  };
+
+  // --- what the visitor can do ----------------------------------------------------------------------------------------------------
+  function onMode(mode) {
+    state.mode = mode;
+    tools.mode(mode);
+    stick.show(mode === 'walk' && touch.matches);
+    panel.sync(session);
+  }
+  function onInput() {
+    caption.hide();
+    if (state.place === null) return;
+    state.place = null;
+    panel.sync(session);
+  }
+
+  async function flyToPlace(target) {
+    const { controls } = session;
+    controls.setMode('fly', { move: false });
+    Object.assign(state, { place: target.id ?? null, moment: null });
+    panel.sync(session);
+    const title = target.id && caption.show({ titleKey: `${KEYS}.places.${target.id}`, meta: localTime, textKey: `${KEYS}.placeTexts.${target.id}` });
+    const arrived = await controls.flyTo(target);
+    if (title) caption.hide(arrived ? 7 : 0, title);
+    if (arrived && target.agl < 2.5) controls.setMode('walk', { move: false });
+    return arrived;
+  }
+  function goToPlace(id) {
+    if (!session) return;
+    if (id === 'space') {
+      flyToPlace(spacePose());
+      return;
+    }
+    const { area, place: target } = placeOf(id);
+    if (area !== state.area) changeArea(area, { to: target });
+    else flyToPlace(target);
+  }
+  function goToArea(id) {
+    if (id !== state.area) changeArea(id, { to: PLACES[id][0] });
+    else goToPlace(PLACES[id][0].id);
+  }
+
+  /** The time, the weather and the water of a moment; the camera follows separately. */
+  function applyMoment(moment) {
+    clock.setTime(resolveMoment(moment.when, AREAS[moment.area]));
+    clock.setPlaying(false);
+    panel.time.stop();
+    Object.assign(state, { moment: moment.id, place: null, weather: moment.weather, water: 'tide' });
+    applyWeather();
+  }
+  const announceMoment = (moment) => caption.show({ titleKey: `${KEYS}.moments.${moment.id}.title`, meta: localTime, textKey: `${KEYS}.moments.${moment.id}.text`, seconds: 12 });
+  /** Cuts to a moment like a film does: dark for a blink, then the new picture, still turning into place. */
+  async function playMoment(id) {
+    const moment = findMoment(id);
+    if (!session) return;
+    if (moment.area !== state.area) {
+      changeArea(moment.area, { moment });
+      return;
+    }
+    const mine = visit;
+    const { engine, controls } = session;
+    busy = true;
+    controls.cancel();
+    caption.hide();
+    veil.classList.add('is-drawn');
+    await wait(motion.matches ? 0 : 420);
+    if (mine !== visit) return;
+    applyMoment(moment);
+    const { camera } = moment;
+    stand(motion.matches ? camera : { ...camera, heading: camera.heading - 9, pitch: camera.pitch + 1.5 });
+    engine.state.fast = true;
+    panel.sync(session);
+    const go = await ready(mine, 6);
+    engine.state.fast = false;
+    veil.classList.remove('is-drawn');
+    if (!go || state.moment !== id) return;
+    announceMoment(moment);
+    if (!motion.matches) await controls.flyTo({ ...camera, duration: 7 });
+    busy = false;
+  }
+
+  function applyWeather() {
+    const weather = session?.modules.weather;
+    if (weather && (weather.override ?? null) !== state.weather) weather.setOverride(state.weather);
+  }
+  function setWeather(weather) {
+    Object.assign(state, { weather, moment: null });
+    applyWeather();
+    panel.sync(session);
+  }
+  function setWater(water, level) {
+    state.water = water;
+    if (water === 'set') state.waterLevel = Math.min(WATER.max, Math.max(WATER.min, level));
+    panel.sync(session);
+  }
+  function timeChanged() {
+    prefs.set('time', clock.live ? 0 : Math.round(clock.simTime));
+    // now means now: the real weather and the real tide
+    if (clock.live) Object.assign(state, { weather: null, water: 'tide' });
+    state.moment = null;
+    applyWeather();
+    panel.sync(session);
+  }
+  function applyView() {
+    labels.visible = state.labels;
+    for (const name of ['clouds', 'trees']) session?.modules[name]?.setVisible?.(state[name]);
+  }
+  function toggleWalk() {
+    session?.controls.setMode(state.mode === 'walk' ? 'fly' : 'walk');
+  }
+  async function share() {
+    if (!session) return;
+    const preset = typeof state.weather === 'string' ? state.weather : null;
+    const url = writeLink({
+      area: state.area, pose: session.controls.pose, time: clock.live ? 'live' : clock.simTime, weather: preset,
+      moment: state.moment && !preset ? state.moment : null, water: state.water === 'tide' ? undefined : state.water === 'drained' ? 'drained' : state.waterLevel,
+    });
+    let done = 'copied';
+    try {
+      if (touch.matches && navigator.share) {
+        await navigator.share({ url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+      done = 'failed';
+      window.history.replaceState(null, '', url);
+    }
+    caption.show({ titleKey: `${KEYS}.share.${done}`, textKey: `${KEYS}.share.${done}Text`, seconds: 6 });
+  }
+  function setQuality(quality) {
+    state.quality = quality;
+    prefs.set('quality', quality);
+    session?.engine.setQuality(quality);
+    panel.sync(session);
+  }
+  function reset() {
+    Object.assign(state, DEFAULTS);
+    prefs.set('time', VIEW_DEFAULTS.time);
+    link.time = undefined;
+    panel.time.stop();
+    setStartTime();
+    panel.setExposure(DEFAULTS.exposure);
+    panel.setFov(VIEW_DEFAULTS.fov);
+    setQuality(VIEW_DEFAULTS.quality);
+    applyWeather();
+    goToArea(state.area);
+  }
+
+  const panel = createEarthPanel({
+    container, viewport, clock, state, prefs, defaults: { ...DEFAULTS, ...VIEW_DEFAULTS }, place,
+    setViewShift(px, { animate = true } = {}) {
+      shift.to = Number.isFinite(px) ? px : 0;
+      if (!animate || motion.matches) shift.now = shift.to;
+    },
+    actions: {
+      reset, goToPlace, goToArea, playMoment, setWeather, setWater, timeChanged, toggleWalk, share, setQuality, viewChanged: applyView,
+      setExposure: (v) => { if (session) session.engine.state.ev = v; },
+      setFov: (v) => { prefs.set('fov', v); if (session) session.controls.fov = v; },
+    },
+  });
+
+  // --- development hook ---------------------------------------------------------------------------------------------------------------
+  function exposeHook() {
+    const mine = session;
+    const { engine, modules, controls } = mine;
+    let last = null;
+    let dated = false;
+    /** Stands at a place and looks: { lat, lon, agl | height, heading, pitch, fov, date }. Takes the camera, hides the page's own elements. */
+    const look = (options) => {
+      last = options;
+      if (!captured) {
+        captured = true;
+        ui(false);
+      }
+      busy = false;
+      if (options.date || !dated) {
+        clock.setTime(+new Date(options.date ?? '2026-07-10T15:00:00Z')); // without a date: a summer afternoon
+        clock.setPlaying(false);
+        dated = true;
+      }
+      controls.setMode('fly', { move: false });
+      controls.place({ fov: 60, ...options });
+      engine.start();
+      engine.cut();
+    };
+    const ui = (visible) => {
+      for (const node of container.children) if (node !== viewport) node.style.visibility = visible ? '' : 'hidden';
+      if (!visible) curtain.hide({ immediate: true });
+      shift.now = shift.to = visible ? shift.to : 0;
+    };
+    const hook = {
+      engine, modules, controls, clock, state, look, ui, THREE,
+      idle: () => {
+        if (last) controls.place({ fov: 60, ...last }); // the ground may have come up in finer detail
+        return mine.idle;
+      },
+      get busy() { return busy; },
+      ready: true,
+    };
+    window.__lpEarth = hook;
+  }
+
+  const onVisibility = () => { if (session) session.engine.state.paused = document.hidden; };
+  document.addEventListener('visibilitychange', onVisibility);
+
+  arrive();
+
   return () => {
+    disposed = true;
+    visit++;
+    document.removeEventListener('visibilitychange', onVisibility);
     delete window.__lpEarth;
-    engine.dispose();
+    session?.dispose();
+    session = null;
+    for (const part of [panel, labels, attribution, caption, stick, tools, curtain]) part.dispose();
+    veil.remove();
     viewport.remove();
+    container.classList.remove('lp-earth');
   };
 }

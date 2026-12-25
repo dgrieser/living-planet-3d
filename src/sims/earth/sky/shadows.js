@@ -10,6 +10,8 @@ import { Fn, If, float, vec2, vec3, vec4, uniform, texture, mix, smoothstep, ren
 import { temporalNoise } from '../core/noise.js';
 
 export const SHADOW_LAYER = 1;
+/** Casters on layer CASCADE_LAYER + i are drawn into cascade i only: modules that pick the detail per cascade themselves. */
+export const CASCADE_LAYER = 2;
 const MAX = 4;
 /** frames between two updates of a cascade */
 const INTERVAL = [1, 1, 3, 7];
@@ -52,6 +54,8 @@ class CascadeShadowNode extends THREE.ShadowNode {
     /** view depth up to which shadows are drawn, set by the engine */
     this.distance = 600;
     this.nearSplit = 24;
+    /** (position in the drawing frame) → light through the clouds relative to env.lightColor; set by the clouds before the first picture */
+    this.cloud = null;
   }
 
   setupRenderTarget(shadow, builder) {
@@ -78,7 +82,8 @@ class CascadeShadowNode extends THREE.ShadowNode {
     }
     const { depthTexture, cascades, env, taps, size, count } = this;
     builder.observer.hasNode = true;
-    const normal = normalWorldGeometry;
+    // plants look their shadow up along a direction of their own (leaves let light through)
+    const normal = builder.material.shadowNormalNode ?? normalWorldGeometry;
     return Fn(() => {
       const depth = positionView.z.negate().toVar();
       const value = float(1).toVar();
@@ -101,6 +106,7 @@ class CascadeShadowNode extends THREE.ShadowNode {
           value.assign(mix(cascade, value, smoothstep(uRange.z, uRange.y, depth)));
         });
       }
+      if (this.cloud) value.mulAssign(this.cloud(positionWorld));
       return vec3(value);
     })().toVar();
   }
@@ -154,7 +160,7 @@ class CascadeShadowNode extends THREE.ShadowNode {
         cam.near = 0; cam.far = depth + radius * 2 + 400;
         cam.updateProjectionMatrix();
         cam.updateMatrixWorld(true);
-        cam.layers.mask = 1 | (1 << SHADOW_LAYER);
+        cam.layers.mask = 1 | (1 << SHADOW_LAYER) | (1 << (CASCADE_LAYER + i));
         c.anchor.copy(anchor);
         const toUv = cam.coordinateSystem === THREE.WebGPUCoordinateSystem ? _bias.clone().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1) : _bias;
         c.matrix.copy(toUv).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);

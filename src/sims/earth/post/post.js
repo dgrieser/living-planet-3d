@@ -8,6 +8,9 @@ import { temporalNoise } from '../core/noise.js';
 import { createPass, createTarget } from '../core/pass.js';
 import { createTaa } from './taa.js';
 
+/** exposure at which night vision begins … is complete */
+const NIGHT_VISION = [25, 700];
+
 /** The camera as the full-screen passes see it: rays and depth without matrix inverses. */
 function createCameraNodes(reversed) {
   const u = {
@@ -150,14 +153,18 @@ export function createPost(ctx) {
       });
       // Seen from space the blue veil is held back where the view falls steeply: photographs from orbit are corrected
       // for it, and without that the land looks flat and milky. The bright rim stays.
+      const steep = float(0).toVar();
       If(inSpace.and(isSky.not()), () => {
         const n = normalize(dir.mul(distance).add(cameraPosition).sub(env.earthCenter));
-        const steep = smoothstep(0.05, 0.6, dot(n, dir).negate()).mul(smoothstep(40, 400, sky)).toVar();
+        steep.assign(smoothstep(0.05, 0.6, dot(n, dir).negate()).mul(smoothstep(40, 400, sky)));
         light.mulAssign(mix(float(1), float(0.3), steep));
         through.assign(mix(through, sqrt(through), steep));
       });
       for (const layer of layers) if (layer.sky) color.addAssign(select(isSky, layer.sky(info), vec3(0)));
       color.assign(color.mul(through).add(light));
+      info.air = light;
+      info.through = through;
+      info.steep = steep;
       for (const layer of layers) if (layer.apply) layer.apply(color, info);
 
       // ground fog: exponential in height, integrated along the ray
@@ -170,6 +177,12 @@ export function createPost(ctx) {
         const t = exp(min(tau, 60).negate());
         const glow = env.lightColor.mul(phaseHg(dot(dir, env.lightDir), 0.72)).mul(0.55).add(env.skyIrradiance.div(Math.PI).mul(0.9)).add(env.lightColor.mul(max(env.lightDir.y, 0)).mul(0.05));
         color.assign(color.mul(t).add(glow.mul(float(1).sub(t))));
+      });
+      // In dim light the eye sees with its rods: moonlit things lose their hue and turn blue, lamps and what they shine on keep theirs.
+      If(env.exposure.greaterThan(NIGHT_VISION[0]), () => {
+        const seen = dot(color, vec3(0.16, 0.55, 0.29)).toVar();
+        const rods = float(1).sub(smoothstep(Math.log2(6e-6), Math.log2(1e-3), log2(max(seen, 1e-6).div(env.exposure)))).mul(smoothstep(...NIGHT_VISION, env.exposure)).mul(0.8);
+        color.assign(mix(color, seen.mul(vec3(0.6, 0.94, 1.7)), rods));
       });
       return vec4(min(max(color, 0), 6e4), 1);
     })();
@@ -196,10 +209,35 @@ export function createPost(ctx) {
     return vec4(source.sample(screenUV).rgb.add(tent.mul(0.85)), 1);
   })());
 
+  // --- things drawn over the antialiased picture ------------------------------------------------------------------------
+  const overlays = [];
+  let overlayTarget = null;
+  const under = texture(composite.texture);
+  const copyPass = createPass('overlay ground', vec4(under.sample(screenUV).rgb, 1));
+  /** The antialiased picture with the overlays that are active, or the picture itself. */
+  function renderOverlays(resolved, camera) {
+    let active = false;
+    for (const o of overlays) if (o.active()) active = true;
+    if (!active) return resolved;
+    overlayTarget ??= createTarget('overlay', width, height);
+    overlayTarget.setSize(width, height);
+    under.value = resolved;
+    copyPass.render(renderer, overlayTarget);
+    const previous = renderer.getRenderTarget();
+    const { autoClear } = renderer;
+    renderer.autoClear = false;
+    renderer.setRenderTarget(overlayTarget);
+    for (const o of overlays) if (o.active()) renderer.render(o.scene, camera);
+    renderer.setRenderTarget(previous);
+    renderer.autoClear = autoClear;
+    return overlayTarget.texture;
+  }
+
   // --- picture --------------------------------------------------------------------------------------------------------
   const grade = {
-    bloom: uniform(0.045), contrast: uniform(1.16), saturation: uniform(1.28), vignette: uniform(0.16), sharpen: uniform(0.35),
+    bloom: uniform(0.045), contrast: uniform(1.16), saturation: uniform(1.2), vignette: uniform(0.16), sharpen: uniform(0.35),
     fade: uniform(1), // 0 black … 1 picture, for cuts
+    balance: uniform(new THREE.Vector3(1, 1, 1)), // white balance, set in render()
   };
   const picture = texture(composite.texture);
   const bloomNode = texture(upTargets[0].texture);
@@ -236,7 +274,7 @@ export function createPost(ctx) {
     c.assign(mix(c, bloomNode.sample(uv).rgb.div(LEVELS * 0.62), grade.bloom));
     const q = uv.sub(0.5);
     c.mulAssign(float(1).sub(dot(q, q).mul(grade.vignette).mul(2)));
-    const display = toSrgb(saturate(agx(c))).toVar();
+    const display = toSrgb(saturate(agx(c.mul(grade.balance)))).toVar();
     // one bit of noise hides the banding of dark skies
     const grain = temporalNoise(env, 2).sub(0.5).div(255);
     return vec4(display.add(grain).mul(grade.fade), 1);
@@ -250,7 +288,9 @@ export function createPost(ctx) {
     get size() { return { width, height }; },
     /**
      * Hooks into the composite pass. sky(info) → radiance added behind the air on sky pixels;
-     * apply(color, info) modifies `color` (a TSL var) after the air. info: { dir, distance (m), isSky, uv, noise, mu, depth }
+     * apply(color, info) modifies `color` (a TSL var) after the air. info: { dir, distance (m), isSky, uv, noise, mu, depth };
+     * in apply() also `air` and `through`, the light and transmittance of the air in front of the scene, and `steep`, 0 … 1 how far
+     * the blue veil was held back in the view from space
      */
     addLayer(layer) {
       layers.push(layer);
@@ -258,6 +298,12 @@ export function createPost(ctx) {
       compositePass?.dispose();
       compositePass = null;
     },
+    /**
+     * A scene drawn over the picture after the temporal antialiasing (which would wipe out what is thin and fast) and before
+     * the bloom: rain, snow, lightning. Its materials blend, bring their own soft edges and compare their depth with depthNode.
+     * @param {{ scene: THREE.Scene, active: () => boolean }} overlay
+     */
+    addOverlay(overlay) { overlays.push(overlay); },
     setQuality(q) { quality = q; },
     setSize(w, h) {
       if (w === width && h === height) return;
@@ -285,6 +331,10 @@ export function createPost(ctx) {
       cam.u.jitter.value.set((2 * jitter[0]) / width, (-2 * jitter[1]) / height);
     },
     render(camera, eye) {
+      // three wavelengths stand for the whole spectrum: in twilight, seen through the ozone, that turns the blue hour violet
+      const sun = env.sunDir.value.y;
+      const dusk = THREE.MathUtils.smoothstep(sun, -0.24, -0.08) * (1 - THREE.MathUtils.smoothstep(sun, -0.02, 0.09));
+      grade.balance.value.set(1 - 0.07 * dusk, 1 + 0.1 * dusk, 1 - 0.07 * dusk);
       compositePass ??= createPass('composite', buildComposite());
       steps.value = quality.aerialSteps;
       aoOn.value = quality.ao ? 1 : 0;
@@ -292,7 +342,7 @@ export function createPost(ctx) {
       for (const layer of layers) layer.before?.(renderer);
       compositePass.render(renderer, composite);
       taa.render(camera, eye);
-      const resolved = taa.texture;
+      const resolved = renderOverlays(taa.texture, camera);
       down.forEach((target, i) => {
         source.value = i ? down[i - 1].texture : resolved;
         step.value.set(1 / (i ? down[i - 1].width : width), 1 / (i ? down[i - 1].height : height));
@@ -309,7 +359,8 @@ export function createPost(ctx) {
       finalPass.render(renderer, null);
     },
     dispose() {
-      for (const p of [aoPass, compositePass, downPass, upPass, finalPass]) p?.dispose();
+      for (const p of [aoPass, compositePass, copyPass, downPass, upPass, finalPass]) p?.dispose();
+      overlayTarget?.dispose();
       for (const t of [scene, composite, aoTarget, ...down, ...upTargets]) t.dispose();
       taa.dispose();
     },

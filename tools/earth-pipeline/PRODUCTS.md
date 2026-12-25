@@ -19,7 +19,7 @@ Contract between the pipeline (Python, `tools/earth-pipeline/`) and the client (
 
 | File | Zooms | Content |
 |---|---|---|
-| `height.pmtiles` | 13–16 everywhere in the box, 17 in the focus zones | 259² lossless WebP: H (land *and* sea floor, bare earth), B = vegetation height |
+| `height.pmtiles` (13–16), `height-17.pmtiles` | 13–16 everywhere in the box, 17 in the focus zones | 259² lossless WebP: H (land *and* sea floor, bare earth), B = vegetation height |
 | `class.pmtiles` | 13–17 (17 = 0.37 m px in the whole box; sea-only tiles may stop at 14) | 512² lossless WebP: class id, field id, row direction. Lower zooms by majority |
 | `ortho.pmtiles` (split into `ortho-<n>.pmtiles` if > 48 MB, listed in `ortho.json`) | 13–17 everywhere on land, 18 focus zones, 19 village / town cores; open water ≤ 15 | 512² WebP photo, colour-calibrated |
 
@@ -35,7 +35,7 @@ Per building `b…` (length N):
 | Section | Type | Meaning |
 |---|---|---|
 | `bx`, `bz` | f32 | origin (footprint centroid), chunk-relative |
-| `by` | f32 | base height: lowest terrain under the footprint |
+| `by` | f32 | base height: lowest terrain under the footprint, as area-frame y (the Earth's curvature is in it) |
 | `bGroundMax` | f32 | highest terrain under the footprint |
 | `bEave`, `bRidge` | f32 | mean eave and top height above `by` |
 | `bStyle` | u8 | 0 generic · 1 detached house · 2 row / semi-detached house · 3 apartment block · 4 old town plaster · 5 half-timbered (Fachwerk) · 6 farmhouse · 7 barn / shed · 8 garage / carport / hut · 9 commercial hall / industry · 10 office / public / school · 11 shop / supermarket · 12 church · 13 tower / chimney / silo · 14 greenhouse · 15 Fanø skipper house (long, low, brick, hipped or half-hipped) · 16 summer house (wood) · 17 hotel / holiday flats · 18 windmill · 19 station / harbour building · 20 roof only (canopy) |
@@ -50,11 +50,16 @@ Per building `b…` (length N):
 | `bFlags` | u8 | 1 measured wall colour · 2 measured roof colour · 4 register material · 8 heated (chimney) · 16 landmark drawn by its own model |
 | `bFirstSurf`, `bSurfCount` | u32, u16 | its surfaces |
 
-Per surface `s…`: `sKind` u8 (0 wall · 1 pitched roof · 2 flat roof · 3 party wall shared with a neighbour, no windows),
+Per surface `s…`: `sKind` u8 (0 wall · 1 pitched roof · 2 flat roof · 3 party wall shared with a neighbour, no windows · 4 underside and edge of an overhanging roof),
 `sColor` u8×3 (sRGB, roofs: mean of the orthophoto without shadow; walls: 0,0,0 = use the building colour), `sFirstRing` u32,
 `sRingCount` u8. Per ring: `rFirstVert` u32, `rCount` u16 (not closed; first ring outer, the rest holes). Vertices
 `v` i16×3 in **2 cm** relative to the building origin `(bx, by, bz)`. Rings are planar and **counter-clockwise seen from
 outside** (outward normal by the right-hand rule in the x-east / y-up / z-south frame). Walls reach down to `by` − 0.5 m.
+Optional (Fanø, seen by the laser scanner): chimneys with `cOwner` u32 (building) and `cTop` f32×3 (middle of the top, relative to the building origin).
+
+## `photo-means.json`
+
+`{ "classes": { "<class id>": [r, g, b] } }`: mean linear colour of each land-cover class in the aerial photos (`steps/photo_means.py`).
 
 ## `trees/<cx>_<cz>.bin.gz`
 
@@ -68,10 +73,21 @@ Surfaces that lie on the terrain with crisp edges: carriageways, pavements, kerb
 meta: `{ "version": 1, "vertices": V, "triangles": T }`. `px`, `pz` f32 (chunk-relative), `py` f32, `pu`, `pv` f32 (metres: v along
 the road, u across from the left edge; squares: metres in x/z), `pw` f32 (total width at the vertex, 0 for areas), `pMat` u8
 (0 asphalt road · 1 worn asphalt · 2 concrete slabs pavement · 3 clinker / block paving · 4 historic cobbles · 5 gravel · 6 dirt /
-sand path · 7 kerb stone · 8 concrete · 9 rail ballast · 10 steel rail · 11 sleepers · 12 wooden boardwalk · 13 grass verge track),
-`pMark` u8 (lane markings: 0 none · 1 dashed centre line · 2 solid centre line · 3 dashed centre + edge lines · 4 zebra crossing ·
-5 parking bays · 6 cycle lane), `pn` i8×3 (normal), `index` u32×3T. Roads lie 3 cm above the terrain, kerbs are 10 cm high with a
-visible vertical face, every outer edge has a skirt 35 cm down so nothing shows under it.
+sand path · 7 kerb stone · 8 concrete · 9 rail ballast · 10 steel rail · 11 sleepers · 12 wooden boardwalk · 13 grass verge track ·
+14 painted metal: bridge railings), `pMark` u8 (lane markings: 0 none · 1 dashed centre line · 2 solid centre line · 3 dashed centre +
+edge lines · 4 zebra crossing · 5 parking bays · 6 cycle lane · 7 give-way line · 8 stop line), `pn` i8×3 (normal), `pEdge` u8×4 (what
+lies beyond the left and right edge of the strip: open left, open right, kerb left, kerb right, 0–255; areas with `pw` = 0: x = 255 on a
+free sloping rim), `index` u32×3T. Roads lie 3 cm above the terrain, kerbs are 10 cm high with a visible vertical face, free edges slope
+down over 22 cm, every outer edge has a skirt 35 cm down so nothing shows under it.
+Where the coordinates mean something else: give-way lines `pv` = 0 … 0.55 m from the line's front edge, `pu` from the left kerb seen
+towards the junction; parking `pu` = distance from the aisle, `pv` along it, `pw` = 5; pavements and kerbs `pu` = distance from the
+kerb, `pv` along the road.
+`roads/index.json`: `{ "chunks": ["<cx>_<cz>", …], "count": triangles }`. `roads.meta.json`: sources, lengths, bridges.
+
+## `ferry-route.json` (Fanø)
+
+Centre line of the ferry Nordby–Esbjerg: `{ "points": [[x, z], …], "length": m, "berths": [{ "name", "x", "z", "heading" }] }`, area frame,
+headings in degrees clockwise from north, pointing from the berth along the route.
 
 ## `water.bin.gz` (one file per area)
 
@@ -81,11 +97,18 @@ lakes and canals, draped ribbons for streams.
 
 ## `props.bin.gz` (one file per area, area frame)
 
-Points: `kind` u8, `x`, `y`, `z`, `rot` f32 (radians clockwise from north), `scale` f32, `variant` u8. Lines: `lKind` u8, `lFirst` u32, `lCount` u16,
-`lHeight` f32, `lVariant` u8, vertices `lx`, `ly`, `lz` f32. Kind tables are in the bundle's meta: `pointKinds`, `lineKinds` (names).
-Point kinds: `street_lamp, bench, bin, traffic_sign, traffic_light, bus_shelter, bollard, post_box, info_board, flagpole, mast, power_tower,
-power_pole, wind_turbine, statue, fountain, playground, picnic_table, manhole, boulder, beach_marker, buoy, boat, table_set, christmas_tree, bicycle_stand`.
-Line kinds: `fence_wood, fence_wire, fence_metal, wall_brick, wall_stone, hedge, power_line, guard_rail, dike_edge, groyne`.
+Points: `kind` u8, `x`, `y`, `z`, `rot` f32, `scale` f32, `variant` u8, `label` i16 (−1 = none, otherwise index into the meta's `labels`). Lines: `lKind` u8,
+`lFirst` u32, `lCount` u16, `lHeight` f32, `lVariant` u8, vertices `lx`, `ly`, `lz` f32. Points and lines are sorted by kind, then by cells of 256 m.
+The meta holds the tables: `pointKinds`, `lineKinds`, `variants` (names per kind), `scale` (what `scale` means per kind), `points` and `lineRanges`
+(`{ kind: [first, count] }`), `powerArms`, `labels`.
+
+- `rot`: radians clockwise from north, the way the front looks. Signs face the driver, lamps lean over the road, towers and poles of overhead
+  lines stand along the line, gates along the road.
+- `scale`: total height (lamps, flagpoles, masts, towers, poles, trees, gravestones, statues, markers, buoys), hub height of a wind turbine (its `variant` is the
+  rotor's diameter in metres), length (boats, bicycle stands), width (gates), diameter (boulders, fountains), otherwise 1.
+- `y` is the ground, or the baked road or pavement the thing stands on. `ly` is the ground, for `power_line` the height of the lowest cross-arm;
+  `powerArms` gives per variant the arms as `[height above the lowest, offsets of the conductors]`.
+- `labels`: town, stop and street names (`"A\nB"`: two plates, `rot` along street A), speed limits, characters of the lights at sea.
 
 ## `landmarks.json`
 
@@ -93,6 +116,46 @@ Line kinds: `fence_wood, fence_wire, fence_metal, wall_brick, wall_stone, hedge,
 
 ## `materials/`
 
-`ground-albedo.webp` / `ground-normal.webp` …: see `materials/materials.json` (written by the materials step): for every material name of
-`classes.json` plus the facade, roof, bark and leaf sets: files, layer order, tile size in metres, mean albedo.
-Albedo RGB sRGB + height in A; normal maps: RG = tangent normal x, y (OpenGL, y up), B = roughness, A = ambient occlusion.
+`materials.json` (steps `materials.py`, `materials_foliage.py`) lists the sets `ground`, `facade` (walls and roofs), `bark`, `leaves` (twig cards
+per tree species), `plants` (ground cover, crops, flowers) and `litter`: layer order, files, tile size in metres, mean albedo, sources; `use` maps
+the material codes of roads, walls and roofs to layers, `leaves.species` the tree species to leaf, bark and winter-twig layers.
+Every layer is a pair of 1024² WebPs, `<set>/<name>_a.webp` and `<set>/<name>_n.webp`. Alpha always holds data: decode with `premultiplyAlpha: 'none'`.
+
+| Sets | `_a` | `_n` |
+|---|---|---|
+| ground, facade, bark | albedo RGB sRGB, A = height | RG = tangent normal x, y (OpenGL, y up), B = roughness, A = ambient occlusion |
+| leaves, plants, litter | albedo RGB sRGB, A = coverage | RG = card normal x, y, B = light transmission, A = ambient occlusion |
+
+Cards: every layer has `cells` – `rect` (x, y, width, height as fractions **from the top left** of the image), `size` in metres, `pivot` (attachment
+point from the left / bottom of the cell).
+
+## `global/` – the planet away from the hero areas
+
+Steps `steps/global_layers.py` (all of it) and `steps/global_height.py`. All rasters are plate carrée – column 0 at 180° W, row 0 at 90° N – unless noted.
+
+- **`global.json`** – manifest: `layers` (files), `dayOfYear` of the four pictures, `height`: `{ file, encoding, maxZoom: 5, rows: { zoom: [y0, y1] },
+  region: { maxZoom: 9, bbox: [W, S, E, N], tiles: { zoom: [x0, x1, y0, y1] } } }` (inclusive tile ranges; the bbox is that of z6–8).
+
+- **`height.pmtiles`** – land *and* sea floor, metres above mean sea level. Same grid as the hero height tiles (259² corner-registered
+  lossless WebP, one border sample) but **Terrarium encoding**: `H = R·256 + G + B/256 − 32768`. `B & 1` = covered by the **sea** (adds 4 mm to H:
+  ignore it or mask it). Polders, marshes and lakes below 0 m do **not** have the flag: do not flood them. No vegetation channel.
+  | Zooms | Tiles | Source |
+  |---|---|---|
+  | 0–5 | the whole world; z5 only rows 8–23 (± 66.5°), z4 only rows 2–13 (± 79.2°) – beyond, use the parent, it is already finer than z5 at the equator | GEBCO_2026 |
+  | 6–8 | x 32–34, y 19–21 at z6 and all their children: 0–16.9° E, 48.9–58.8° N | Mapterhorn on land, EMODnet 2024 at sea |
+  | 9 | x 256–275, y 153–173: 0–14.1° E, 49.8–58.4° N | same |
+
+  Missing tiles → parent. The archive's metadata repeats this (`rows`, `regions`). Mercator ends at ± 85.05°: the caps are the client's
+  (north: sea ice over −4000 m, south: ice at about +2800 m). Heights are rounded to steps that follow the relief (1 m … 128 m at z0–5, 0.25 m … 16 m
+  at z6–9): for shading and silhouettes, not for measuring.
+- **`day-jan.webp`, `day-apr.webp`, `day-jul.webp`, `day-oct.webp`** – 4096 × 2048, sRGB surface colour in the middle of that month (blend the two around the
+  date), without clouds, atmosphere, relief shading or sun glint. Land and lakes: Blue Marble NG, graded. Sea: measured ocean colour. Snow and sea ice are in the picture.
+- **`water.webp`** – 4096 × 2048 grey, linear: area fraction of water (sea, lakes, rivers) → sun glint. Ice shelves are land.
+- **`ice.webp`** – 4096 × 2048 grey, linear: sea-ice concentration, a 2 × 2 atlas of 2048 × 1024 maps (top: Jan, Apr; bottom: Jul, Oct). Glint = `water · (1 − ice)`.
+- **`night.webp`** – 4096 × 2048 grey, sRGB-encoded relative radiance of city lights (tint it yourself, ≈ 2700–4000 K).
+- **`clouds.webp`** – 4096 × 2048 grey, linear opacity of one real cloud situation, fallback for live clouds.
+- **`stars.bin.gz`** – LPB: `dir` f32×3N unit vectors, `mag`, `bv` f32×N, `hr` u16×N (Harvard Revised number), brightest first, ≤ 6.5 mag. Frame: equatorial J2000,
+  x → RA 0h, y → RA 6h, z → north celestial pole.
+- **`moon.webp`** – 1024 × 512 sRGB, relative albedo (scale to a mean of 0.12), selenographic 0° in the middle, east to the right.
+- **`milkyway.webp`** – 2048 × 1024 sRGB, diffuse light of the Milky Way in **equatorial J2000**, seen from inside: `u = 0.5 − RA/360°` (mod 1, so RA grows to the *left*),
+  `v = (90° − Dec)/180°` from the top. Linear value × 1/`scale` (meta) = the source's relative radiance. Bright stars are not in it.

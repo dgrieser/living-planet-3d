@@ -178,7 +178,9 @@ export function createAtmosphere({ renderer, env, quality }) {
     const cSun = dot(unit, u.sun);
     const cMoon = dot(unit, u.moon);
     const pr = vec2(rayleighPhase(cSun), rayleighPhase(cMoon)).toVar();
-    const pm = vec2(miePhase(cSun), miePhase(cMoon)).toVar();
+    // the Moon's aureole is flattened: the eye, unlike a long exposure, hardly sees it
+    const moonLobe = miePhase(cMoon);
+    const pm = vec2(miePhase(cSun), moonLobe.div(moonLobe.div(0.26).add(1))).toVar();
     const previous = float(0).toVar();
     const originR = u.ground.add(height);
     const upDot = dot(origin, dir).div(originR);

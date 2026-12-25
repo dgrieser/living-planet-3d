@@ -1,0 +1,100 @@
+/**
+ * One visit to an area: its engine with the parts of the world, the camera controls and the water level. The clock and
+ * the visitor's choices live longer than that and are handed in.
+ */
+import { createEngine } from './engine.js';
+import { createControls } from './controls.js';
+import { createFanoeWater } from '../data/fanoeWater.js';
+
+/** m – the sea withdraws from the flats and the channels between the islands */
+const DRAINED = -60;
+/** s – how fast the sea follows: the tide at once, a hand on the slider or the plug more slowly */
+const FOLLOW = { tide: 0.35, set: 0.5, drained: 1.6 };
+
+/**
+ * @param {object} opts
+ * @param {HTMLElement} opts.container
+ * @param {string} opts.area
+ * @param {string} opts.quality
+ * @param {boolean} opts.forceWebGL
+ * @param {Array<[string, () => Promise<{ create: Function }>]>} opts.parts  modules in the order they are created
+ * @param {object} opts.clock  model/clock.js
+ * @param {{ water: 'tide'|'set'|'drained', waterLevel: number }} opts.state
+ * @param {object} opts.controls  options of createControls()
+ * @param {() => boolean} opts.cancelled  true when nobody waits for the result any more
+ * @param {(share: number, stage: string) => void} opts.onProgress
+ * @param {(tick: object) => void} opts.onBefore  start of a frame, before the camera moves
+ * @param {(tick: object) => void} opts.onFrame  the camera of the frame is set
+ * @param {(error: Error) => void} opts.onError  the picture stopped for good
+ * @returns {Promise<object|null>} null when cancelled
+ */
+export async function createSession({ container, area, quality, forceWebGL, parts, clock, state, controls: controlOptions, cancelled, onProgress, onBefore, onFrame, onError }) {
+  onProgress(0.06, 'engine');
+  const engine = await createEngine({ container, area, quality, forceWebGL, onError });
+  if (cancelled()) {
+    engine.dispose();
+    return null;
+  }
+  engine.renderer.onDeviceLost = (info) => onError(new Error(`${info.api} device lost: ${info.message}`));
+  const controls = createControls(engine, controlOptions);
+  const water = area === 'fanoe' ? createFanoeWater({}) : null;
+  const { env } = engine;
+  const date = new Date(clock.simTime);
+  engine.state.date = date;
+
+  function followSea(tick) {
+    if (!water) return;
+    const ms = clock.simTime;
+    water.update(ms, { allowFetch: clock.effectiveRate <= 3600 });
+    const wanted = state.water === 'tide' ? water.level(ms).level : state.water === 'drained' ? DRAINED : state.waterLevel;
+    const k = tick.cut ? 1 : 1 - Math.exp(-tick.dt / FOLLOW[state.water]);
+    env.seaLevel.value += (wanted - env.seaLevel.value) * k;
+  }
+
+  await engine.add(() => ({
+    before(tick) {
+      if (engine.state.date !== date) {
+        // somebody set another date (captures): the clock follows and stands still
+        clock.setTime(+engine.state.date);
+        clock.setPlaying(false);
+      }
+      onBefore(tick);
+      clock.tick(tick.dt);
+      date.setTime(clock.simTime);
+      engine.state.date = tick.date = date;
+      followSea(tick);
+      controls.before(tick);
+    },
+    update: onFrame,
+  }));
+
+  const modules = {};
+  engine.modules = modules;
+  for (const [i, [name, load]] of parts.entries()) {
+    onProgress(0.3 + 0.3 * (i / parts.length), 'world');
+    try {
+      modules[name] = await engine.add((await load()).create);
+    } catch (error) {
+      console.error(`earth module ${name}:`, error);
+    }
+    if (cancelled()) break;
+  }
+
+  const session = {
+    area, engine, modules, controls, water,
+    /** Is everything around the camera loaded? */
+    get idle() {
+      return engine.terrain.idle && engine.materials.idle && Object.values(modules).every((m) => m?.idle !== false);
+    },
+    dispose() {
+      controls.dispose();
+      water?.dispose();
+      engine.dispose();
+    },
+  };
+  if (cancelled()) {
+    session.dispose();
+    return null;
+  }
+  return session;
+}

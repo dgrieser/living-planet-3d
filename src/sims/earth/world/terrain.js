@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  Fn, float, int, ivec2, vec2, vec3, vec4, uniform, texture, attribute, varying, floor, fract, mix, normalize, cross, dot, max, sqrt, select, renderGroup, clamp, mod, step, positionWorld,
+  Fn, If, float, int, ivec2, vec2, vec3, vec4, uniform, texture, attribute, varying, floor, fract, mix, normalize, cross, dot, max, sqrt, select, renderGroup, clamp, mod, step, positionWorld,
 } from 'three/tsl';
 import { createLayerPool } from '../core/layers.js';
 import { createTileClient } from '../data/tileClient.js';
@@ -26,7 +26,7 @@ const FAR_ZOOM = 14; // deepest zoom away from the hero areas
 const NEAR_ZOOM = 19;
 const STRIDE = 20; // floats per instance
 /** Windows of tiles the shaders can address: zoom and radius in tiles. */
-export const WINDOWS = Object.freeze([{ zoom: 17, radius: 3 }, { zoom: 14, radius: 3 }]);
+export const WINDOWS = Object.freeze([{ zoom: 17, radius: 2 }, { zoom: 15, radius: 1 }, { zoom: 13, radius: 2 }]);
 const WINDOW = 8;
 
 const key = (z, x, y) => `${z}/${x}/${y}`;
@@ -290,11 +290,12 @@ export function createTerrain(ctx, sources) {
     const coarser = seen ? 1 : d < 400 ? 2 : 5;
     const wantsSplit = node.z < maxZoomOf(node.z, node.x, node.y) && (node.size * view.focal) / d > PHOTO * quality.tileError * coarser;
     // A tile without data of its own shows its ancestor's, so splitting never has to wait. A few levels are loaded before
-    // everything else, so that there always is an ancestor; then what is drawn, near first; then the levels in between
-    // (needed when the camera moves away).
-    const priority = d / node.size + (seen ? 0 : 4) + (wantsSplit ? (KEY_ZOOMS.has(node.z) ? node.z * 0.1 - 20 : 6) : 0);
-    request(node, 'height', priority);
-    request(node, 'photo', priority + 0.4);
+    // everything else, so that there always is an ancestor; then what is drawn, near first.
+    const priority = d / node.size + (seen ? 0 : 4) + (wantsSplit ? node.z * 0.1 - 20 : 0);
+    if (!wantsSplit || KEY_ZOOMS.has(node.z)) {
+      request(node, 'height', priority);
+      request(node, 'photo', priority + 0.4);
+    }
     if (wantsSplit) {
       node.children ??= [0, 1, 2, 3].map((k) => getNode(node.z + 1, node.x * 2 + (k & 1), node.y * 2 + (k >> 1)));
       for (const child of node.children) visit(child, view);
@@ -437,14 +438,19 @@ export function createTerrain(ctx, sources) {
      * `offset` (tile fractions) lets callers jitter the lookup.
      */
     cover: Fn(([xz]) => {
-      const near = lookup(xz, 0);
-      const a = near.load(0).toVar();
-      const far = lookup(xz, 1);
-      const b = far.load(0).toVar();
-      const useNear = near.inside.and(a.x.greaterThanEqual(0));
-      const entry = select(useNear, a, b).toVar();
-      const uv = select(useNear, near.uv, far.uv);
-      const known = useNear.or(far.inside.and(b.x.greaterThanEqual(0)));
+      const entry = vec4(-1).toVar();
+      const uv = vec2(0).toVar();
+      // finest window that has the place
+      const from = (level) => {
+        const w = lookup(xz, level);
+        const e = w.load(0).toVar();
+        If(w.inside.and(e.x.greaterThanEqual(0)), () => {
+          entry.assign(e);
+          uv.assign(w.uv);
+        }).Else(() => { if (level + 1 < windows.length) from(level + 1); });
+      };
+      from(0);
+      const known = entry.x.greaterThanEqual(0);
       const texel = ivec2(clamp(uvOf(entry, uv).mul(PHOTO), 0, PHOTO - 1));
       const c = texture(pools.cover.texture).load(texel).depth(int(max(entry.x, 0)));
       return select(known, vec4(c.r.mul(255).add(0.5).floor(), c.g.mul(255).add(0.5).floor(), c.b, 1), vec4(0, 0, 0, 0));
@@ -489,7 +495,7 @@ export function createTerrain(ctx, sources) {
       const k = `${anchor.x},${anchor.z}`;
       if (w.fitKey !== k) {
         w.fitKey = k;
-        const h = l ? 4000 : 800;
+        const h = [700, 1800, 9000][l];
         const o = at(0, 0);
         const px = at(h, 0), mx = at(-h, 0), pz = at(0, h), mz = at(0, -h), pp = at(h, h);
         w.base = [Math.floor(o[0]), Math.floor(o[1])];

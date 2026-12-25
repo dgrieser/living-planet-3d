@@ -7,6 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { bodyEcef, eqjToEcefMatrix, moonPhase } from '../model/ephemeris.js';
 import { transmittanceToSpace } from './atmosphere.js';
+import { EXTINCTION, MID_DEPTH, THIN } from './cloudNoise.js';
 
 const SUN_KLUX = 128;
 const FULL_MOON_KLUX = 0.00027;
@@ -85,16 +86,24 @@ export function createLight(ctx) {
       moon.transmittance = transmittanceToSpace(h, muMoon, haze);
       const moonE0 = FULL_MOON_KLUX * phase.fraction ** 2.2;
 
+      // the clouds: how much of the sky they close, how much light comes through them
       const cover = env.cloudCover.value;
-      const overcast = Math.min(1, cover.x + cover.y * 0.7 + cover.z * 0.15);
+      const overcast = (1 - (1 - cover.x) * (1 - cover.y * 0.85) * (1 - cover.z * 0.15)) * (1 - spaceBlend);
       const direct = (1 - 0.97 * smooth(0.55, 1, overcast));
+      const deck = Math.max(250, env.cloudTop.value - env.cloudBase.value) * 0.55 * mix(...EXTINCTION, env.cloudType.value);
+      const passed = 1 / (1 + THIN * (Math.min(cover.x * 1.05, 1) ** 2 * Math.min(deck, 90) + cover.y ** 2 * MID_DEPTH * 1.6 + 3));
+      const eClouds = SUN_KLUX * sun.transmittance[1] * Math.max(0, muSun) * passed + skyKlux(sun.altitude) * passed * 0.8;
       const eSun = SUN_KLUX * sun.transmittance[1] * Math.max(0, muSun) * direct;
-      const eSky = skyKlux(sun.altitude) * (1 + 0.8 * smooth(0.2, 0.7, overcast) - 1.15 * smooth(0.7, 1, overcast));
+      const eSky = mix(skyKlux(sun.altitude) * (1 + 0.8 * smooth(0.2, 0.7, overcast)), eClouds, smooth(0.6, 1, overcast));
       const eMoon = moonE0 * moon.transmittance[1] * Math.max(0, muMoon) * direct;
       env.night.value = 1 - smooth(-5, 0.5, sun.altitude - overcast * 2);
       const total = eSun + eSky + eMoon + night + (ctx.lamps?.level ?? 0) * env.night.value;
       // from space the picture is exposed for the daylit side
-      const target = Math.log(mix(Math.min(MAX_EXPOSURE, exposureFor(total)), exposureFor(100) * 0.9, spaceBlend)) + ev * Math.LN2;
+      // a low Sun lights the sky around it and everything upright far more than the level ground measured here
+      const lowSun = smooth(-7, -1, sun.altitude) * (1 - smooth(8, 26, sun.altitude)) * (1 - smooth(0.6, 1, overcast));
+      // overcast days look dull, fresh snow needs a shorter exposure, a moonlit night stays deep blue
+      const dull = (1 - 0.38 * smooth(0.7, 1, overcast) * (1 - env.night.value)) * (1 - 0.3 * smooth(0.004, 0.05, env.snow.value)) * (1 - 0.3 * smooth(0.00001, 0.0001, eMoon) * env.night.value);
+      const target = Math.log(mix(Math.min(MAX_EXPOSURE, exposureFor(total) * dull * (1 - 0.52 * lowSun)), exposureFor(100) * 0.9, spaceBlend)) + ev * Math.LN2;
       adapted = adapted && dt < 1 ? adapted + (target - adapted) * (1 - Math.exp(-dt / 0.7)) : target;
       const exposure = Math.exp(adapted);
 
@@ -114,9 +123,10 @@ export function createLight(ctx) {
       // hue of the sky light: blue under a clear sky, grey when overcast, dim at night
       const low = 1 - smooth(-3, 12, sun.altitude);
       const grey = smooth(0.3, 0.95, overcast);
-      const ek = (eSky + night) * exposure;
+      // clouds throw the towns' light back
+      const ek = (eSky + night * (1 + overcast * 2.5)) * exposure;
       env.skyIrradiance.value.setRGB(ek * mix(0.72 + low * 0.1, 0.96, grey), ek * mix(0.98 - low * 0.02, 1, grey), ek * mix(1.5, 1.08, grey));
-      return { eSun, eSky, eMoon, total };
+      return { eSun, eSky, eMoon, total, /** the clouds' mean dimming contained in lightColor */ direct };
     },
   };
 }

@@ -16,3 +16,4 @@ osmium
 trimesh
 DracoPy
 requests
+lxml

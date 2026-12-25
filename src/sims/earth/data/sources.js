@@ -44,25 +44,25 @@ const exists = async (url) => {
 export async function createSources(areaId) {
   const area = areas[areaId];
   const base = absolute(`${DATA_URL}${areaId}/`);
-  const [ortho, global, hasHeight, hasCover] = await Promise.all([
-    json(`${base}ortho.json`), json(absolute(`${DATA_URL}global/global.json`)), exists(`${base}height.pmtiles`), exists(`${base}class.pmtiles`),
+  const [heights, ortho, global, hasHeight, hasCover] = await Promise.all([
+    json(`${base}height.meta.json`), json(`${base}ortho.json`), json(absolute(`${DATA_URL}global/height.meta.json`)), exists(`${base}height.pmtiles`), exists(`${base}class.pmtiles`),
   ]);
   const photoFiles = ortho?.files ?? ortho?.archives ?? ['ortho.pmtiles'];
   const hero = {
-    height: { archives: [`${base}height.pmtiles`], encoding: 'lp' },
+    height: { archives: (heights?.files ?? ['height.pmtiles']).map((f) => base + f), encoding: 'lp' },
     photo: { archives: photoFiles.map((f) => `${base}${typeof f === 'string' ? f : f.file ?? f.name}`) },
     cover: { archives: [`${base}class.pmtiles`] },
   };
   const hasPhoto = await exists(hero.photo.archives[0]);
-  const world = global?.height ? { archives: [absolute(`${DATA_URL}global/height.pmtiles`)], encoding: 'terrarium' } : null;
-  const region = global?.height?.region ?? null; // { zoom: [min, max], x/y ranges per zoom are answered by the archive }
+  const world = global ? { archives: [absolute(`${DATA_URL}global/height.pmtiles`)], encoding: 'terrarium' } : null;
+  const regions = global?.stats?.regions ?? []; // zooms 6 – 9 exist only around the North Sea
   return {
     area, base,
     isHero: (z, x, y) => inArea(area, z, x, y),
     height(z, x, y) {
       if (inArea(area, z, x, y)) return hasHeight ? (z <= 17 ? hero.height : null) : z <= 16 ? MAPTERHORN : null;
       if (world && z <= 5) return world;
-      if (world && region && z <= region.maxZoom && inRegion(region, z, x, y)) return world;
+      if (world && regions.some((r) => inRegion(r, z, x, y))) return world;
       return z <= 12 ? MAPTERHORN : null;
     },
     photo(z, x, y) {
@@ -77,6 +77,6 @@ function inRegion(region, z, x, y) {
   const n = 2 ** z;
   const lon = ((x + 0.5) / n) * 360 - 180;
   const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / n))) * 180) / Math.PI;
-  const [w, s, e, t] = region.bbox;
-  return lon > w && lon < e && lat > s && lat < t;
+  const [w, s, e, t] = region.bounds;
+  return z >= region.minZoom && z <= region.maxZoom && lon > w && lon < e && lat > s && lat < t;
 }

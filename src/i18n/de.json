@@ -1154,131 +1154,252 @@
     },
     "earth": {
       "title": "Lebendige Erde",
-      "description": "Die echte Erde vom All bis zum Boden: Gelände und Meeresboden, jahreszeitliche Bilder, Schnee, Meereis, Stadtlichter und das Wetter – Wolken nach Satellit verortet, Regen, Schnee, Nebel und Wind –, Lübbecke und Fanø im Meterdetail mit Gebäuden, Bäumen und der Tide im Wattenmeer, Sonne, Mond und Himmel jedes Augenblicks. In Arbeit (Meilenstein M6).",
-      "controls": {
-        "time": "Tageszeit",
+      "description": "Die echte Erde, aus dem All bis vor die Haustür: Geh durch die Altstadt von Lübbecke und über den Strand der dänischen Insel Fanø, zu jeder Stunde an jedem Tag, im Licht, im Wetter und bei der Tide dieses Augenblicks.",
+      "areas": {
+        "luebbecke": {
+          "name": "Lübbecke",
+          "position": "Ostwestfalen · {lat}° N, {lon}° O"
+        },
+        "space": {
+          "name": "Aus dem All"
+        },
+        "fanoe": {
+          "name": "Fanø",
+          "position": "Dänisches Wattenmeer · {lat}° N, {lon}° O"
+        }
+      },
+      "loading": {
+        "label": "Ladefortschritt",
+        "start": "Die Reise beginnt …",
+        "engine": "Das Licht geht an …",
+        "world": "Häuser und Bäume entstehen …",
+        "ground": "Der Boden nimmt Gestalt an …",
+        "retry": "Neu laden"
+      },
+      "time": {
+        "day": "Uhrzeit",
         "date": "Datum",
-        "rate": "Zeitraffer",
+        "dateField": "Datum auswählen",
         "play": "Zeit laufen lassen",
         "pause": "Zeit anhalten",
-        "now": "Zurück zu jetzt (live)",
-        "place": "Ort",
-        "camera": "Kameraansichten",
-        "quality": "Qualität",
-        "seaLevel": "Wasserstand",
-        "seaLevelReset": "Zurück zum echten Meeresspiegel",
-        "walk": "Hier gehen",
-        "walkStop": "Gehen beenden"
+        "live": "Live",
+        "liveHint": "Live: genau jetzt, mit dem Wetter und der Tide von heute",
+        "today": "Zurück zu heute",
+        "playYear": "Das Jahr vorbeiziehen lassen",
+        "pauseYear": "Das Jahr anhalten",
+        "rate": "Tempo der Zeit",
+        "rates": {
+          "real": "1×",
+          "minute": "1 min/s",
+          "tenMinutes": "10 min/s",
+          "hour": "1 h/s"
+        },
+        "sunriseAt": "Aufgang {time}",
+        "sunsetAt": "Untergang {time}"
       },
-      "rates": {
-        "realtime": "Echtzeit (1×)",
-        "minute": "1 Minute pro Sekunde",
-        "tide": "Gezeiten: 30 Minuten pro Sekunde",
-        "day": "1 Tag pro Sekunde",
-        "season": "1 Monat pro Sekunde"
+      "sections": {
+        "places": "Orte",
+        "moments": "Augenblicke",
+        "weather": "Wetter",
+        "more": "Wetter, Kamera & Qualität"
       },
       "places": {
-        "globe": "Globus",
-        "luebbecke": "Lübbecke",
-        "fanoe": "Fanø"
+        "space": "Erde aus dem All",
+        "oldTown": "Über der Altstadt",
+        "market": "Marktplatz",
+        "reineberg": "Reineberg",
+        "wurzelbrink": "Wurzelbrink",
+        "beechForest": "Buchenwald",
+        "canal": "Mittellandkanal",
+        "moor": "Großes Torfmoor",
+        "beach": "Strand",
+        "sonderho": "Sønderho",
+        "mill": "Mühle",
+        "harbour": "Hafen Nordby",
+        "paelebjerg": "Pælebjerg",
+        "southTip": "Südspitze",
+        "islandView": "Die ganze Insel"
       },
-      "views": {
-        "globe": "Ganze Erde",
-        "europe": "Europa",
-        "luebbeckeOverview": "Stadt und Kamm",
-        "reineberg": "Vom Reineberg",
-        "wurzelbrink": "Den Kamm entlang",
-        "fanoeOverview": "Insel und Watt",
-        "nordby": "Hafen Nordby",
-        "sonderho": "Sønderho"
+      "placeTexts": {
+        "space": "Lübbecke und Fanø sind markiert. Tippe auf einen Namen und flieg hinunter.",
+        "oldTown": "Die Stadt am Fuß des Wiehengebirges, wo die Norddeutsche Tiefebene beginnt.",
+        "market": "Das Herz der Stadt mit dem Alten Rathaus und der St.-Andreas-Kirche.",
+        "reineberg": "Hier stand einst eine Burg. Darunter liegen die Stadt und das weite flache Land.",
+        "wurzelbrink": "Auf dem Kamm des Wiehengebirges, der letzten Höhe vor dem Meer.",
+        "beechForest": "Hohe Buchen am Nordhang. Anfang Mai fällt noch viel Licht bis auf den Waldboden.",
+        "canal": "Die längste künstliche Wasserstraße Deutschlands verbindet das Rheinland mit der Elbe.",
+        "moor": "Das größte Hochmoor Nordrhein-Westfalens, nach Jahrhunderten des Torfstichs wiedervernässt.",
+        "beach": "So breit und so fest ist der Sand, dass hier einst Autorennen gefahren wurden.",
+        "sonderho": "Reetgedeckte Kapitänshäuser, alle mit der schmalen Seite zum Westwind.",
+        "mill": "Die Holländermühle von Sønderho aus dem Jahr 1895.",
+        "harbour": "Hier legt nach zwölf Minuten die Fähre aus Esbjerg an.",
+        "paelebjerg": "Die höchste Düne der Insel. Mit 21 Metern ist sie hier schon ein Berg.",
+        "southTip": "Hinter den letzten Dünen löst sich die Insel in Sandbänke und Priele auf.",
+        "islandView": "Sechzehn Kilometer Insel: auf der einen Seite die Nordsee, auf der anderen das Watt."
+      },
+      "moments": {
+        "marketEvening": {
+          "title": "Sommerabend am Markt",
+          "text": "Die letzte Sonne auf den Giebeln. Noch ist es hell, noch ist es warm."
+        },
+        "ridgeDawn": {
+          "title": "Nebel im Tal",
+          "text": "Oktober, kurz nach Sonnenaufgang: Kalte Luft hat sich in der Ebene gesammelt, nur der Kamm liegt frei."
+        },
+        "beechMay": {
+          "title": "Buchenwald im Mai",
+          "text": "Ein paar Tage lang sind die Blätter so zart, dass der ganze Wald grün leuchtet."
+        },
+        "rapeseed": {
+          "title": "Rapsblüte",
+          "text": "In der zweiten Maiwoche wird die Ebene gelb, bis hin zum Gebirge."
+        },
+        "moorMist": {
+          "title": "Morgennebel im Moor",
+          "text": "Eine klare Septembernacht hat den nassen Boden ausgekühlt. Der Nebel hält eine Stunde, länger nicht."
+        },
+        "firstSnow": {
+          "title": "Erster Schnee",
+          "text": "Dezember, halb fünf am Nachmittag. Die Laternen gehen an, und es beginnt zu schneien."
+        },
+        "winterStars": {
+          "title": "Wintersterne",
+          "text": "Neumond im Januar. Orion steht über dem dunklen Kamm des Wiehengebirges."
+        },
+        "beachSunset": {
+          "title": "Abend bei Ebbe",
+          "text": "Das Meer hat sich zurückgezogen, und im nassen Sand spiegelt sich der Himmel."
+        },
+        "stormSurge": {
+          "title": "Sturmflut, 5. Dezember 2013",
+          "text": "Orkan Xaver drückt die Nordsee ins Wattenmeer. Diesen Wasserstand hat der Pegel in Esbjerg Stunde für Stunde gemessen."
+        },
+        "heather": {
+          "title": "Heideblüte",
+          "text": "Drei Wochen lang färbt sich die Heide hinter den Dünen violett."
+        },
+        "sonderhoLanes": {
+          "title": "Morgen in Sønderho",
+          "text": "Sandwege zwischen Reetdächern, fast so, wie die Kapitäne sie hinterlassen haben."
+        },
+        "millAutumn": {
+          "title": "Die Mühle im Herbst",
+          "text": "Tiefes Licht, klare Luft, und der Wind kommt direkt vom Meer."
+        },
+        "harbourNight": {
+          "title": "Blaue Stunde am Hafen",
+          "text": "Eben hat es aufgehört zu regnen. Drüben gehen die Lichter von Esbjerg an."
+        },
+        "sealBank": {
+          "title": "Wo die Seehunde ruhen",
+          "text": "Zweimal am Tag tauchen südlich der Insel die Sandbänke aus dem Meer auf."
+        }
+      },
+      "hints": {
+        "touch": "Ziehen bewegt dich, zwei Finger bringen dich näher heran, doppeltes Tippen lässt dich landen.",
+        "mouse": "Ziehen bewegt dich, das Mausrad bringt dich näher heran, mit der rechten Taste siehst du dich um, ein Doppelklick lässt dich landen."
+      },
+      "water": {
+        "level": "Wasserstand",
+        "tide": "Zurück zur echten Tide",
+        "drain": "Meer ablassen",
+        "refill": "Meer zurückholen",
+        "rising": "steigt",
+        "falling": "fällt",
+        "source": {
+          "observed": "gemessen in Esbjerg",
+          "predicted": "Vorhersage des DMI",
+          "model": "berechnet"
+        }
+      },
+      "weather": {
+        "real": "Echtes Wetter",
+        "clear": "Wolkenlos",
+        "fair": "Heiter",
+        "cumulus": "Haufenwolken",
+        "overcast": "Bedeckt",
+        "rain": "Regen",
+        "storm": "Sturm",
+        "thunderstorm": "Gewitter",
+        "fog": "Nebel",
+        "snow": "Schnee",
+        "blizzard": "Schneesturm"
+      },
+      "weatherSource": {
+        "live": "Open-Meteo, aktuell",
+        "archive": "Archiv von Open-Meteo",
+        "forecast": "Vorhersage von Open-Meteo",
+        "climate": "typisch für das Datum",
+        "manual": "von Hand eingestellt"
+      },
+      "conditions": {
+        "clear": "wolkenlos",
+        "fair": "heiter",
+        "partlyCloudy": "wolkig",
+        "cloudy": "stark bewölkt",
+        "overcast": "bedeckt",
+        "fog": "Nebel",
+        "drizzle": "Nieselregen",
+        "rain": "Regen",
+        "heavyRain": "starker Regen",
+        "sleet": "Schneeregen",
+        "snow": "Schneefall",
+        "blizzard": "Schneesturm",
+        "thunderstorm": "Gewitter"
+      },
+      "controls": {
+        "walk": "Zu Fuß gehen",
+        "fly": "Fliegen",
+        "share": "Ansicht teilen",
+        "exposure": "Helligkeit",
+        "fov": "Bildwinkel",
+        "quality": "Bildqualität",
+        "labels": "Ortsnamen",
+        "clouds": "Wolken",
+        "trees": "Bäume"
       },
       "quality": {
         "auto": "Auto",
         "low": "Niedrig",
+        "medium": "Mittel",
         "high": "Hoch",
         "ultra": "Ultra"
       },
-      "sections": {
-        "more": "Kamera, Qualität & Ansicht",
-        "view": "Anzeigen"
+      "share": {
+        "copied": "Link kopiert",
+        "copiedText": "Er führt genau zu dieser Ansicht, zu dieser Zeit und bei diesem Wetter.",
+        "failed": "Der Link steht in der Adresszeile",
+        "failedText": "Dein Browser hat das Kopieren nicht erlaubt. Kopiere die Adresse, um die Ansicht zu teilen."
       },
-      "view": {
-        "atmosphere": "Atmosphäre (Himmel und Dunst)",
-        "stars": "Sterne",
-        "moon": "Mond",
-        "labels": "Ortsnamen",
-        "depthTint": "Tiefenfarben am Meeresboden",
-        "snowIce": "Schnee und Meereis des Datums",
-        "lights": "Stadtlichter bei Nacht",
-        "clouds": "Wolken (Wettermodell)",
-        "weather": "Regen, Schnee und Nebel",
-        "buildings": "Gebäude",
-        "trees": "Bäume (Laserscan NRW)"
+      "tools": {
+        "label": "Kamera",
+        "north": "Nach Norden ausrichten",
+        "closer": "Näher heran",
+        "away": "Weiter weg",
+        "walk": "Landen und zu Fuß gehen",
+        "fly": "Abheben",
+        "stick": "Gehen: in die gewünschte Richtung schieben",
+        "canvas": "Landschaft. Bewegen mit den Pfeiltasten oder W, A, S, D, steigen und sinken mit E und Q, zoomen mit Plus und Minus, schneller mit gedrückter Umschalttaste."
       },
       "readout": {
-        "localTime": "Ortszeit, Bildmitte",
-        "modes": {
-          "live": "Live",
-          "replay": "Rückblick",
-          "forecast": "Vorhersage",
-          "climatology": "Klimatologie"
-        },
-        "modeHints": {
-          "live": "Der Himmel genau dieses Augenblicks. Wetter, Wasser und Schnee kommen in späteren Meilensteinen dazu.",
-          "replay": "Ein Augenblick in der Vergangenheit: Sonne, Mond und Himmel stimmen für ihn genau.",
-          "forecast": "Im Vorhersagezeitraum der Wettermodelle – die Wetterebenen kommen in späteren Meilensteinen dazu.",
-          "climatology": "Jenseits aller Daten: Die Astronomie bleibt exakt, das Wetter wird typisch für das Datum sein – nicht beobachtet."
-        },
-        "place": "Bildmitte",
-        "ground": "Geländehöhe",
-        "altitude": "Kamera über Grund",
+        "localTime": "Ortszeit",
         "sun": "Sonne",
-        "sunUp": "{alt}° hoch, Azimut {az}°",
-        "sunDown": "{alt}° unter dem Horizont, Azimut {az}°",
-        "sunriseSunset": "Sonnenaufgang / -untergang",
-        "polarDay": "Polartag – die Sonne geht nicht unter",
-        "polarNight": "Polarnacht – die Sonne geht nicht auf",
+        "above": "{angle}° hoch im {direction}",
+        "below": "{angle}° unter dem Horizont",
         "moon": "Mond",
-        "moonValue": "{phase}, {lit} % beleuchtet, {alt}° hoch",
-        "renderer": "Renderer",
-        "webgpu": "WebGPU",
-        "webgl2": "WebGL 2 (Ausweichlösung)",
-        "aboveSea": "{h} m über dem Meeresspiegel",
-        "belowSea": "{h} m unter dem Meeresspiegel",
-        "clouds": "Wolken",
-        "cloudsValue": "GFS-Lauf {run} UTC, +{step} h",
-        "cloudsNone": "Keine Wetterdaten für dieses Datum (GFS ab 2021)",
-        "cloudsLoading": "Wettermodell wird geladen …",
-        "cloudsOff": "Ausgeblendet",
-        "cloudsSatellite": "{model} · verortet von Meteosat {time} UTC",
+        "moonValue": "{phase}, zu {lit} % beleuchtet",
         "weather": "Wetter",
-        "weatherValue": "{temp} °C · Wind {dir} {wind} m/s · {precip} · {vis}",
-        "weatherNone": "Keine Wetterdaten für dieses Datum (GFS ab 2021)",
-        "weatherZoom": "Für das Wetter vor Ort näher als 150 km heranzoomen",
-        "visibilityGood": "Sicht über 10 km",
-        "visibilityKm": "Sicht {km} km",
-        "precip": {
-          "dry": "trocken",
-          "lightRain": "leichter Regen",
-          "rain": "Regen, {rate} mm/h",
-          "heavyRain": "starker Regen, {rate} mm/h",
-          "lightSnow": "leichter Schneefall",
-          "snow": "Schneefall",
-          "heavySnow": "starker Schneefall",
-          "sleet": "Schneeregen"
-        },
-        "water": "Wasserstand, Fanø",
-        "waterValue": "{level} m, {trend} · {source} · {next}",
-        "waterElsewhere": "Vorerst nur um Fanø (anderswo mittlerer Meeresspiegel)",
-        "rising": "steigend",
-        "falling": "fallend",
-        "nextHigh": "Hochwasser {time}",
-        "nextLow": "Niedrigwasser {time}",
-        "waterSource": {
-          "observed": "Pegel Esbjerg (DMI)",
-          "predicted": "DMI-Vorhersage",
-          "model": "Gezeitenmodell"
-        }
+        "weatherValue": "{temperature} °C, {condition}",
+        "wind": "Wind",
+        "windValue": "{speed} km/h aus {direction}",
+        "clouds": "Bewölkung",
+        "water": "Wasserstand",
+        "waterValue": "{level} m, {trend} ({source})",
+        "waterByHand": "{level} m, von Hand eingestellt",
+        "nextWater": "Nächste Tiden",
+        "nextWaterValue": "Hochwasser {high}, Niedrigwasser {low}",
+        "camera": "Höhe über Grund",
+        "source": "Wetterdaten"
       },
       "moonPhases": {
         "new": "Neumond",
@@ -1291,162 +1412,69 @@
         "waningCrescent": "abnehmende Sichel"
       },
       "compass": {
-        "N": "N",
-        "NE": "NO",
-        "E": "O",
-        "SE": "SO",
-        "S": "S",
-        "SW": "SW",
-        "W": "W",
-        "NW": "NW"
+        "N": "Norden",
+        "NE": "Nordosten",
+        "E": "Osten",
+        "SE": "Südosten",
+        "S": "Süden",
+        "SW": "Südwesten",
+        "W": "Westen",
+        "NW": "Nordwesten"
       },
-      "hemisphere": {
-        "north": "N",
-        "south": "S",
-        "east": "O",
-        "west": "W"
-      },
-      "provenance": {
-        "measured": "gemessen",
-        "modelled": "modelliert",
-        "generated": "generiert"
-      },
-      "attribution": {
-        "sources": "Datenquellen",
-        "title": "Datenquellen und Lizenzen",
-        "licence": "Lizenz",
-        "close": "Schließen"
+      "legend": {
+        "measured": "Gemessen: Gelände, Umrisse und Dächer der Häuser, Standorte der Bäume, der Pegel in Esbjerg",
+        "modelled": "Berechnet: Sonne, Mond und Sterne, Licht und Luft, Wetter, Jahreszeiten",
+        "invented": "Passend erfunden: Fassaden, Äste und Blätter, einzelne Wolken und Wellen"
       },
       "info": {
-        "title": "Woher kennt ein digitaler Zwilling die Welt?",
+        "title": "Zwei Orte, tausend Augenblicke",
         "body": [
-          "Jedes Pixel dieser Erde gehört zu einer von drei Arten. Gemessen: Das Gelände stammt aus Radar- und Laservermessungen, die Farben von den Sentinel-2-Satelliten, die jeden Ort der Erde alle paar Tage fotografieren. Modelliert: Wo Sonne und Mond in jedem Augenblick stehen und wie sich Sonnenlicht in der Luft streut, folgt aus der Physik – mit einem Fehler weit unter dem, was das Auge sieht; wo die Wolken liegen, stammt aus einem Wettermodell. Generiert: Was niemand gemessen hat – hier die Sterne und die Form jeder kleinen Wolke, später ein einzelnes Blatt –, wird passend zu den Messdaten erzeugt.",
-          "Messdaten sind immer eine Momentaufnahme: Das Satellitenbild ist ein wolkenfreies Mosaik eines ganzen Jahres, das Geländemodell wurde in einem bestimmten Jahr beflogen. Ein digitaler Zwilling bringt sie auf eine gemeinsame Uhr, damit Licht, Himmel und – in späteren Meilensteinen – Wetter, Gezeiten, Schnee und Laub zum selben Augenblick gehören.",
-          "Manches kann nie exakt sein: Kein Instrument hält fest, wo jede kleine Wolke oder jeder Regentropfen ist. Das Wetter des Zwillings wird den Beobachtungen in deren Maßstab entsprechen – dem Gitter eines Wettermodells, einem Radarpixel – und den Rest so ergänzen, dass er stimmig aussieht, ohne vorzugeben, gemessen zu sein."
+          "Lübbecke liegt dort, wo die letzten Hügel enden und die Norddeutsche Tiefebene beginnt. Fanø liegt dort, wo das Land ganz aufhört und zweimal am Tag für ein paar Stunden das Meer übernimmt. Knapp 350 Kilometer trennen die beiden, und beide sind Orte, die man auswendig kennen kann. Darum sind sie hier: nicht weil sie berühmt wären, sondern weil sich jede Gasse, jede Hecke und jede Düne von der nächsten unterscheidet.",
+          "Einen Ort macht nicht nur seine Gestalt aus, sondern auch sein Augenblick. Die Sonne steht nie lange an derselben Stelle, die Buchen werden innerhalb einer Woche grün, eine kalte Nacht füllt das Tal mit Nebel, und ein Sturm verschiebt den Strand. Deshalb kannst du hier nicht nur umhergehen, sondern auch an der Uhr drehen: zu einem Morgen im Mai, zur Sturmflut im Dezember 2013 oder einfach zu jetzt.",
+          "Lass die Zeit mit zehn Minuten pro Sekunde laufen und sieh zu, wie die Schatten über den Marktplatz wandern oder wie die Flut in die Priele vor Sønderho steigt. Das Schönste hier ist langsam."
         ]
       },
       "model": {
-        "title": "Modellkarte – was hier echt ist",
+        "title": "Was ist hier echt?",
         "body": [
-          "Dies ist Meilenstein M6, das Wetter. Noch fehlen Felder und Hecken, die Jahreszeiten von Laub und Feldern und Schnee am Boden – sie kommen in späteren Meilensteinen des Plans (docs/earth-sim).",
-          "Gelände: Höhenkacheln von Mapterhorn (Copernicus-DEM, verschmolzen mit nationalen Modellen). In den beiden Heldengebieten kommen sie mit etwa 0,7 m pro Pixel aus dem 1-m-DGM1 von NRW (Laserscan vom Februar 2023) und dem 0,4-m-DHM Dänemarks, anderswo mit etwa 19 m. Lübbeckes Höhen stimmen mit dem DGM1 des Landes auf 3 cm überein (im Mittel 0,001 m). Dort liegen sie mit den nationalen Bezugsflächen (GCG2016 für Lübbecke, DVR90 für Fanø) statt des globalen EGM2008, das um 0,2–0,3 m abweicht, auf dem Ellipsoid. Auf dem Meer übernimmt das GEBCO_2026-Gitter (450 m; aus dem Orbit eine 30-km-Kopie, die mit der Seite ausgeliefert wird). Nur etwa ein Viertel des Meeresbodens ist von Schiffen vermessen, der Rest aus Satelliten-Altimetrie vorhergesagt.",
-          "Gebäude: in Nordrhein-Westfalen die LoD2-Modelle des Landes – jedes Gebäude, die Dachformen an den Laserscan von 2023 angepasst (±1 m), gestreamt von Geobasis NRW und auf unser Gelände gesetzt; ein Klick zeigt Nutzung und Adresse aus dem Liegenschaftskataster (ALKIS). Auf Fanø stammen die Grundrisse aus OpenStreetMap; Höhen und Dächer werden aus den Merkmalen oder typischen Werten erzeugt (Satteldächer auf kleinen rechteckigen Häusern, Flachdächer auf allem anderen, auch auf L-förmigen Häusern). Wände und Dächer haben noch keine Fotos: Ihre Farben werden aus Dachform, Höhe oder Gebäudeart erzeugt, die Fenster sind ein Muster, und nach der Dämmerung leuchtet etwa die Hälfte davon. Gebäude werfen noch keine Schatten.",
-          "Bäume: In Nordrhein-Westfalen wird jeder Baum des Oberflächenmodells des Landes (Laserscan 2023, Bildkorrelation 2024) rund um die Kamera gefunden – Standort, Höhe und Kronenbreite aus den Kronenhöhen, Nadel- oder Laubbaum aus den Color-Infrarot-Fotos vom März 2025, wenn nur Nadelbäume grün sind. Die Baumformen sind generiert, nur zwei Formen (Laub- und Nadelbaum). Laubbäume folgen einem festen Kalender für das Tiefland – Blätter ab Mitte April, Herbstfarben im Oktober, im Winter kahl –, noch nicht dem Wetter des Jahres. Die Bäume wiegen sich in einem Wind, der noch nicht der echte ist. Das Wiehengebirge hat weite Kahlflächen, wo die Fichten in den Dürrejahren nach 2018 abgestorben sind – sie sind echt. Fanø hat noch keine Bäume: Seine Punktwolke braucht einen Zugangsschlüssel.",
-          "Wasser: Um Fanø hebt und senkt sich das Meer mit der echten Tide – der DMI-Pegel in Esbjerg für jeden vergangenen Augenblick seit 2001 (samt Sturmfluten), die DMI-Vorhersagen für die Zukunft und ein daran angepasstes Gezeitenmodell für alles andere (Hoch- und Niedrigwasser auf 9 cm und meist auf 10 Minuten wie bei DMI). Die Watten fallen bei Niedrigwasser trocken: Ihre Höhen stammen aus dem Meeresbodenmodell EMODnet (115 m), kleine Priele fehlen daher; das ganze Wattenmeer hebt und senkt sich gleichzeitig, während die echte Tide die inneren Watten bis zu einer Stunde später erreicht. Das Wasser ist dort trüb und grünbraun; kleine generierte Wellen und Schaum spielen auf der Oberfläche – noch nicht der echte Seegang, keine Brandung, keine Strömung. Anderswo bleibt das Meer beim mittleren Meeresspiegel.",
-          "Wasserstand: Sinkt das Meer, zeigt der freigelegte Boden seine wichtigsten Sedimente nach Tiefe – Sand auf dem Schelf, Schlamm am Hang, heller Kalkschlamm auf den Mittelozeanischen Rücken oberhalb von etwa 4,5 km, brauner Tiefseeton in den Becken – oder Tiefenfarben mit 1000-m-Linien. Dieses Farbschema ist eine Verallgemeinerung, keine Karte der echten Sedimente, und das Relief des Meeresbodens ist fünffach überhöht schattiert, damit seine sanften Hänge sichtbar werden. Die Meeresoberfläche wird auf dem Meeresboden selbst gezeichnet; aus den Höhen dieser Ansicht stimmt das, mit dem Ozean von M5 wird daraus eine echte Oberfläche.",
-          "Bilder: aus der Ferne NASAs Blue Marble, ein wolkenfreies Komposit je Monat (2004), überblendet zwischen den beiden Monaten um das Datum; näher EOX Sentinel-2 cloudless 2025 mit etwa 10 m, ein Mosaik eines ganzen Jahres ohne Jahreszeit. Über Nordrhein-Westfalen übernehmen die Orthofotos des Landes – 10 cm, in Lübbecke südlich von etwa 52,31° N am 8. März 2024 unbelaubt beflogen, nördlich davon am 1. Mai 2024 belaubt, was als Naht zu sehen ist. Fanø behält die 10-m-Bilder: Die dänischen 12,5-cm-Orthofotos brauchen einen Zugangsschlüssel (eine Datenanfrage des Plans). Die Orthofotos werden auf die Farben des Sentinel-2-Mosaiks gebracht (so wie fotografiert sind sie heller, mit einem blauen Dunstschleier), und nah am Boden werden beide etwas aufgehellt, weil das Mosaik dunkler ist als der echte Boden. Nah am Boden verhindert ein wenig generierte Textur, dass die Pixel des Fotos als Kacheln erscheinen. Schnee ist die monatliche Schneebedeckung von MODIS/Terra im Monat des Datums (ab 2000), Meereis die AMSR-E/AMSR2-Konzentration des Tages (2002–2025, mit einer Lücke 2011/12). Daten außerhalb dieser Reihen zeigen denselben Monat oder Tag des nächstgelegenen Jahres – eine Klimatologie, nicht das echte Datum.",
-          "Wetter: das Modell GFS der NOAA in 0,25° (etwa 28 km), aus dem Lauf wenige Stunden vor dem Augenblick – zurück bis Januar 2021 – oder der jüngsten Vorhersage bis 16 Tage voraus: Bedeckung durch tiefe, mittelhohe und hohe Wolken, die Wolkenuntergrenze, konvektive Bewölkung, Niederschlagsrate und -art, Wind in 10 m, Temperatur in 2 m und Sichtweite. Über Europa, Nordafrika und dem Atlantik sagen Wolkenmaske und Wolkenoberkante von Meteosat (EUMETSAT, alle 15 Minuten seit September 2020), wo die Wolken wirklich waren: Wo der Satellit klaren Himmel sah, wird die Bewölkung des Modells ausgedünnt, wo er Wolken sah, wird die Modellschicht bis zur beobachteten Oberkante aufgefüllt. Innerhalb dieser Bedeckung ist jede einzelne Wolke generiert – Rauschen, geformt nach Wolkenart: Schichten, Haufenwolken, Türme, wo hochreichende Konvektion regnet, Zirren –, die großen Muster sind also echt, die Wolken darin plausibel, keine Fotos. Nahe am Boden sind die Wolken volumetrisch, mit Sonnenlicht durch die Wolke, Schatten am Boden und Regenschleiern unter regnenden Wolkenbasen; aus dem All sind es dünne Schalen. Unter Wolken beleuchten der Himmel und das durch die Wolke nach unten gestreute Sonnenlicht den Boden (eine Zwei-Strom-Abschätzung: etwa 40 % durch eine Stratusdecke). Die Kameraansichten von Lübbecke und Fanø gehen unter eine tiefe Wolkendecke, wenn sie den Ort verdecken würde, und die Belichtung folgt dem Licht nah am Boden wie ein Auge, das sich anpasst – nur teilweise, damit ein trüber Tag dunkler wirkt als ein sonniger. Regen und Schnee fallen rund um die Kamera, wo das Modell unter Wolken Niederschlag hat, der Boden wird nass dunkler und glänzt, Nebel folgt der Sichtweite des Modells, Bäume und Wellen bewegen sich mit seinem Wind. Wind und Temperatur in der Anzeige sind auf die echte Geländehöhe gegenüber dem glatten Modellgelände korrigiert (eine leichte Regionalisierung – die Windfelder von Stadt und Kamm brauchen Strömungssimulationen, noch nicht gebaut). Stadtlichter: NASA Black Marble 2016.",
-          "Sonne und Mond: Astronomy Engine, geprüft gegen JPL Horizons für Lübbecke und Nordby – auf 0,1′ für die Sonne und 0,2′ für den Mond genau, Sonnenauf- und -untergang auf 30 Sekunden (npm run check:earth). Himmel: eine eigene physikalisch basierte Atmosphäre – Einfachstreuung an Luft (Rayleigh), Aerosol (Mie) und Ozon, Mehrfachstreuung nur genähert, daher ist der Himmel kurz nach Sonnenuntergang etwas zu dunkel. Sterne: generiert, sie drehen sich richtig mit dem Himmel; der Mond ohne Oberflächentextur.",
-          "In dieser Arbeitsstufe werden die Daten von den öffentlichen Diensten der Anbieter gestreamt; der Quellenstreifen nennt, was zu sehen ist, die Schaltfläche daneben alle Quellen und ihre Lizenzen."
+          "Gemessen. Das Gelände stammt aus Laserscans der deutschen und dänischen Vermessungsämter, mit mindestens einem Höhenwert pro Meter. Umrisse, Höhen und Dachformen der Häuser kommen aus amtlichen Registern und 3D-Stadtmodellen. Die Bäume um Lübbecke stehen dort, wo der Laser eine Krone gefunden hat, und sind so hoch, wie er sie gemessen hat. Der Wasserstand vor Fanø ist für jeden vergangenen Augenblick seit 2001 der Messwert des Pegels in Esbjerg, Sturmfluten eingeschlossen.",
+          "Berechnet. Der Stand von Sonne und Mond folgt aus der Himmelsmechanik und stimmt auf einen Bruchteil ihres eigenen Durchmessers. Seine Farbe bekommt der Himmel durch die Streuung des Lichts an Luft, Dunst und Ozon. Das Wetter stammt aus Wettermodellen: stündliche Werte für einen Ort, zurück bis 1940 und rund zwei Wochen voraus. Jenseits davon siehst du Wetter, das für das Datum typisch ist, aber nie stattgefunden hat. Künftige Tiden sind vorhergesagt, und Laub, Gras und Felder folgen einem Kalender, den die Wärme des Jahres ein wenig verschiebt.",
+          "Erfunden. Niemand hat jede Fassade fotografiert. Putz, Fenster und Türen sind deshalb ausgedacht, passend zu Alter und Art des Hauses. Das gilt auch für Äste und Blätter, für Grashalme und für die Form der einzelnen Wolke oder Welle: Die Menge stimmt, das einzelne Exemplar ist Fantasie. Welche Fenster nachts leuchten, ist Zufall.",
+          "Weggelassen. Es gibt keine Menschen, Autos oder Tiere und keine Innenräume. Die Luftbilder entstanden an wenigen Tagen in verschiedenen Jahren, neue Häuser können also fehlen und gefällte Bäume noch stehen. Das ganze Wattenmeer hebt und senkt sich hier auf einmal, obwohl die echte Tide das innere Watt erst später erreicht. Verlass dich bei einer Wattwanderung oder auf dem Wasser nicht auf diese Wasserstände."
         ]
       },
-      "hint": "Ziehen dreht den Globus · Scrollen oder Zwei-Finger-Geste zoomt · Rechts ziehen neigt",
-      "seaLevel": {
-        "real": "Echter Meeresspiegel",
-        "glacial": "Letzteiszeitliches Maximum",
-        "shelf": "Schelfkante",
-        "drained": "trockengelegt"
-      },
-      "walk": {
-        "forward": "Vorwärts gehen",
-        "back": "Rückwärts gehen",
-        "turnLeft": "Nach links drehen",
-        "turnRight": "Nach rechts drehen"
-      },
-      "hintWalk": "Pfeiltasten oder W A S D zum Gehen · Umschalt läuft · Q / E drehen · Ziehen zum Umsehen",
-      "building": {
-        "title": "Gebäude",
-        "use": "Nutzung",
-        "roof": "Dach",
-        "height": "Höhe",
-        "source": "Quelle",
+      "sources": {
+        "open": "Quellen",
+        "title": "Daten und Lizenzen",
         "close": "Schließen",
-        "alkisCode": "ALKIS-Funktion {code}",
-        "heightMeasured": "{h} m",
-        "heightGenerated": "≈ {h} m (generiert)",
-        "sourceNrw": "Geobasis NRW LoD2 · {id}",
-        "sourceOsm": "OpenStreetMap-Grundriss, generierte Form",
-        "address": "Adresse",
-        "alkisLoading": "ALKIS wird gefragt …",
-        "alkisUnavailable": "nicht verfügbar (ALKIS antwortet nicht)"
-      },
-      "buildingFunctions": {
-        "1000": "Wohngebäude",
-        "1010": "Wohnhaus",
-        "1020": "Wohnheim",
-        "1100": "Gemischt genutztes Gebäude mit Wohnen",
-        "1120": "Wohn- und Geschäftsgebäude",
-        "1313": "Gartenhaus",
-        "2000": "Gebäude für Wirtschaft oder Gewerbe",
-        "2020": "Bürogebäude",
-        "2050": "Geschäftsgebäude",
-        "2100": "Gebäude für Gewerbe und Industrie",
-        "2463": "Garage",
-        "2700": "Gebäude für Land- und Forstwirtschaft",
-        "2723": "Schuppen",
-        "3000": "Gebäude für öffentliche Zwecke",
-        "3021": "Schule",
-        "3041": "Kirche",
-        "9998": "Gebäude (Nutzung nicht erfasst)"
-      },
-      "roofTypes": {
-        "0": "keine Angabe",
-        "1000": "Flachdach",
-        "2100": "Pultdach",
-        "2200": "versetztes Pultdach",
-        "3100": "Satteldach",
-        "3200": "Walmdach",
-        "3300": "Krüppelwalmdach",
-        "3400": "Mansardendach",
-        "3500": "Zeltdach",
-        "3600": "Kegeldach",
-        "3700": "Kuppeldach",
-        "3800": "Sheddach",
-        "3900": "Bogendach",
-        "4000": "Turmdach",
-        "5000": "Mischform",
-        "9999": "sonstiges Dach"
-      },
-      "osmTypes": {
-        "yes": "Gebäude",
-        "house": "Haus",
-        "detached": "Einfamilienhaus",
-        "bungalow": "Ferienhaus",
-        "semidetached_house": "Doppelhaushälfte",
-        "terrace": "Reihenhäuser",
-        "apartments": "Mehrfamilienhaus",
-        "residential": "Wohngebäude",
-        "farm": "Bauernhaus",
-        "cabin": "Hütte",
-        "allotment_house": "Gartenhaus",
-        "garage": "Garage",
-        "shed": "Schuppen",
-        "barn": "Scheune",
-        "industrial": "Industriegebäude",
-        "church": "Kirche",
-        "school": "Schule",
-        "hotel": "Hotel",
-        "bunker": "Bunker",
-        "commercial": "Geschäftsgebäude",
-        "retail": "Laden"
-      },
-      "osmRoofs": {
-        "gabled": "Satteldach",
-        "hipped": "Walmdach",
-        "half-hipped": "Krüppelwalmdach",
-        "flat": "Flachdach",
-        "skillion": "Pultdach",
-        "pyramidal": "Zeltdach",
-        "mansard": "Mansardendach"
-      },
-      "osmRoofMaterials": {
-        "thatch": "Reet",
-        "roof_tiles": "Ziegel",
-        "tar_paper": "Dachpappe",
-        "metal": "Metall",
-        "concrete": "Beton",
-        "glass": "Glas",
-        "grass": "Gründach"
+        "products": "Was daraus geworden ist",
+        "licence": "Lizenz",
+        "use": {
+          "nrw": "Gelände, Luftbilder, Gebäude, Kataster, Bäume und Felder um Lübbecke",
+          "denmark": "Gelände, Karte, Gebäude und Naturtypen von Fanø",
+          "osm": "Wege, Landnutzung, Namen und Kleines wie Bänke und Laternen",
+          "sentinel": "Satellitenbild außerhalb der beiden Gebiete",
+          "mapterhorn": "Gelände außerhalb der beiden Gebiete",
+          "emodnet": "Boden der Nordsee",
+          "gebco": "Meeresboden und Gelände der ganzen Erde",
+          "nasa": "die Erde aus dem All, Stadtlichter, Mond und Milchstraße",
+          "weather": "Wetter seit 1940, jetzt und in der Vorhersage",
+          "satellite": "die Wolken über Europa aus dem All",
+          "dmi": "gemessene und vorhergesagte Wasserstände",
+          "materials": "gescannte Oberflächen: Rinde, Laub, Kies, Ziegel",
+          "astronomy": "Stand von Sonne, Mond und Sternen"
+        },
+        "kinds": {
+          "height": "Gelände",
+          "class": "Bodenbedeckung",
+          "ortho": "Luftbilder",
+          "buildings": "Gebäude",
+          "trees": "Bäume",
+          "roads": "Straßen und Plätze",
+          "water": "Seen, Bäche und Kanäle",
+          "props": "Laternen, Zäune, Bänke",
+          "landmarks": "Wahrzeichen"
+        }
       }
     }
   }
