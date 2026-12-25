@@ -298,7 +298,7 @@ export async function create(ctx) {
       const d = away(eye, cell.cx, cell.cz, size);
       if (cell.mesh) {
         cell.mesh.visible = d < flat;
-        cell.mesh.castShadow = d < SHADOW[tier];
+        cell.mesh.castShadow = d < SHADOW[tier] * (ctx.quality.cascades > 3 ? 1 : 0.45);
         const { marks } = cell.mesh.userData;
         if (marks) cell.mesh.geometry.setDrawRange(0, marks.findLast((mark) => mark[0] > Math.hypot(d, height))?.[1] ?? 0);
       }

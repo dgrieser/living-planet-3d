@@ -14,8 +14,8 @@ import { createHouseMaterials } from './houses/material.js';
 
 /** Ranges (m) of the shell and of the two levels of detail; shadow cascades that show these details; pages of the tables. */
 const DETAIL = {
-  low: { shell: 3000, middle: 200, near: 45, cascades: { middle: 1, near: 0 }, faces: 7, cells: 12 },
-  medium: { shell: 4500, middle: 230, near: 55, cascades: { middle: 1, near: 0 }, faces: 11, cells: 18 },
+  low: { shell: 3000, middle: 150, near: 40, cascades: { middle: 0, near: 0 }, faces: 7, cells: 12 },
+  medium: { shell: 4500, middle: 210, near: 50, cascades: { middle: 1, near: 0 }, faces: 11, cells: 18 },
   high: { shell: 11000, middle: 480, near: 115, cascades: { middle: 2, near: 1 }, faces: 22, cells: 32 },
   ultra: { shell: 11000, middle: 700, near: 160, cascades: { middle: 2, near: 1 }, faces: 22, cells: 32 },
 };
@@ -212,7 +212,7 @@ export async function create(ctx) {
           cell.meshes[0].visible = cell.distance < range;
           const cascades = detail.cascades[level];
           cell.meshes[1].layers.mask = ((1 << cascades) - 1) << CASCADE_LAYER;
-          cell.meshes[1].visible = cascades > 0 && cell.distance < Math.min(range, SHADOW_RANGE) && height < SHADOW_HEIGHT[level];
+          cell.meshes[1].visible = cascades > 0 && cell.distance < Math.min(range, ctx.quality.cascades > 3 ? SHADOW_RANGE : SHADOW_RANGE * 0.4) && height < SHADOW_HEIGHT[level];
         }
         if (cell.distance > range * 1.4 + 60) removeCell(chunk, key, cell);
       }

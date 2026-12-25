@@ -107,7 +107,8 @@ export function createTurbines(ctx, list) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = 'wind turbines';
     mesh.frustumCulled = false;
-    mesh.castShadow = true;
+    // the moving shadows of the blades are worth their triangles only on fast machines
+    mesh.castShadow = ctx.quality.cascades > 3;
     mesh.receiveShadow = true;
     world.add(mesh);
     return mesh;

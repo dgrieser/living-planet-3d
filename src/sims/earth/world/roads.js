@@ -35,7 +35,7 @@ const LOOK = [
   { name: 'painted metal', layer: 'concrete', porosity: 0, puddles: 0, snow: 0.2, relief: 0, soft: 0, photo: 0 },
 ];
 /** Metres within which the meshes give way to the photo. */
-const RANGE = { low: [420, 620], medium: [600, 900], high: [900, 1300], ultra: [1300, 1800] };
+const RANGE = { low: [300, 450], medium: [420, 650], high: [900, 1300], ultra: [1300, 1800] };
 /** Metres up to which the vertical faces of a chunk are drawn. */
 const SIDES = 260;
 /** Fanø's outer beach: its inner edge as x at every 2000 m of z from −6000 (area frame); drifting sand lies on the roads near it. */

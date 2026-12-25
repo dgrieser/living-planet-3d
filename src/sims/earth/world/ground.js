@@ -284,12 +284,13 @@ export async function create(ctx) {
   }
 
   const mesh = terrain.addSurface({ name: 'ground', build });
+  const casters = ctx.quality.cascades > 3 ? 32 : 16;
   const shadow = terrain.addSurface({
-    name: 'ground shadow', segments: 32, shadowOnly: true,
+    name: 'ground shadow', segments: casters, shadowOnly: true,
     build(tile) {
       const material = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
       // a little lower than the visible surface: the coarser mesh must not shade it
-      const sink = attribute('tileD', 'vec4').w.mul(0.0022).add(0.02);
+      const sink = attribute('tileD', 'vec4').w.mul(0.07 / casters).add(0.02);
       material.positionNode = tile.base.add(tile.up.mul(tile.height.sub(sink).sub(tile.skirt.mul(tile.skirtDepth))));
       return material;
     },

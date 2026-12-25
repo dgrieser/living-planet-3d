@@ -367,7 +367,7 @@ export async function create(ctx) {
     let mask = 0;
     const { cascades } = ctx.shadow;
     for (let c = 0; c < ctx.quality.cascades; c++) if (cascades[c].uRange.value.y > 45 * impostors.range.lod.value) mask |= 1 << (CASCADE_LAYER + c);
-    const shadows = ctx.shadow.distance * 1.3;
+    const shadows = ctx.shadow.distance * (ctx.quality.cascades > 3 ? 1.3 : 0.75);
     stats.chunks = stats.impostors = 0;
     for (const chunk of chunks.values()) {
       if (chunk.state !== 'ready') continue;
