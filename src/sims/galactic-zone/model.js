@@ -67,8 +67,14 @@ export const DEFAULT_CONFIG = Object.freeze({
   metallicityGradientDexPerKly: -0.06 / LY_PER_KPC,
   /** Logarithmic spiral r = r₀·exp(k·Δφ) with k = tan(pitch). */
   pitchDeg: 12.5,
-  /** Arms start at the ends of the bar. */
-  armStartKly: 9,
+  /**
+   * Arms start at the ends of the bar. 14.2 kly ≈ 4.4 kpc is the half-length of the Milky Way's long bar
+   * (published values: 3.5 – 5 kpc), and with the arm crossings below it also puts the bar where it is
+   * observed: its near end ≈ 30° ahead of the Sun, on the side of positive galactic longitude.
+   */
+  armStartKly: 14.2,
+  /** Arm stars are drawn from here on: the arms wind around the bar before they fade. */
+  armInnerKly: 7.65,
   /**
    * Spiral arms, each described by the radius at which it crosses the Sun's
    * azimuth (a convenient way to place them relative to the Sun) and a density
@@ -528,7 +534,7 @@ export function generateGalaxy(cfg = DEFAULT_CONFIG, count = 50000, seed = 20250
       const w = 0.5 - 0.5 * Math.cos(Math.PI * u);
       r = cfg.spur.fromKly + (cfg.spur.toKly - cfg.spur.fromKly) * (0.15 + 0.7 * w + 0.15 * u);
     } else {
-      r = sampleDiscRadius(rnd, cfg, { min: cfg.armStartKly * 0.85, max: cfg.discRadiusKly });
+      r = sampleDiscRadius(rnd, cfg, { min: cfg.armInnerKly, max: cfg.discRadiusKly });
     }
     const width = arm.widthKly * (0.85 + 0.006 * r);
     const across = rnd.gauss() * width;
@@ -629,7 +635,7 @@ export function generateHaze(cfg = DEFAULT_CONFIG, count = 4000, seed = 7) {
   }
   for (let n = 0; n < nArms; n++) {
     const arm = pickArm();
-    const r = arm === cfg.spur ? cfg.spur.fromKly + rnd() * (cfg.spur.toKly - cfg.spur.fromKly) : sampleDiscRadius(rnd, cfg, { min: cfg.armStartKly * 0.85, max: cfg.discRadiusKly * 0.95 });
+    const r = arm === cfg.spur ? cfg.spur.fromKly + rnd() * (cfg.spur.toKly - cfg.spur.fromKly) : sampleDiscRadius(rnd, cfg, { min: cfg.armInnerKly, max: cfg.discRadiusKly * 0.95 });
     const width = arm.widthKly * (0.85 + 0.006 * r) * cfg.haze.armWidthFactor;
     const across = rnd.gauss() * width;
     const phi = armAzimuth(r, arm, cfg) + across / r;

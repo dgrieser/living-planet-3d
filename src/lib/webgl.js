@@ -7,3 +7,15 @@ export function isWebGLAvailable() {
     return false;
   }
 }
+
+/** Can this device draw into textures of (half) floats? Practically all can; a few very old phones cannot. */
+export function canDrawFloats() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const able = !!(gl?.getExtension('EXT_color_buffer_float') || gl?.getExtension('EXT_color_buffer_half_float'));
+    gl?.getExtension('WEBGL_lose_context')?.loseContext(); // browsers keep only a few contexts alive
+    return able;
+  } catch {
+    return false;
+  }
+}

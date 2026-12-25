@@ -1,102 +1,113 @@
 /**
  * Simulation: Axial tilt, seasons & day length ("axial-tilt").
  *
- * Earth orbits an emissive Sun. The axial tilt (0–90°) and rotation period
- * (6–300 h) are adjustable; Earth can be dragged along its orbit (in the views
- * that look at the whole orbit – the two close-ups spend the gesture on the
- * camera and on the pinned place) or animated through the year. A shader lights the textured Earth with a soft day/night
- * terminator and city lights on the night side, and paints the climate of the moment onto the
- * surface itself: from each latitude's seasonal mean it lays snow and sea ice over the cold parts,
- * turns the land brown and then to sand where it is hot, lets the shallow seas fall dry to brine
- * and salt in a high-tilt polar summer, and keeps the city lights only where a latitude is livable
- * all year – fronts made ragged by noise, eased over half a second so the picture flows with the
- * slider (./climate.js, SURFACE). It can also overlay either a heat
- * map of the daily mean insolation or temperature bands of the seasonal-mean
- * energy-balance temperature per latitude – both painted at full strength only
- * where the colour ramp turns hostile, so livable values stay a tint the map
- * shows through – plus a livable-region view that darkens the latitudes that are
- * not livable all year. Small temperature labels sit on the globe itself: the day
- * value at local noon of the selected latitude, the night value at local midnight –
- * or, once a place is pinned, one live value on the pin, the temperature it has at
- * this hour – and, on the sun ray label, the temperature where the ray lands, each
- * with its own toggle.
- * Tropics, polar circles, the subsolar point, a readout
- * (day length, insolation, temperature estimate, seasonal extremes, climate
- * zone) for a selectable latitude and the year-round
- * livable share of the surface with a verdict all update live. Clicking Earth
- * pins a place: the camera follows it and the readout switches to its latitude.
- * All physics lives in ./physics.js, the habitability estimates in ./climate.js.
+ * Earth orbits the Sun. The axial tilt (0–90°) and rotation period (6–300 h) are adjustable; Earth can be
+ * dragged along its orbit (in the views that look at the whole orbit – the close-ups spend the gesture on the
+ * camera and on the pinned place) or animated through the year. The globe shows the climate of the moment:
+ * from each latitude's seasonal mean the surface gets its snow and sea ice, turns brown and then to sand where
+ * it is hot, and keeps its city lights only where a latitude is livable all year (./surface.js, with the ramps
+ * of ./climate.js), eased over half a second so the picture flows with the slider. Two colour overlays – the
+ * daily mean insolation and the seasonal-mean temperature – and the livable region can be laid over it.
  *
- * Scene: Sun at the origin, ecliptic plane y = 0, Earth orbits counter-clockwise
- * seen from +y. The rotation axis leans towards −x, so the June solstice is at
- * orbit angle 0° (Earth on +x), the December solstice at 180° (Earth on −x).
- * The "Earth" camera travels along and keeps the Sun fixed on screen – the
- * planet-centric view in which the Sun appears to circle Earth once per year.
+ * Small labels put numbers on the globe: the day value at local noon of the selected latitude, the night value
+ * at local midnight – or, once a place is pinned, the temperature it has at this hour – and the temperature
+ * where the Sun stands in the zenith. Clicking Earth pins a place: the camera follows it and the readout
+ * switches to its latitude. All physics lives in ./physics.js, the habitability estimates in ./climate.js.
+ *
+ * Scene: Sun at the origin, ecliptic plane y = 0, Earth orbits counter-clockwise seen from +y. The rotation
+ * axis leans towards −x, so the June solstice is at orbit angle 0° (Earth on +x), the December solstice at
+ * 180° (Earth on −x). One unit is one Earth radius in both scales; the switch to the true scale only changes
+ * the size of the Sun and the distance to it.
  */
-import { createStar, CORONA_EXTENT } from '../../lib/star.js';
 import * as THREE from 'three';
 import { addCinema } from '../../lib/cinema.js';
-import { addOptics } from '../../lib/optics.js';
-import { fitPortrait, addSky, earthMaps, EARTH_LIGHT, LIMB } from '../../lib/space.js';
-import { createScene, visibilityPastSphere } from '../../lib/scene.js';
+import { isCompact, isTouch, layoutMode, onLayoutChange } from '../../lib/device.js';
+import { airUniforms, AIR_SCALE_HEIGHT, createAir } from '../../lib/earth.js';
+import { createObjectDrag } from '../../lib/gestures.js';
+import { createLabels } from '../../lib/labels.js';
+import { createTrail } from '../../lib/lines.js';
+import { markGuide } from '../../lib/pipeline.js';
+import { createTrueScale, mixLog } from '../../lib/scale.js';
+import { createScene } from '../../lib/scene.js';
+import { addSky } from '../../lib/sky.js';
+import { createStar } from '../../lib/sun.js';
 import { createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, el } from '../../lib/ui.js';
 import { createViewPrefs } from '../../lib/prefs.js';
 import { t, bindText, bindAttr, onLanguageChange, formatNumber, getLocale } from '../../lib/i18n.js';
 import * as S from './physics.js';
 import * as C from './climate.js';
+import { createCallout, setPlate } from './callouts.js';
+import { createCameraRig } from './camera.js';
+import { createFacts, createHeatLegend, createLegend, createPhysicsCard, createReadout } from './cards.js';
+import { arcPoints, createOrbitPlane, orbitBrightness, orbitPoints, rayPoints } from './guides.js';
+import { createSurface, ROWS } from './surface.js';
 
 const KEYS = 'sims.axialTilt';
-const ORBIT_RADIUS = 9; // scene units (not to scale)
-const EARTH_RADIUS = 1;
-const SUN_RADIUS = 1.5;
-const AXIS_HALF_LENGTH = 1.40;
-const LINE_RADIUS = EARTH_RADIUS * 1.008; // latitude circles sit just above the surface
+/** Radii in Earth radii, which are the scene's unit: Earth is always 1, only the Sun and the distance change. */
+const SCHEMATIC = Object.freeze({ orbit: 9, sun: 1.5 });
+const TRUE = Object.freeze({ orbit: 149597870.7 / 6371, sun: 695700 / 6371 });
+const SUN_WIDTH_DEG = (2 * Math.asin(TRUE.sun / TRUE.orbit) * 180) / Math.PI; // of its disc in the real sky
+const AIR_STRETCH = 1.6; // height of the atmosphere in the drawing; 1 at true scale
+const AXIS_LENGTH = 1.36; // how far the axis reaches from the centre
+const ARC_RADIUS = 1.22; // of the arc that shows the tilt
 const SPIN_REV_PER_SECOND_AT_24H = 0.15; // visual spin (a 24 h day takes ≈ 6.7 s), scaled by 24 h / P
+const START_SPIN = 2.05; // rad – Africa and Europe face the opening view
 const HEAT_SCALE_W_M2 = 550; // heat-map colour ramp saturates at this daily mean insolation
-const HIT_LAYER = 1;
+const SUNLIGHT = 1.5;
+
+/** How large things are in the picture, whatever the shape of the screen. */
+const FIT = Object.freeze({
+  earth: 0.295, // Earth's radius as a share of the picture's height …
+  earthLow: 0.24, // … on a phone held sideways, where the header and the caption take a third of it …
+  earthNarrow: 0.34, // … and at most this share of its width
+  orbit: 1.32, // the overview shows the orbit out to this many radii …
+  orbitNarrow: 1.19, // … on a narrow screen just the calendar around it
+  orbitLow: 1.5, // … on a phone held sideways …
+});
 
 const SPEED_RANGE = Object.freeze({ min: 1, max: 60 }); // days per second
-const CLIMATE_ROWS = 128; // latitude rows of the temperature-band and surface textures
 const VISUAL_EASE = 0.45; // s – the surface follows the climate with this lag, so tilt drags and season jumps flow instead of popping
-const MAX_LIVABLE_BANDS = 4; // shader uniform slots; the model never produces more than 2 bands
-const BORDER_RING_POOL = 2 * MAX_LIVABLE_BANDS; // one ring per band edge
-const CLICK_THRESHOLD_PX = 6; // pointer travel below which a press counts as a click (pin) rather than a drag
+const OVERLAY_EASE = 0.16; // s – the overlays fade in and out
 const PIN_DISTANCE = Object.freeze({ min: 2.2, max: 6 }); // camera distance from Earth's centre when flying to a pin
 const PIN_SPIN_MAX_RAD_S = 30 * (Math.PI / 180); // visual spin cap while the camera rides on a pinned place
-const TEMP_LABEL_SIZE = 0.62; // screen-space size of the temperature labels on the globe – small enough not to cover it
+const LINE_CLEARANCE_PX = 21; // two lines of text stand this far above or below the ray
+const SAME_PLACE_PX = 38; // closer than this the numbers at noon and under the zenith are one
+const PIN_HEIGHT_PX = 38; // the pin keeps its size on screen
+const HIT_RADIUS = Object.freeze({ touch: 24, mouse: 14 }); // CSS px around Earth's centre that count as Earth however small it is
+const PINNABLE_PX = 26; // a smaller Earth is flown to instead of being pinned
 const UP = new THREE.Vector3(0, 1, 0);
 const PIN_LEAN = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.85); // ≈49° off the vertical, so the needle stays visible from above
 const VERDICT_STATE = Object.freeze({ uniform: 'frozen', moderate: 'habitable', severe: 'scorched', extreme: 'scorched' });
 const VERDICT_ZONE = Object.freeze({ uniform: 'is-outer', moderate: 'is-habitable', severe: 'is-inner', extreme: 'is-inner' });
 const COLORS = Object.freeze({
-  equator: 0x7cc4ff,
-  tropics: 0xffd166,
-  polar: 0x9fe8ff,
+  equator: 0xdce6f5,
+  tropics: 0xffc65c,
+  polar: 0x8fd8ff,
   terminator: 0xff8a80,
-  selected: 0xff6ad5,
   axis: 0xf0f4ff,
   orbit: 0x7cc4ff,
-  grid: 0xa7b4cc,
-  subsolar: 0xfff1b0,
-  dayTemp: 0xffc089,
+  subsolar: 0xffe9a8,
+  dayTemp: 0xffc37a,
   nightTemp: 0x9dbcff,
   season: 0xc7d3ea,
   livable: 0x5adc8c,
-  pinHead: 0xe23a2e,
+  pinHead: 0xd8231a,
   pinNeedle: 0xcfd4dc,
 });
 
 /**
- * The camera views the panel's header button steps through, in that order. The pinned
- * place is a view too, but it is not part of the cycle: it only exists while a place is
- * pinned, and clicking Earth is how it is reached.
+ * The camera views the panel's header button steps through, in that order. The pinned place is a view too, but
+ * it is not part of the cycle: it only exists while a place is pinned, and clicking Earth is how it is reached.
  */
 const CAMERA_VIEWS = Object.freeze([
   { id: 'earth', labelKey: `${KEYS}.view.cameraEarth`, icon: '🌍' },
+  { id: 'sunrise', labelKey: `${KEYS}.view.cameraSunrise`, icon: '🌅' },
   { id: 'overview', labelKey: `${KEYS}.view.cameraOverview`, icon: '◎' },
   { id: 'top', labelKey: `${KEYS}.view.cameraTop`, icon: '⤓' },
 ]);
 const PIN_VIEW = Object.freeze({ id: 'pin', labelKey: `${KEYS}.view.cameraPin`, icon: '📍' });
+const STOP_ANCHORS = Object.freeze({ march: 'topRight', june: 'bottomLeft', september: 'bottomRight', december: 'bottomRight' });
+const ORBIT_VIEWS = Object.freeze(['overview', 'top']); // those that look at the whole orbit
 
 const DEFAULTS = Object.freeze({
   tiltDeg: S.EARTH_TILT_DEG,
@@ -107,11 +118,12 @@ const DEFAULTS = Object.freeze({
   latitudeDeg: 0,
 });
 
-/** Display toggles – remembered per visitor, see ../../lib/prefs.js. Earth arrives with the
- *  climate story already on – the surface conditions painted on the globe, the subsolar point and the
- *  temperature labels that put numbers on them – and everything drawn *over* the globe, the colour
- *  overlays and the livable region's rings and darkening alike, is one tap away in the panel. */
+/** Display toggles – remembered per visitor, see ../../lib/prefs.js. Earth arrives with the climate story
+ *  already on – the surface conditions painted on the globe, the subsolar point and the temperature labels that
+ *  put numbers on them – and everything drawn *over* the globe, the colour overlays and the livable region's
+ *  rings and darkening alike, is one tap away in the panel. */
 const VIEW_DEFAULTS = Object.freeze({
+  trueScale: false, // the ruler in the panel's header
   showSurface: true, // ice, snow, browning and drying painted per latitude and season
   showHeat: false, // insolation heat map – exclusive with showClimate
   showClimate: false, // seasonal-mean temperature bands – off by default, they would paint over the ice caps
@@ -123,27 +135,18 @@ const VIEW_DEFAULTS = Object.freeze({
   showSubsolar: true,
   showTemps: true, // day / night temperature of the selected latitude, on the globe
   showSubsolarTemp: true, // temperature where the sun ray lands
-  showGrid: false,
+  showGrid: true, // plane of the orbit, months and season stops – it only appears in the views of the whole orbit
   showLabels: true,
 });
 
 const { clamp } = S;
 const DEG = Math.PI / 180;
-const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-const smoothstep = (edge0, edge1, x) => {
-  const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
-  return t * t * (3 - 2 * t);
-};
+const { smoothstep, lerp } = THREE.MathUtils;
 const fmt = (v, digits, min = 0) => formatNumber(v, { maximumFractionDigits: digits, minimumFractionDigits: min });
-const rotateY = (v, angle) => {
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-  return v.set(v.x * c + v.z * s, v.y, -v.x * s + v.z * c);
-};
 
 export default function mount(container, meta) {
   const viewPrefs = createViewPrefs(meta.id, VIEW_DEFAULTS);
-  const state = { ...DEFAULTS, ...viewPrefs.values, activePreset: 'earth', cameraMode: 'earth' }; // cameraMode: earth | overview | top | pin
+  const state = { ...DEFAULTS, ...viewPrefs.values, activePreset: 'earth', cameraMode: 'earth' }; // cameraMode: earth | sunrise | overview | top | pin
   if (state.showHeat && state.showClimate) state.showClimate = false; // the two colour overlays are exclusive (hand-edited storage)
   const disposers = [];
 
@@ -155,241 +158,123 @@ export default function mount(container, meta) {
     cameraPosition: [0, 16, 20],
     near: 0.05,
     far: 3000,
-    stars: false,
-    controls: { minDistance: 1.8, maxDistance: 90 },
+    controls: { minDistance: 1.35, maxDistance: 90 },
+    hdr: { glare: 0.06, spread: 0.72, exposure: 1, vignette: 0.14 },
   });
   const { scene, camera, renderer, controls } = sim;
-  camera.lookAt(0, 0, 0);
-  const labelFont = getComputedStyle(document.documentElement).getPropertyValue('--lp-font') || 'sans-serif';
-  disposers.push(fitPortrait(sim, viewport, 0.83));
-  addOptics(sim, 0.4);
-  addSky(sim);
+  const canvas = renderer.domElement;
 
-  // --- Sun -----------------------------------------------------------------------------------------
-  const { starMesh: sunMesh, corona } = createStar(scene);
-  sunMesh.name = 'sun';
-  sunMesh.scale.setScalar(SUN_RADIUS);
-  corona.scale.setScalar(SUN_RADIUS * CORONA_EXTENT);
-  const glowTexture = createGlowTexture();
-  const sunGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: 0xffc46a, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-  sunGlow.scale.setScalar(SUN_RADIUS * 6);
-  // the screen-space corona ignores depth so the Sun keeps its halo at any distance – Earth has to hide it by hand (see updateOverlay)
-  const CORONA_OPACITY = 0.5;
-  const sunCorona = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: 0xffd9a0, transparent: true, opacity: CORONA_OPACITY, depthWrite: false, depthTest: false, sizeAttenuation: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-  sunCorona.scale.set(0.1, 0.1, 1);
-  sunCorona.renderOrder = 5;
-  scene.add(sunGlow, sunCorona);
+  // The March equinox lies in the direction in which the Sun is seen on that date: Earth is at orbit angle
+  // 270° then, on +z, and looks towards −z. Turned like this the sky's pole stands where the axis points at
+  // 23.4° – at Polaris.
+  const sky = addSky(sim, { frame: 'ecliptic', equinox: Math.PI / 2, brightness: 1 });
 
-  // --- ecliptic plane grid + orbit ------------------------------------------------------------------------
-  const gridGroup = new THREE.Group();
-  const gridFine = new THREE.LineBasicMaterial({ color: COLORS.grid, transparent: true, opacity: 0.12, depthWrite: false });
-  const gridMedium = new THREE.LineBasicMaterial({ color: COLORS.grid, transparent: true, opacity: 0.22, depthWrite: false });
-  for (const r of [3, 6, 12]) gridGroup.add(new THREE.LineLoop(circleGeometry(r, 160), r === 12 ? gridMedium : gridFine));
-  const spokes = [];
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    spokes.push(new THREE.Vector3(2 * Math.cos(a), 0, 2 * Math.sin(a)), new THREE.Vector3(12 * Math.cos(a), 0, 12 * Math.sin(a)));
-  }
-  gridGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(spokes), gridFine));
-  const planeFill = new THREE.Mesh(new THREE.CircleGeometry(12, 96), new THREE.MeshBasicMaterial({ color: 0x3a5a9a, transparent: true, opacity: 0.06, side: THREE.DoubleSide, depthWrite: false }));
-  planeFill.rotation.x = -Math.PI / 2;
-  planeFill.renderOrder = -3;
-  gridGroup.add(planeFill);
-  scene.add(gridGroup);
+  // --- the two bodies and their scale -------------------------------------------------------------------
+  const size = { orbit: SCHEMATIC.orbit, sun: SCHEMATIC.sun };
+  const sunDir = new THREE.Vector3(1, 0, 0); // Earth → Sun (unit)
+  const earthPos = new THREE.Vector3();
+  const earthBody = { position: earthPos, radius: 1 };
 
-  const orbitLine = new THREE.LineLoop(circleGeometry(ORBIT_RADIUS, 256), new THREE.LineBasicMaterial({ color: COLORS.orbit, transparent: true, opacity: 0.85, depthWrite: false }));
-  orbitLine.renderOrder = 1;
-  scene.add(orbitLine);
+  const star = createStar(scene);
+  star.setOccluders([earthBody]);
 
-  // season stop markers + labels
-  const stopGroup = new THREE.Group();
-  const stopMaterial = new THREE.MeshBasicMaterial({ color: COLORS.season, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
-  const stopLabels = [];
-  for (const stop of S.SEASON_STOPS) {
-    const marker = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 32), stopMaterial);
-    marker.rotation.x = -Math.PI / 2;
-    const a = stop.angleDeg * DEG;
-    marker.position.set(ORBIT_RADIUS * Math.cos(a), 0, -ORBIT_RADIUS * Math.sin(a));
-    stopGroup.add(marker);
-    const label = createLabel(COLORS.season, labelFont, 0.85);
-    stopLabels.push({ stop, label, anchor: marker.position.clone() });
-    stopGroup.add(label.sprite);
-  }
-  scene.add(stopGroup);
-
-  // --- Earth ------------------------------------------------------------------------------------------------------
   const earthPivot = new THREE.Group(); // translated to the orbit position
   const tiltGroup = new THREE.Group(); // rotation.z = tilt (axis leans towards −x)
   const spinGroup = new THREE.Group(); // rotation.y = spin
   earthPivot.add(tiltGroup);
   tiltGroup.add(spinGroup);
   scene.add(earthPivot);
+  spinGroup.rotation.y = START_SPIN;
 
-  // temperature bands: one texel row per latitude (row 0 = south pole), coloured on the −40 … +60 °C
-  // ramp, with the overlay strength for that temperature in the alpha channel (see C.overlayAlpha)
-  const climateData = new Uint8Array(CLIMATE_ROWS * 4);
-  const climateTexture = new THREE.DataTexture(climateData, 1, CLIMATE_ROWS, THREE.RGBAFormat);
-  climateTexture.colorSpace = THREE.SRGBColorSpace;
-  climateTexture.minFilter = climateTexture.magFilter = THREE.LinearFilter;
-  climateTexture.needsUpdate = true;
-  // surface conditions: one texel row per latitude again, but data rather than colour (so it stays in
-  // linear/no colour space): R = seasonal mean encoded on SURFACE.tempRangeC, G = permanent ice,
-  // B = city lights (year-round livability), A = annual mean (same encoding – it thaws the map's own
-  // ice sheets). The shader turns the means into snow, sea ice, dormant or parched land, dry seas and
-  // melted caps with the ramps of C.SURFACE, on a noise-jittered latitude.
-  const surfaceData = new Uint8Array(CLIMATE_ROWS * 4);
-  const surfaceTexture = new THREE.DataTexture(surfaceData, 1, CLIMATE_ROWS, THREE.RGBAFormat);
-  surfaceTexture.minFilter = surfaceTexture.magFilter = THREE.LinearFilter;
-  surfaceTexture.needsUpdate = true;
-  const earthMaterial = new THREE.ShaderMaterial({
-    uniforms: {
-      uSunDir: { value: new THREE.Vector3() },
-      uDecl: { value: 0 },
-      uSurfTex: { value: surfaceTexture },
-      uSurfaceMix: { value: 0 },
-      uTime: { value: 0 },
-      uHeatMix: { value: 0 },
-      uHeatScale: { value: HEAT_SCALE_W_M2 / S.SOLAR_CONSTANT_W_M2 },
-      uClimateTex: { value: climateTexture },
-      uClimateMix: { value: 0 },
-      uLivableMix: { value: 0 },
-      uBands: { value: Array.from({ length: MAX_LIVABLE_BANDS }, () => new THREE.Vector2()) }, // livable [lo, hi] latitude, radians
-      uBandCount: { value: 0 },
-    },
-    vertexShader: EARTH_VERTEX,
-    fragmentShader: EARTH_FRAGMENT,
-  });
-  const earthMesh = new THREE.Mesh(new THREE.SphereGeometry(EARTH_RADIUS, 160, 96), earthMaterial);
-  earthMesh.name = 'earth';
-  spinGroup.add(earthMesh);
-  earthMaps(sim, earthMaterial);
-  const atmosphere = new THREE.Mesh(
-    new THREE.SphereGeometry(EARTH_RADIUS * 1.06, 160, 96),
-    new THREE.ShaderMaterial({
-      uniforms: {
-        uSunDir: earthMaterial.uniforms.uSunDir,
-        uSurfTex: earthMaterial.uniforms.uSurfTex, // the shell reads the same eased rows: warm haze along the hot latitudes
-        uSurfaceMix: earthMaterial.uniforms.uSurfaceMix,
-        uAxis: { value: new THREE.Vector3(0, 1, 0) }, // Earth's rotation axis in world space – the shell itself does not tilt
-      },
-      vertexShader: ATMOSPHERE_VERTEX,
-      fragmentShader: ATMOSPHERE_FRAGMENT,
-      transparent: true,
-      depthWrite: false,
-      side: THREE.BackSide,
-      blending: THREE.AdditiveBlending,
-    }),
-  );
-  earthPivot.add(atmosphere);
+  const sunlight = new THREE.Color(SUNLIGHT, SUNLIGHT, SUNLIGHT);
+  const airShared = airUniforms({ stretch: AIR_STRETCH });
+  const surface = createSurface(sim, { air: airShared, sunDir: { value: sunDir }, sunlight, heatScale: HEAT_SCALE_W_M2 / S.SOLAR_CONSTANT_W_M2 });
+  disposers.push(surface.dispose);
+  spinGroup.add(surface.mesh);
+  const air = createAir(airShared, { sunDir: { value: sunDir }, sunlight });
+  earthPivot.add(air);
 
-  // axis (does not spin)
-  const axisLine = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -AXIS_HALF_LENGTH, 0), new THREE.Vector3(0, AXIS_HALF_LENGTH, 0)]),
-    new THREE.LineBasicMaterial({ color: COLORS.axis, transparent: true, opacity: 0.9 }),
-  );
-  tiltGroup.add(axisLine);
-  const poleLabels = { north: createLabel(COLORS.axis, labelFont, 0.9), south: createLabel(COLORS.axis, labelFont, 0.9) };
-  poleLabels.north.sprite.position.set(0, AXIS_HALF_LENGTH + 0.14, 0);
-  poleLabels.south.sprite.position.set(0, -AXIS_HALF_LENGTH - 0.14, 0);
-  tiltGroup.add(poleLabels.north.sprite, poleLabels.south.sprite);
+  // --- guides: drawn helpers, hidden in Cinema view --------------------------------------------------------
+  // everything that belongs to the line Sun – Earth lives in a frame that turns with Earth: +x away from the
+  // Sun, −z the way Earth moves. The coordinates stay small and exact there, at true scale as well.
+  const orbitFrame = new THREE.Group();
+  scene.add(orbitFrame);
+  const orbitLine = createTrail(orbitPoints(size.orbit), { color: COLORS.orbit, width: 1.5, intensity: 0.8, fade: orbitBrightness(size.orbit), clear: [earthBody], near: [1.2, 4] });
+  const sunRay = createTrail(rayPoints(size.orbit, size.sun), { color: COLORS.subsolar, width: 1.3, intensity: 0.9 });
+  orbitFrame.add(orbitLine, sunRay);
 
-  // latitude circles (unit circle in the xz plane; scaled/positioned per latitude)
-  const unitCircle = circleGeometry(1, 192);
-  const latitudeMaterials = {
-    equator: new THREE.LineBasicMaterial({ color: COLORS.equator, transparent: true, opacity: 0.95 }),
-    tropics: new THREE.LineBasicMaterial({ color: COLORS.tropics, transparent: true, opacity: 0.95 }),
-    polar: new THREE.LineBasicMaterial({ color: COLORS.polar, transparent: true, opacity: 0.95 }),
-    selected: new THREE.LineBasicMaterial({ color: COLORS.selected, transparent: true, opacity: 1 }),
-    livable: new THREE.LineBasicMaterial({ color: COLORS.livable, transparent: true, opacity: 0.95 }),
-  };
-  const makeLatitudeLine = (material) => {
-    const line = new THREE.LineLoop(unitCircle, material);
-    line.renderOrder = 2;
-    tiltGroup.add(line);
-    return line;
-  };
-  const equatorLine = makeLatitudeLine(latitudeMaterials.equator);
-  const tropicLines = [makeLatitudeLine(latitudeMaterials.tropics), makeLatitudeLine(latitudeMaterials.tropics)];
-  const polarLines = [makeLatitudeLine(latitudeMaterials.polar), makeLatitudeLine(latitudeMaterials.polar)];
-  const selectedLine = makeLatitudeLine(latitudeMaterials.selected);
-  // borders of the livable latitude bands (pool; a band edge may coincide with a tropic, hence the slightly larger radius)
-  const livableLines = Array.from({ length: BORDER_RING_POOL }, () => makeLatitudeLine(latitudeMaterials.livable));
-  livableLines.forEach((line) => (line.visible = false));
-  function placeLatitudeLine(line, latitudeDeg, radius = LINE_RADIUS) {
-    const c = Math.max(1e-3, Math.cos(latitudeDeg * DEG)) * radius;
-    line.scale.set(c, 1, c);
-    line.position.y = Math.sin(latitudeDeg * DEG) * radius;
-  }
-  placeLatitudeLine(equatorLine, 0);
+  // the axis, the perpendicular to the orbit it is measured against, and the angle between them
+  const axisLines = [1, -1].map((side) => createTrail([0, side * 0.98, 0, 0, side * AXIS_LENGTH, 0], { color: COLORS.axis, width: 1.7, intensity: 0.95 }));
+  tiltGroup.add(...axisLines);
+  const plumb = createTrail([0, 1, 0, 0, AXIS_LENGTH, 0], { color: COLORS.season, width: 1.1, intensity: 0.8, opacity: 0.55, dash: { count: 9, duty: 0.55 } });
+  const arc = createTrail(arcPoints(state.tiltDeg, ARC_RADIUS), { color: COLORS.subsolar, width: 1.5, intensity: 0.9 });
+  earthPivot.add(plumb, arc);
+
+  const plane = createOrbitPlane(sim, COLORS.orbit);
+  scene.add(plane);
+  for (const guide of [orbitFrame, ...axisLines, plumb, arc, plane]) markGuide(guide);
 
   // pin marker: a small map pin (needle + ball head), leaning slightly, its tip anchored at the pinned
-  // surface point – in spinGroup so it rotates with Earth. Unlit materials: the scene has no lights.
+  // surface point – in spinGroup so it rotates with Earth
   const pinMarker = new THREE.Group();
-  const pinNeedle = new THREE.Mesh(new THREE.CylinderGeometry(0.0035, 0.0035, 0.075, 10), new THREE.MeshBasicMaterial({ color: COLORS.pinNeedle }));
+  const pinNeedle = new THREE.Mesh(new THREE.CylinderGeometry(0.0028, 0.0012, 0.075, 12), new THREE.MeshStandardMaterial({ color: COLORS.pinNeedle, metalness: 0.6, roughness: 0.35 }));
   pinNeedle.position.y = 0.0375; // tip at the group origin
-  const pinHead = new THREE.Mesh(new THREE.SphereGeometry(0.018, 20, 14), new THREE.MeshBasicMaterial({ color: COLORS.pinHead }));
+  const pinHead = new THREE.Mesh(new THREE.SphereGeometry(0.017, 32, 20), new THREE.MeshStandardMaterial({ color: COLORS.pinHead, roughness: 0.28, emissive: COLORS.pinHead, emissiveIntensity: 0.55 }));
   pinHead.position.y = 0.082; // resting on the needle top
   pinMarker.add(pinNeedle, pinHead);
   pinMarker.visible = false;
   spinGroup.add(pinMarker);
+  const pinLight = new THREE.DirectionalLight(0xffffff, 3.4); // only the pin is lit by three's lights
+  scene.add(pinLight, pinLight.target, new THREE.AmbientLight(0xbfd4ff, 0.55));
 
-  // terminator ring (world space, perpendicular to the Sun direction)
-  const terminatorLine = new THREE.LineLoop(circleGeometryXY(EARTH_RADIUS * 1.012, 192), new THREE.LineBasicMaterial({ color: COLORS.terminator, transparent: true, opacity: 0.95 }));
-  terminatorLine.renderOrder = 3;
-  scene.add(terminatorLine);
-
-  // subsolar point marker + sun ray. The marker is a screen-space sprite that ignores depth (it must stay
-  // one crisp dot at any zoom), so Earth has to hide it by hand when the point is on the far side (see updateOverlay)
-  const SUBSOLAR_OPACITY = 0.95;
-  const subsolarMarker = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture, color: COLORS.subsolar, transparent: true, opacity: SUBSOLAR_OPACITY, depthWrite: false, depthTest: false, sizeAttenuation: false, toneMapped: false }));
-  subsolarMarker.scale.set(0.045, 0.045, 1);
-  subsolarMarker.renderOrder = 8;
-  const subsolarLabel = createLabel(COLORS.subsolar, labelFont, 0.73);
-  const sunRay = new THREE.Line(
-    new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
-    new THREE.LineBasicMaterial({ color: COLORS.subsolar, transparent: true, opacity: 0.5, depthWrite: false }),
-  );
-  sunRay.frustumCulled = false;
-  scene.add(subsolarMarker, subsolarLabel.sprite, sunRay);
-
-  // temperature labels on the globe: the day value of the selected latitude at its local noon, its
-  // night value at local midnight, and the temperature where the sun ray lands (the subsolar point,
-  // where the Sun stands in the zenith). Small, world-positioned, placed anew every frame.
-  // A pinned place replaces the pair with a single label on the pin: one place has one temperature –
-  // the one it has at this hour – so the day/night pair would only say what the hour already decides.
-  const tempLabels = {
-    day: createLabel(COLORS.dayTemp, labelFont, TEMP_LABEL_SIZE),
-    night: createLabel(COLORS.nightTemp, labelFont, TEMP_LABEL_SIZE),
-    pin: createLabel(COLORS.selected, labelFont, TEMP_LABEL_SIZE),
-    subsolar: createLabel(COLORS.subsolar, labelFont, TEMP_LABEL_SIZE),
+  // --- labels ------------------------------------------------------------------------------------------------
+  const view = { distance: 1, focal: 1, earthPx: 1, wide: 0 }; // where the camera is, see measureView()
+  const sunPlace = { at: new THREE.Vector3(), radius: 0, arrow: '', room: 0 }; // see placeSunTag()
+  const labels = createLabels(sim, viewport, { occluders: [earthBody] });
+  disposers.push(labels.dispose);
+  const fromEarth = (dir, height) => (target) => target.copy(earthPos).addScaledVector(dir, height);
+  const dayDirWorld = new THREE.Vector3(1, 0, 0); // Earth's centre → local noon at the selected latitude
+  const nightDirWorld = new THREE.Vector3(-1, 0, 0); // … → local midnight
+  const axisDir = new THREE.Vector3(0, 1, 0);
+  const arcDir = new THREE.Vector3(0, 1, 0);
+  const tiltPlace = new THREE.Vector3(0, ARC_RADIUS, 0); // of the angle's value, seen from Earth's centre
+  const tags = {
+    north: labels.add({ textKey: `${KEYS}.labels.north`, position: fromEarth(axisDir, AXIS_LENGTH + 0.015), color: COLORS.axis, priority: 3, gap: 9, anchor: ['top', 'right'] }),
+    south: labels.add({ textKey: `${KEYS}.labels.south`, position: fromEarth(axisDir, -AXIS_LENGTH - 0.015), color: COLORS.axis, priority: 3, gap: 9, anchor: ['bottom', 'right'] }),
+    tilt: labels.add({ text: '', position: (target) => target.copy(earthPos).add(tiltPlace), color: COLORS.subsolar, priority: 2, gap: 6, anchor: ['top', 'topLeft', 'topRight'] }),
+    globe: labels.add({ text: '', body: earthBody, occluders: [] }), // no words: it keeps the other labels off the disc
+    pin: labels.add({ text: '', position: pinHead, color: 0xffffff, priority: 6, gap: 12, anchor: ['top', 'right', 'left'] }),
+    earth: labels.add({ textKey: `${KEYS}.labels.earth`, body: earthBody, ring: true, color: COLORS.orbit, priority: 6, occluders: [], visible: false, onClick: () => setCamera('earth', { announce: true }) }),
+    sun: labels.add({ text: () => `${sunPlace.arrow}${t(`${KEYS}.labels.sun`)}`, detail: () => (state.trueScale && view.wide < 0.5 && !(sunPlace.arrow && layoutMode() === 'sheet') ? t(`${KEYS}.labels.sunSize`, { value: fmt(SUN_WIDTH_DEG, 2) }) : ''), body: { position: (target) => target.copy(sunPlace.at), radius: () => sunPlace.radius }, color: COLORS.subsolar, priority: 1, gap: 12, anchor: ['bottom', 'top', 'left', 'right'], onClick: () => setCamera(state.cameraMode === 'sunrise' ? 'earth' : 'sunrise', { announce: true }) }),
   };
-  for (const [id, label] of Object.entries(tempLabels)) label.sprite.name = `temp-${id}`; // named like the Sun and Earth meshes, for the automated checks
-  scene.add(tempLabels.day.sprite, tempLabels.night.sprite, tempLabels.pin.sprite, tempLabels.subsolar.sprite);
+  setPlate(tags.pin, true);
+  const calloutScene = { labels, parent: earthPivot, centre: earthPos };
+  const callouts = {
+    day: createCallout(calloutScene, { direction: dayDirWorld, color: COLORS.dayTemp, priority: 5 }),
+    night: createCallout(calloutScene, { direction: nightDirWorld, color: COLORS.nightTemp, priority: 5 }),
+    zenith: createCallout(calloutScene, { direction: sunDir, color: COLORS.subsolar, priority: 6, mast: () => !state.showSubsolar }), // the ray of the Sun is its mast
+  };
+  const stopTags = S.SEASON_STOPS.map((stop) => {
+    const a = stop.angleDeg * DEG;
+    const direction = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)); // times the orbit's radius
+    return {
+      stop,
+      direction,
+      // inside the orbit and below the line of the solstices, where nothing crosses the text
+      tag: labels.add({ gap: 20, anchor: [STOP_ANCHORS[stop.id], 'bottomRight', 'bottomLeft', 'topRight', 'topLeft'], textKey: `${KEYS}.seasons.${stop.season}`, detailKey: `${KEYS}.stopDates.${stop.id}`, position: (target) => target.copy(direction).multiplyScalar(size.orbit), dot: true, color: COLORS.season, visible: false, onClick: () => setDayOfYear(stop.dayOfYear) }),
+    };
+  });
 
-  // hit sphere for dragging Earth along its orbit
-  const earthHit = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial());
-  earthHit.layers.set(HIT_LAYER);
-  scene.add(earthHit);
-  const dragMarker = new THREE.Sprite(new THREE.SpriteMaterial({ map: createRingTexture(), color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false, depthTest: false, sizeAttenuation: false }));
-  dragMarker.renderOrder = 9;
-  scene.add(dragMarker);
-
-  // --- derived model -------------------------------------------------------------------------------------------------
-  const sunDir = new THREE.Vector3(); // Earth → Sun (unit)
-  const earthPos = new THREE.Vector3();
-  const tmpV = new THREE.Vector3();
-  const tmpUp = new THREE.Vector3();
-  const dayView = new THREE.Vector3();
-  const zenithView = new THREE.Vector3();
-  const tmpCamDir = new THREE.Vector3(); // Earth → camera (unit), for the far-side fade of the temperature labels
   const tmpMeridian = new THREE.Vector3();
   const tmpPin = new THREE.Vector3();
-  const tmpPinDir = new THREE.Vector3();
-  const dayDirWorld = new THREE.Vector3(); // Earth's centre → local noon at the selected latitude
-  const nightDirWorld = new THREE.Vector3(); // … → local midnight
+  const tmpV = new THREE.Vector3();
+  const eyeDir = new THREE.Vector3(0, 0, 1); // Earth's centre → camera
+  const cameraUp = new THREE.Vector3(0, 1, 0);
+  const cameraRight = new THREE.Vector3(1, 0, 0);
   const tiltQuat = new THREE.Quaternion();
   const tiltQuatInv = new THREE.Quaternion();
-  const Z_AXIS = new THREE.Vector3(0, 0, 1);
+
+  // --- derived model -------------------------------------------------------------------------------------------------
   let model = null;
   let annualCache = { key: '', insolation: 0, polar: null, extremes: null, livable: false };
 
@@ -472,65 +357,64 @@ export default function mount(container, meta) {
   }
 
   // --- habitability (tilt-dependent) -----------------------------------------------------------------------------------
-  // livable latitude bands, their exact area fraction and the verdict tier; feeds the shader mask, the border rings and the readout
-  let habitability = { tilt: NaN, bands: [], fraction: 0, verdict: 'moderate', rings: 0 };
+  // livable latitude bands, their exact area fraction and the verdict tier; feeds the shader, the border lines and the readout
+  let habitability = { tilt: NaN, bands: [], fraction: 0, verdict: 'moderate' };
   function ensureHabitability() {
     if (habitability.tilt === state.tiltDeg) return habitability;
     const bands = C.livableBands(state.tiltDeg);
-    habitability = { tilt: state.tiltDeg, bands, fraction: C.bandsFraction(bands), verdict: C.verdictFor(state.tiltDeg), rings: 0 };
-    const { uBands, uBandCount } = earthMaterial.uniforms;
-    uBandCount.value = Math.min(bands.length, MAX_LIVABLE_BANDS);
-    bands.slice(0, MAX_LIVABLE_BANDS).forEach(([lo, hi], i) => uBands.value[i].set(lo * DEG, hi * DEG));
-    for (const [lo, hi] of bands) {
-      for (const lat of [lo, hi]) {
-        if (Math.abs(lat) >= 89.9 || habitability.rings >= livableLines.length) continue; // the poles are not a border
-        placeLatitudeLine(livableLines[habitability.rings++], lat, LINE_RADIUS * 1.003);
-      }
-    }
+    habitability = { tilt: state.tiltDeg, bands, fraction: C.bandsFraction(bands), verdict: C.verdictFor(state.tiltDeg) };
+    surface.setBands(bands);
     return habitability;
   }
 
   // per-row quantities that depend on the tilt alone – annual-mean insolation, permanent ice and the
   // year-round lights – are cached per tilt; the seasonal rest is recomputed on the declination
-  const climateAnnual = { tilt: NaN, values: new Float64Array(CLIMATE_ROWS), annualC: new Float32Array(CLIMATE_ROWS), permIce: new Float32Array(CLIMATE_ROWS), lights: new Float32Array(CLIMATE_ROWS) };
-  const rowLatitude = (row) => -90 + ((row + 0.5) / CLIMATE_ROWS) * 180; // row 0 = south pole (texture v = 0)
+  const climateAnnual = { tilt: NaN, values: new Float64Array(ROWS), annualC: new Float32Array(ROWS), permIce: new Float32Array(ROWS), lights: new Float32Array(ROWS) };
+  const rowLatitude = (row) => -90 + ((row + 0.5) / ROWS) * 180; // row 0 = south pole (texture v = 0)
   function ensureClimateAnnual() {
     if (climateAnnual.tilt === state.tiltDeg) return;
     climateAnnual.tilt = state.tiltDeg;
-    for (let row = 0; row < CLIMATE_ROWS; row++) {
+    for (let row = 0; row < ROWS / 2; row++) { // over a year both hemispheres get the same
       const lat = rowLatitude(row);
       const annual = S.annualMeanInsolation(lat, state.tiltDeg, 90);
-      climateAnnual.values[row] = annual;
-      climateAnnual.annualC[row] = S.temperatureEstimate(lat, state.tiltDeg, 0, S.EARTH_ROTATION_H, annual).annualC;
-      climateAnnual.permIce[row] = S.iceCoverFraction(annual);
-      climateAnnual.lights[row] = C.lightsFactor(C.seasonalExtremes(lat, state.tiltDeg, annual));
+      const { annualC } = S.temperatureEstimate(lat, state.tiltDeg, 0, S.EARTH_ROTATION_H, annual);
+      const ice = S.iceCoverFraction(annual);
+      const lights = C.lightsFactor(C.seasonalExtremes(lat, state.tiltDeg, annual));
+      for (const i of [row, ROWS - 1 - row]) {
+        climateAnnual.values[i] = annual;
+        climateAnnual.annualC[i] = annualC;
+        climateAnnual.permIce[i] = ice;
+        climateAnnual.lights[i] = lights;
+      }
     }
   }
-  let climateKey = '';
-  function updateClimateTexture(declDeg) {
+
+  // the temperature bands: the seasonal mean of each row as a place on the colour ramp
+  let bandKey = '';
+  const bandValues = new Float32Array(ROWS);
+  function updateBandRows(declDeg) {
     if (!state.showClimate) return;
     const key = `${state.tiltDeg}|${state.periodH}|${declDeg.toFixed(2)}`;
-    if (key === climateKey) return;
-    climateKey = key;
+    if (key === bandKey) return;
+    bandKey = key;
     ensureClimateAnnual();
-    for (let row = 0; row < CLIMATE_ROWS; row++) {
+    const { min, max } = C.TEMP_COLOR_RANGE_C;
+    for (let row = 0; row < ROWS; row++) {
       const { meanC } = S.temperatureEstimate(rowLatitude(row), state.tiltDeg, declDeg, state.periodH, climateAnnual.values[row]);
-      const [r, g, b] = C.temperatureColor(meanC);
-      // alpha = how hard this band paints over the map: faint where the mean is livable, full at the hostile ends
-      climateData.set([r, g, b, Math.round(C.temperatureOverlayAlpha(meanC) * 255)], row * 4);
+      bandValues[row] = clamp((meanC - min) / (max - min), 0, 1);
     }
-    climateTexture.needsUpdate = true;
+    surface.bandRows.set(bandValues);
   }
 
   // surface conditions: the model's seasonal mean per row is the target; the picture eases towards it
-  const surfaceTarget = { key: '', tempC: new Float32Array(CLIMATE_ROWS) };
-  const surfaceVis = { ready: false, tempC: new Float32Array(CLIMATE_ROWS), annualC: new Float32Array(CLIMATE_ROWS), permIce: new Float32Array(CLIMATE_ROWS), lights: new Float32Array(CLIMATE_ROWS) };
+  const surfaceTarget = { key: '', tempC: new Float32Array(ROWS) };
+  const surfaceVis = { ready: false, tempC: new Float32Array(ROWS), annualC: new Float32Array(ROWS), permIce: new Float32Array(ROWS), lights: new Float32Array(ROWS) };
   function updateSurfaceTargets(declDeg) {
     const key = `${state.tiltDeg}|${declDeg.toFixed(2)}`; // the mean does not depend on the rotation period
     if (key === surfaceTarget.key) return;
     surfaceTarget.key = key;
     ensureClimateAnnual();
-    for (let row = 0; row < CLIMATE_ROWS; row++) {
+    for (let row = 0; row < ROWS; row++) {
       surfaceTarget.tempC[row] = S.temperatureEstimate(rowLatitude(row), state.tiltDeg, declDeg, state.periodH, climateAnnual.values[row]).meanC;
     }
   }
@@ -538,314 +422,448 @@ export default function mount(container, meta) {
   function syncSurface(dt) {
     const k = dt === null || !surfaceVis.ready ? 1 : 1 - Math.exp(-dt / VISUAL_EASE);
     surfaceVis.ready = true;
+    const { data, texture } = surface.rows;
     let changed = false;
-    for (let row = 0; row < CLIMATE_ROWS; row++) {
+    let scorched = 0;
+    for (let row = 0; row < ROWS; row++) {
       surfaceVis.tempC[row] += (surfaceTarget.tempC[row] - surfaceVis.tempC[row]) * k;
       surfaceVis.permIce[row] += (climateAnnual.permIce[row] - surfaceVis.permIce[row]) * k;
       surfaceVis.lights[row] += (climateAnnual.lights[row] - surfaceVis.lights[row]) * k;
       surfaceVis.annualC[row] += (climateAnnual.annualC[row] - surfaceVis.annualC[row]) * k;
+      scorched += smoothstep(surfaceVis.tempC[row], C.SURFACE.dry.onsetC, C.SURFACE.dry.fullC) * Math.cos(rowLatitude(row) * DEG);
       const r = Math.round(C.encodeSurfaceTemp(surfaceVis.tempC[row]) * 255);
       const g = Math.round(surfaceVis.permIce[row] * 255);
       const b = Math.round(surfaceVis.lights[row] * 255);
       const a = Math.round(C.encodeSurfaceTemp(surfaceVis.annualC[row]) * 255);
       const i = row * 4;
-      if (surfaceData[i] !== r || surfaceData[i + 1] !== g || surfaceData[i + 2] !== b || surfaceData[i + 3] !== a) {
-        surfaceData[i] = r;
-        surfaceData[i + 1] = g;
-        surfaceData[i + 2] = b;
-        surfaceData[i + 3] = a;
+      if (data[i] !== r || data[i + 1] !== g || data[i + 2] !== b || data[i + 3] !== a) {
+        data[i] = r;
+        data[i + 1] = g;
+        data[i + 2] = b;
+        data[i + 3] = a;
         changed = true;
       }
     }
-    if (changed) surfaceTexture.needsUpdate = true;
+    if (changed) texture.needsUpdate = true;
+    // air full of vapour and dust: the more of the globe has gone past the livable limit, the hazier and warmer
+    const haze = clamp((scorched / ROWS) * 4, 0, 1) * surface.uniforms.uSurface.value;
+    airShared.uHaze.value = 0.03 + 0.12 * haze;
+    airShared.uAirTint.value.setRGB(1, 1 - 0.18 * haze, 1 - 0.42 * haze);
+  }
+
+  /** The switches of the panel fade their overlay in and out; `dt = null` snaps. */
+  function easeOverlays(dt) {
+    const { uSurface, uHeat, uTemps, uLivable, uTerminator } = surface.uniforms;
+    const k = dt === null ? 1 : 1 - Math.exp(-dt / OVERLAY_EASE);
+    const glide = (now, on) => {
+      const next = now + ((on ? 1 : 0) - now) * k;
+      return Math.abs(next - (on ? 1 : 0)) < 0.004 ? (on ? 1 : 0) : next;
+    };
+    uSurface.value = glide(uSurface.value, state.showSurface);
+    uHeat.value = glide(uHeat.value, state.showHeat);
+    uTemps.value = glide(uTemps.value, state.showClimate);
+    uLivable.value = glide(uLivable.value, state.showLivable);
+    uTerminator.value.w = glide(uTerminator.value.w, state.showTerminator);
+  }
+  const terminatorColor = new THREE.Color(COLORS.terminator);
+  surface.uniforms.uTerminator.value.set(terminatorColor.r, terminatorColor.g, terminatorColor.b, 0);
+  surface.uniforms.uNightColor.value.set(COLORS.nightTemp);
+
+  /** The circles drawn on the globe. */
+  let linesKey = '';
+  function updateLines() {
+    const { bands } = ensureHabitability();
+    const key = `${state.tiltDeg}|${state.latitudeDeg}|${state.showEquator}|${state.showCircles}|${state.showLivable}|${state.showTemps}|${!!pin}`;
+    if (key === linesKey) return;
+    linesKey = key;
+    const lines = [];
+    const add = (latitude, color, more) => lines.push({ latitude, color, ...more });
+    if (state.showEquator) add(0, COLORS.equator);
+    if (state.showCircles && state.tiltDeg > 0.05) {
+      for (const side of [1, -1]) {
+        add(side * state.tiltDeg, COLORS.tropics);
+        add(side * (90 - state.tiltDeg), COLORS.polar);
+      }
+    }
+    if (state.showLivable) {
+      for (const lat of bands.flat()) if (Math.abs(lat) < 89.9) add(lat, COLORS.livable, { width: 1.8 }); // the poles are not a border
+    }
+    // the selected latitude, warm where it is day and blue where it is night, like the two temperatures on it
+    if (state.showTemps || pin) add(state.latitudeDeg, COLORS.dayTemp, { width: 1.2, opacity: 0.62, dayNight: true });
+    surface.setLines(lines);
   }
 
   /** Push the model into the scene graph (camera-independent). */
+  let arcTilt = NaN;
   function updateScene() {
     const { orbitAngleRad, declDeg } = model;
-    earthPos.set(ORBIT_RADIUS * Math.cos(orbitAngleRad), 0, -ORBIT_RADIUS * Math.sin(orbitAngleRad));
+    sunDir.set(-Math.cos(orbitAngleRad), 0, Math.sin(orbitAngleRad));
+    earthPos.copy(sunDir).multiplyScalar(-size.orbit);
     earthPivot.position.copy(earthPos);
-    sunDir.copy(earthPos).negate().normalize();
+    orbitFrame.position.copy(earthPos);
+    orbitFrame.rotation.y = orbitAngleRad;
     tiltGroup.rotation.z = state.tiltDeg * DEG;
     tiltGroup.updateWorldMatrix(true, false);
-    tiltGroup.getWorldQuaternion(tiltQuat);
-    atmosphere.material.uniforms.uAxis.value.copy(UP).applyQuaternion(tiltQuat);
-    earthMaterial.uniforms.uSunDir.value.copy(sunDir); // parallel illumination, independent of exaggerated Earth size
-    earthMaterial.uniforms.uDecl.value = declDeg * DEG;
-    earthMaterial.uniforms.uHeatMix.value = state.showHeat ? 1 : 0;
-    earthMaterial.uniforms.uClimateMix.value = state.showClimate ? 1 : 0;
-    earthMaterial.uniforms.uLivableMix.value = state.showLivable ? 1 : 0;
-    earthMaterial.uniforms.uSurfaceMix.value = state.showSurface ? 1 : 0;
-    updateClimateTexture(declDeg);
-    updateSurfaceTargets(declDeg);
-    const { rings } = ensureHabitability();
-    livableLines.forEach((line, i) => (line.visible = state.showLivable && i < rings));
-    pinMarker.visible = !!pin;
-
-    placeLatitudeLine(tropicLines[0], state.tiltDeg);
-    placeLatitudeLine(tropicLines[1], -state.tiltDeg);
-    placeLatitudeLine(polarLines[0], 90 - state.tiltDeg);
-    placeLatitudeLine(polarLines[1], -(90 - state.tiltDeg));
-    placeLatitudeLine(selectedLine, state.latitudeDeg);
-    const circlesVisible = state.showCircles && state.tiltDeg > 0.05;
-    tropicLines.forEach((l) => (l.visible = circlesVisible));
-    polarLines.forEach((l) => (l.visible = circlesVisible));
-    equatorLine.visible = state.showEquator;
-    axisLine.visible = state.showAxis;
-    poleLabels.north.sprite.visible = poleLabels.south.sprite.visible = state.showAxis && state.showLabels;
-
-    terminatorLine.visible = state.showTerminator;
-    terminatorLine.position.copy(earthPos);
-    terminatorLine.quaternion.setFromUnitVectors(Z_AXIS, sunDir);
-
-    subsolarMarker.visible = state.showSubsolar;
-    sunRay.visible = state.showSubsolar;
-    subsolarLabel.sprite.visible = state.showSubsolar && state.showLabels;
-    tmpV.copy(earthPos).addScaledVector(sunDir, EARTH_RADIUS * 1.01);
-    subsolarMarker.position.copy(tmpV);
-    const rayPos = sunRay.geometry.attributes.position;
-    rayPos.setXYZ(0, -sunDir.x * SUN_RADIUS * 1.02, -sunDir.y * SUN_RADIUS * 1.02, -sunDir.z * SUN_RADIUS * 1.02);
-    rayPos.setXYZ(1, tmpV.x, tmpV.y, tmpV.z);
-    rayPos.needsUpdate = true;
-
-    // temperature labels: day and night of the selected latitude on the two sides of the globe.
-    // The zenith value rides with the sun ray label (see below); its own sprite only stands in when
-    // that label is switched off, so the toggle never does nothing.
-    const showTemps = state.showTemps && state.showLabels;
-    const zenithTemp = state.showSubsolarTemp ? formatTemperature(subsolarTempC(declDeg)) : null;
-    tempLabels.day.sprite.visible = showTemps && !pin;
-    tempLabels.night.sprite.visible = showTemps && !pin;
-    tempLabels.pin.sprite.visible = showTemps && !!pin;
-    tempLabels.subsolar.sprite.visible = !!zenithTemp && state.showLabels && !state.showSubsolar;
-    if (showTemps && pin) {
-      // the pinned place, at the hour it is having: the value runs from its night to its day and back
-      // as Earth turns under the Sun
-      tempLabels.pin.setText(formatTemperature(S.temperatureAtHour(model.temps, pinHourAngle())));
-    } else if (showTemps) {
-      meridianDirection(dayDirWorld, state.latitudeDeg, true);
-      meridianDirection(nightDirWorld, state.latitudeDeg, false);
-      tempLabels.day.setText(t(`${KEYS}.labels.dayTemp`, { value: formatTemperature(model.temps.dayC) }));
-      tempLabels.night.setText(t(`${KEYS}.labels.nightTemp`, { value: formatTemperature(model.temps.nightC) }));
+    axisDir.set(-Math.sin(state.tiltDeg * DEG), Math.cos(state.tiltDeg * DEG), 0);
+    arcDir.set(-Math.sin((state.tiltDeg * DEG) / 2), Math.cos((state.tiltDeg * DEG) / 2), 0);
+    if (arcTilt !== state.tiltDeg) {
+      arcTilt = state.tiltDeg;
+      arc.setPoints(arcPoints(state.tiltDeg, ARC_RADIUS));
     }
-    if (tempLabels.subsolar.sprite.visible) tempLabels.subsolar.setText(t(`${KEYS}.labels.zenithTemp`, { value: zenithTemp }));
-
-    gridGroup.visible = state.showGrid;
-    stopGroup.visible = state.showGrid;
-    stopLabels.forEach(({ stop, label }) => label.setText(t(`${KEYS}.stopLabels.${stop.id}`)));
-    poleLabels.north.setText(t(`${KEYS}.labels.north`));
-    poleLabels.south.setText(t(`${KEYS}.labels.south`));
-    const subsolarText = t(`${KEYS}.labels.subsolar`);
-    subsolarLabel.setText(zenithTemp ? `${subsolarText} · ${zenithTemp}` : subsolarText);
+    surface.uniforms.uDecl.value = declDeg * DEG;
+    updateBandRows(declDeg);
+    updateSurfaceTargets(declDeg);
+    updateLines();
+    meridianDirection(dayDirWorld, state.latitudeDeg, true);
+    meridianDirection(nightDirWorld, state.latitudeDeg, false);
+    pinMarker.visible = !!pin;
+    pinLight.target.position.copy(earthPos);
+    pinLight.position.copy(earthPos).addScaledVector(sunDir, 10);
   }
 
-  /** Camera-dependent bits: hit sphere, drag marker, label offsets, near plane. */
+  /**
+   * Where the word "Sun" goes: on the Sun, or, while that is outside the picture, to the point where the ray
+   * from Earth towards it leaves the picture, with an arrow.
+   */
+  const clipStart = new THREE.Vector4();
+  const clipStep = new THREE.Vector4();
+  const viewProjection = new THREE.Matrix4();
+  const EDGE_ARROWS = ['← ', '→ ', '↓ ', '↑ '];
+  function placeSunTag() {
+    viewProjection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    clipStart.set(0, 0, 0, 1).applyMatrix4(viewProjection);
+    let arrow = '';
+    if (clipStart.w > 0 && Math.abs(clipStart.x) < clipStart.w && Math.abs(clipStart.y) < clipStart.w) {
+      sunPlace.at.set(0, 0, 0);
+      sunPlace.radius = size.sun;
+    } else {
+      // how far along the ray until it meets one of the four edges, each a plane in clip space
+      sunPlace.at.copy(earthPos).addScaledVector(sunDir, 1.15);
+      clipStart.set(sunPlace.at.x, sunPlace.at.y, sunPlace.at.z, 1).applyMatrix4(viewProjection);
+      clipStep.set(sunDir.x, sunDir.y, sunDir.z, 0).applyMatrix4(viewProjection);
+      const { left, top, width, height } = freeArea;
+      const margin = layoutMode() === 'sheet' ? 36 : 52; // half the width of the word
+      const inner = [(left + margin) / canvasSize.x, (left + width - margin) / canvasSize.x, 1 - (top + height - 40) / canvasSize.y, 1 - (top + 44) / canvasSize.y].map((v) => 2 * v - 1);
+      let reach = Infinity;
+      ['x', 'x', 'y', 'y'].forEach((axis, i) => {
+        const side = i % 2 ? -1 : 1;
+        const from = side * (clipStart[axis] - inner[i] * clipStart.w);
+        const slope = side * (clipStep[axis] - inner[i] * clipStep.w);
+        if (slope < 0 && -from / slope < reach) {
+          reach = -from / slope;
+          arrow = EDGE_ARROWS[i];
+        }
+      });
+      sunPlace.at.addScaledVector(sunDir, clamp(reach, 0, size.orbit));
+      sunPlace.radius = 0;
+      const tip = tmpV.copy(sunPlace.at).project(camera);
+      const middle = tmpPin.copy(earthPos).project(camera);
+      const across = (tip.x - middle.x) * canvasSize.x;
+      const down = (tip.y - middle.y) * canvasSize.y;
+      sunPlace.room = Math.hypot(across, down) / 2 - view.earthPx; // px between globe and arrow
+      // the word stands under the ray, or beside it where the ray runs up or down
+      if (Math.abs(down) > Math.abs(across)) {
+        const depth = clipStart.set(sunPlace.at.x, sunPlace.at.y, sunPlace.at.z, 1).applyMatrix4(viewProjection).w;
+        sunPlace.at.addScaledVector(cameraRight, ((34 + 14 * Math.abs(across / down)) * depth) / view.focal);
+      }
+    }
+    if (arrow !== sunPlace.arrow) {
+      sunPlace.arrow = arrow;
+      tags.sun.refresh();
+    }
+  }
+
+  // --- everything that depends on where the camera is -----------------------------------------------------------------------
+  const canvasSize = new THREE.Vector2();
+  let freeArea = { left: 0, top: 0, width: 1, height: 1 }; // what the panel leaves of the canvas, CSS px
+  let areaAge = Infinity;
+  function measureView() {
+    renderer.getSize(canvasSize);
+    view.distance = Math.max(1.0001, camera.position.distanceTo(earthPos));
+    view.focal = (camera.projectionMatrix.elements[5] * canvasSize.y) / 2; // CSS px per unit at distance 1
+    view.earthPx = view.focal / Math.sqrt(view.distance * view.distance - 1);
+    // 0 close to Earth … 1 where the orbit is the subject, whatever the panel leaves of the picture
+    view.wide = 1 - smoothstep(view.earthPx / Math.min(freeArea.width, freeArea.height), 0.065, 0.15);
+  }
+
+  /** How far one may zoom. Has to be right before OrbitControls next looks at the camera, or it pulls a flight back. */
+  function limitZoom() {
+    const orbitView = rig.frame === 'sun';
+    controls.minDistance = rig.flying ? 0 : orbitView ? size.sun * 1.8 : 1.35;
+    controls.maxDistance = rig.flying ? Infinity : size.orbit * (orbitView ? 9 : 5);
+    // between Earth and its orbit lie four powers of ten at true scale: the wheel takes larger steps in the void
+    controls.zoomSpeed = size.orbit > 100 && !orbitView ? 1 + 2.5 * smoothstep(Math.log(view.distance), 2.5, 4) : 1;
+  }
+
+  /**
+   * The text under the zenith stands beside the ray of the Sun: above it, or below while noon at the selected
+   * latitude or the axis is just above. Where noon and zenith are nearly one place, one number is enough.
+   */
+  let noonIsZenith = false;
+  let zenithSide = 1;
+  const zenithShift = new THREE.Vector2(0, LINE_CLEARANCE_PX); // on screen, y up
+  let shiftedAt = 0;
+  function arrangeZenith(temps, shown) {
+    const unit = view.distance / view.focal; // scene units per CSS pixel at Earth's distance
+    callouts.zenith.end(tmpV);
+    const above = (other) => other.sub(tmpV).dot(cameraUp) / unit; // px
+    let nearest = Infinity;
+    const heed = (other) => {
+      const px = other.distanceTo(tmpV) / unit;
+      const up = above(other);
+      if (px < nearest && px < 130) {
+        nearest = px;
+        if (Math.abs(up) > 6) zenithSide = up > 0 ? -1 : 1;
+      }
+      return px;
+    };
+    if (temps) noonIsZenith = heed(tmpPin.copy(dayDirWorld).multiplyScalar(tmpV.length())) < SAME_PLACE_PX + (noonIsZenith ? 4 : 0);
+    if (state.showAxis) for (const side of [1, -1]) heed(tmpPin.copy(axisDir).multiplyScalar(side * AXIS_LENGTH));
+    // the ray may run up or down through the picture: clear the far end of the text, or step aside from a steep ray
+    const run = sunDir.dot(cameraRight);
+    const rise = sunDir.dot(cameraUp);
+    const steep = Math.abs(rise) > Math.abs(run);
+    const width = layoutMode() === 'sheet' ? 52 : 98; // px of the text, roughly
+    const climb = steep ? 0 : Math.max(0, zenithSide * (rise / Math.abs(run))) * width;
+    const goalX = steep ? (LINE_CLEARANCE_PX * run) / Math.abs(rise) : 0;
+    const goalY = steep ? 0 : zenithSide * (LINE_CLEARANCE_PX + climb);
+    const now = performance.now();
+    const k = shown && !sim.reducedMotion ? 1 - Math.exp(-Math.min(100, now - shiftedAt) / 90) : 1;
+    shiftedAt = now;
+    if (Math.hypot(goalX - zenithShift.x, goalY - zenithShift.y) < 0.5) zenithShift.set(goalX, goalY);
+    else {
+      zenithShift.set(lerp(zenithShift.x, goalX, k), lerp(zenithShift.y, goalY, k));
+      queueMicrotask(sim.requestRender); // still gliding, also while paused
+    }
+    callouts.zenith.shift.copy(cameraUp).multiplyScalar(zenithShift.y * unit).addScaledVector(cameraRight, zenithShift.x * unit);
+  }
+
+  let polePlates = false;
+  const besidePlumb = { goal: 0, share: 0, at: 0 }; // the value of the tilt gliding between the arc (0) and the side of the plumb line (1)
   function updateOverlay() {
-    tmpUp.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
-    const earthDist = Math.max(camera.position.distanceTo(earthPos), 1e-6);
-    // the corona draws over everything, so Earth standing between the camera and the Sun has to hide it
-    corona.lookAt(camera.position);
-    sunCorona.material.opacity = CORONA_OPACITY * visibilityPastSphere(camera.position, sunMesh.position, earthPos, EARTH_RADIUS);
-    sunCorona.visible = sunCorona.material.opacity > 0.005;
-    earthHit.position.copy(earthPos);
-    earthHit.scale.setScalar(Math.max(EARTH_RADIUS * 1.3, earthDist * 0.02));
-    dragMarker.position.copy(earthPos);
-    dragMarker.scale.setScalar(clamp((EARTH_RADIUS * 2.6) / earthDist, 0.04, 0.5));
-    dragMarker.visible = dragging; // hovering only changes the cursor – no ring around Earth
-    tmpCamDir.copy(camera.position).sub(earthPos).normalize();
-    // the subsolar point is in front of the limb while its direction leans towards the camera by more than
-    // the limb's own angle (R / distance): behind it the marker fades out and its label dims like the others
-    const facing = sunDir.dot(tmpCamDir) - EARTH_RADIUS / earthDist;
-    subsolarMarker.material.opacity = SUBSOLAR_OPACITY * smoothstep(-0.04, 0.08, facing);
-    subsolarMarker.visible = state.showSubsolar && subsolarMarker.material.opacity > 0.005;
-    subsolarLabel.sprite.position.copy(subsolarMarker.position).addScaledVector(tmpUp, -earthDist * 0.028);
-    subsolarLabel.sprite.material.opacity = farSideOpacity(sunDir);
-    if (tempLabels.day.sprite.visible || tempLabels.pin.sprite.visible) {
-      if (pin) {
-        // above the pin's head, on the direction the marker itself stands on
-        placeTempLabel(tempLabels.pin, pinMarker.getWorldPosition(tmpPinDir).sub(earthPos).normalize(), 0.05, earthDist);
-      } else {
-        placeTempLabel(tempLabels.day, dayDirWorld, 0.082, earthDist);
-        placeTempLabel(tempLabels.night, nightDirWorld, -0.058, earthDist);
-      }
+    if (++areaAge > 15) { // reads the layout, so not in every frame
+      areaAge = 0;
+      freeArea = viewShift.free();
     }
-    if (tempLabels.subsolar.sprite.visible) {
-      tempLabels.subsolar.sprite.position.copy(subsolarMarker.position).addScaledVector(tmpUp, -earthDist * 0.028);
-      tempLabels.subsolar.sprite.material.opacity = farSideOpacity(sunDir);
-    }
-    // At some latitudes the projected day and zenith readings coincide.
-    // These sprites have a fixed size in camera space at unit depth.
-    const day = tempLabels.day.sprite;
-    const zenith = subsolarLabel.sprite.visible ? subsolarLabel.sprite : tempLabels.subsolar.sprite;
-    if (day.visible && zenith.visible) {
-      dayView.copy(day.position).applyMatrix4(camera.matrixWorldInverse);
-      zenithView.copy(zenith.position).applyMatrix4(camera.matrixWorldInverse);
-      const dx = dayView.x / dayView.z - zenithView.x / zenithView.z;
-      const gap = zenithView.y / zenithView.z - dayView.y / dayView.z;
-      if (Math.abs(dx) < 0.17 && Math.abs(gap) < 0.04) {
-        zenith.position.addScaledVector(tmpUp, (0.04 - gap) * zenithView.z);
-      }
-    }
-    for (const { label, anchor } of stopLabels) {
-      // offset along screen-up so the text never sits on its marker, whatever the camera angle
-      label.sprite.position.copy(anchor).addScaledVector(tmpUp, camera.position.distanceTo(anchor) * 0.03);
-      label.sprite.visible = state.showLabels && anchor.distanceTo(earthPos) > 2.4;
-    }
-    const targetDist = camera.position.distanceTo(controls.target);
-    const near = clamp(targetDist * 0.01, 0.02, 1);
-    if (Math.abs(camera.near - near) / near > 0.2) {
+    measureView();
+    const { distance, focal, earthPx, wide } = view;
+    const toSun = Math.max(1e-3, camera.position.length() - size.sun);
+    const toTarget = camera.position.distanceTo(controls.target);
+    const near = clamp(0.3 * Math.min(distance - 1, toSun), 0.004, 0.02 * Math.max(toTarget, 1));
+    const far = 2.5 * (toTarget + distance + size.orbit * 2);
+    if (Math.abs(camera.near / near - 1) > 0.15 || Math.abs(camera.far / far - 1) > 0.15) {
       camera.near = near;
+      camera.far = far;
       camera.updateProjectionMatrix();
     }
+
+    // a sunlit globe outshines the sky, as it does on every photograph
+    eyeDir.copy(camera.position).sub(earthPos).divideScalar(distance);
+    cameraRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    cameraUp.setFromMatrixColumn(camera.matrixWorld, 1);
+    const lit = 0.5 * (1 + eyeDir.dot(sunDir)); // phase
+    sky.brightness = 1 - 0.68 * smoothstep((lit * earthPx) / canvasSize.y, 0.02, 0.3);
+
+    const axes = state.showAxis && earthPx > 14;
+    for (const line of axisLines) line.visible = axes;
+    const measuring = axes && state.tiltDeg > 0.5 && earthPx > 60;
+    // the angle lies in the plane x–y: seen from its edge, around the equinoxes, there is nothing to measure
+    const facing = smoothstep(Math.abs(eyeDir.z), 0.24, 0.32);
+    plumb.visible = arc.visible = measuring && facing > 0;
+    arc.opacity = facing;
+    plumb.opacity = 0.55 * facing;
+    // the value stands on the middle of the arc, or beside the plumb line where the arc is narrower than the text
+    const arcPx = 2 * ARC_RADIUS * Math.sin((state.tiltDeg * DEG) / 2) * Math.abs(cameraRight.x) * earthPx;
+    const beside = arcPx < (besidePlumb.goal ? 46 : 42) ? 1 : 0;
+    const now = performance.now();
+    const k = tags.tilt.visible && !sim.reducedMotion ? 1 - Math.exp(-Math.min(100, now - besidePlumb.at) / 90) : 1;
+    besidePlumb.goal = beside;
+    besidePlumb.at = now;
+    besidePlumb.share = Math.abs(beside - besidePlumb.share) < 0.01 ? beside : lerp(besidePlumb.share, beside, k);
+    if (besidePlumb.share !== beside) queueMicrotask(sim.requestRender); // still gliding, also while paused
+    tiltPlace.copy(arcDir).lerp(tmpV.set(0, 1, 0), besidePlumb.share).multiplyScalar(ARC_RADIUS + 0.03)
+      .addScaledVector(cameraRight, (Math.sign(cameraRight.x) * besidePlumb.share * 26 * distance) / focal);
+    orbitLine.opacity = lerp(0.42, 1, wide);
+    // close up only the piece of the orbit around Earth: its far side would be a second, unrelated line
+    if (wide < 0.5) orbitLine.material.uniforms.uDistance.value.set(9, 30);
+    else orbitLine.material.uniforms.uDistance.value.set(0, 0);
+    surface.uniforms.uLineInk.value = smoothstep(earthPx, 40, 110);
+    surface.uniforms.uGlobePx.value = earthPx;
+    // The air is thinner to look through where a ray ends on the ground. Its ground lies just under the globe's, or the
+    // pixels the outline only partly covers let more of the sky through than their neighbours and dot the night limb.
+    air.fit(1 - Math.min(0.008, 0.8 / earthPx));
+    sunRay.visible = state.showSubsolar && earthPx > 14;
+    sunRay.opacity = lerp(0.6, 0.35, wide);
+    plane.visible = state.showGrid && wide > 0.01;
+    plane.material.uniforms.uOpacity.value = wide;
+
+    const { showLabels } = state;
+    const close = earthPx > 70;
+    // seen from above the pole lies on the globe: close up its letter gets a plate, a small globe is named instead
+    const northward = axisDir.dot(eyeDir); // > 0: looking down on the northern hemisphere
+    // which ends of the axis stand clear of the disc, as the camera sees it
+    const clearOfDisc = (cos) => (AXIS_LENGTH * Math.sqrt(Math.max(0, (1 - cos * cos) * (distance * distance - 1)))) / Math.max(0.01, distance - AXIS_LENGTH * cos) > 1.06;
+    const nearClear = clearOfDisc(Math.abs(northward));
+    const farClear = clearOfDisc(-Math.abs(northward));
+    const onDisc = !nearClear;
+    if (onDisc !== polePlates) {
+      polePlates = onDisc;
+      setPlate(tags.north, onDisc);
+      setPlate(tags.south, onDisc);
+    }
+    const poles = showLabels && axes && earthPx > 24;
+    tags.north.visible = poles && (northward > 0 ? nearClear || close : farClear);
+    tags.south.visible = poles && (northward > 0 ? farClear : nearClear || close);
+    // yellow on the bright disc of the Sun could not be read; the panel shows the same number
+    const sunward = tmpPin.copy(earthPos).add(tiltPlace).sub(camera.position).angleTo(tmpV.copy(camera.position).negate());
+    const onSun = sunward < Math.asin(Math.min(1, size.sun / camera.position.length())) + 20 / focal;
+    tags.tilt.visible = showLabels && measuring && facing > 0.5 && !onSun;
+    tags.pin.visible = showLabels && state.showTemps && !!pin;
+    const temps = showLabels && close && state.showTemps && !pin;
+    const zenith = showLabels && close && (state.showSubsolar || state.showSubsolarTemp);
+    callouts.night.update(temps, eyeDir, distance);
+    callouts.zenith.update(zenith, eyeDir, distance);
+    arrangeZenith(temps, zenith);
+    callouts.day.update(temps && !(zenith && noonIsZenith), eyeDir, distance);
+    tags.earth.visible = earthPx < 7 || (showLabels && (earthPx < 24 || (onDisc && !close)));
+    for (const { tag, direction } of stopTags) {
+      tag.visible = showLabels && state.showGrid && wide > 0.5 && direction.dot(sunDir) > -0.985; // Earth stands there otherwise
+    }
+    placeSunTag();
+    // the great disc of the sunrise view needs no name, and an arrow at the edge needs room beside the globe
+    tags.sun.visible = showLabels && (sunPlace.arrow ? sunPlace.room > 44 : (size.sun * focal) / camera.position.length() < 75);
+    if (pin) pinMarker.scale.setScalar(clamp((PIN_HEIGHT_PX * Math.max(0.3, distance - 1)) / focal / 0.1, 0.12, 1.6));
+  }
+
+  /** The words and numbers on the globe. */
+  let tagKey = '';
+  function updateTags() {
+    const zenith = state.showSubsolarTemp ? formatTemperature(subsolarTempC(model.declDeg)) : '';
+    const day = pin ? formatTemperature(S.temperatureAtHour(model.temps, pinHourAngle())) : formatTemperature(model.temps.dayC);
+    const night = formatTemperature(model.temps.nightC);
+    const zenithName = t(`${KEYS}.labels.${state.showSubsolar && layoutMode() !== 'sheet' ? 'subsolar' : 'zenith'}`); // phones have a hand's breadth of sky beside Earth
+    const key = `${day}|${night}|${zenith}|${zenithName}|${state.tiltDeg}|${getLocale()}`;
+    if (key === tagKey) return;
+    tagKey = key;
+    if (pin) tags.pin.text = day;
+    callouts.day.set(day, t(`${KEYS}.labels.day`));
+    callouts.night.set(night, t(`${KEYS}.labels.night`));
+    callouts.zenith.set(zenith || zenithName, zenith && zenithName);
+    tags.tilt.text = `${fmt(state.tiltDeg, 1)}°`;
+  }
+
+  // --- camera ------------------------------------------------------------------------------------------------------------------
+  const rig = createCameraRig(sim, { position: earthPos, angle: () => model.orbitAngleRad, orbit: () => size.orbit });
+  const onControlsStart = () => rig.release();
+  controls.addEventListener('start', onControlsStart);
+  disposers.push(() => controls.removeEventListener('start', onControlsStart));
+
+  /** Half the field of view as tangents, for the part of the canvas the picture is composed in. */
+  function frameShape() {
+    const vertical = Math.tan((camera.fov * DEG) / 2);
+    const { clientWidth: width, clientHeight: height } = viewport;
+    // phones: the picture as a whole shrinks into the free part (createPanelShift); a floating panel only moves it
+    const free = layoutMode() === 'float' ? viewShift.free().width : width;
+    return { vertical, horizontal: (vertical * Math.max(320, free)) / Math.max(1, height), narrow: free < height };
+  }
+  /** Distance at which Earth's disc has the size of FIT, times `zoom`. */
+  function earthDistance(zoom = 1) {
+    const { vertical, horizontal } = frameShape();
+    const share = layoutMode() === 'side' ? FIT.earthLow : FIT.earth;
+    return Math.hypot(1, 1 / (zoom * Math.min(2 * share * vertical, 2 * FIT.earthNarrow * horizontal)));
+  }
+  /** Distance (in orbit radii) from which the whole orbit fits the picture, seen from `direction`. */
+  function orbitDistance(direction) {
+    const { vertical, horizontal, narrow } = frameShape();
+    const reach = layoutMode() === 'side' ? FIT.orbitLow : narrow ? FIT.orbitNarrow : FIT.orbit;
+    const right = new THREE.Vector3().crossVectors(UP, direction);
+    if (right.lengthSq() < 1e-6) right.set(1, 0, 0);
+    right.normalize();
+    const up = new THREE.Vector3().crossVectors(direction, right);
+    const p = new THREE.Vector3();
+    let distance = 0;
+    for (let i = 0; i < 72; i++) {
+      const a = (i / 72) * 2 * Math.PI;
+      p.set(Math.cos(a), 0, Math.sin(a)).multiplyScalar(reach);
+      // |x| / (distance − depth) ≤ horizontal, the same for the height
+      distance = Math.max(distance, p.dot(direction) + Math.abs(p.dot(right)) / horizontal, p.dot(direction) + Math.abs(p.dot(up)) / vertical);
+    }
+    return distance;
   }
 
   /**
-   * Puts a temperature label on the surface point it describes, lifted along screen-up by `up` (a
-   * fraction of the camera's distance, so the offset holds at any zoom): the day value above its
-   * point, the night value further below, where it clears the sun ray label. The labels draw over
-   * everything, so the one on Earth's far side is dimmed instead of hidden: it is still the
-   * temperature of the side turned away, and it stays readable while the planet turns.
+   * Behind Earth, with the Sun rising over its limb. Solved for the scale of the moment: in the drawing the
+   * Sun is a large disc close by, in reality one of half a degree, far away.
    */
-  function placeTempLabel(label, dir, up, earthDist) {
-    label.sprite.position
-      .copy(earthPos)
-      .addScaledVector(dir, EARTH_RADIUS * 1.04)
-      .addScaledVector(tmpUp, up * earthDist);
-    label.sprite.material.opacity = farSideOpacity(dir);
+  function sunrisePose(pose) {
+    const { narrow } = frameShape();
+    const distance = pose.position.length() || earthDistance(0.84);
+    const slant = (narrow ? 62 : 38) * DEG; // where on the limb, counted from the horizontal
+    const limb = Math.asin(1 / distance);
+    let low = 0;
+    let high = Math.PI / 2;
+    const place = (offset) => pose.position.set(Math.cos(offset), Math.sin(offset) * Math.sin(slant), Math.sin(offset) * Math.cos(slant)).multiplyScalar(distance);
+    for (let i = 0; i < 26; i++) {
+      const offset = (low + high) / 2;
+      const eye = place(offset);
+      const toSun = tmpV.set(-size.orbit, 0, 0).sub(eye);
+      const radius = Math.asin(size.sun / toSun.length());
+      const angle = toSun.angleTo(tmpPin.copy(eye).negate());
+      if (angle < limb + radius * 0.72 + 0.35 * DEG) low = offset;
+      else high = offset;
+    }
+    place(low);
   }
 
-  /** Opacity of a label standing on the surface point in direction `dir`: full on the near side, dimmed – never hidden – on the far side (tmpCamDir must be current). */
-  function farSideOpacity(dir) {
-    return 0.60 + 0.40 * clamp((dir.dot(tmpCamDir) + 0.2) / 0.4, 0, 1);
-  }
-
-  function refresh() {
-    model = derive();
-    updateScene();
-    if (sim.reducedMotion || sim.paused || !surfaceVis.ready) syncSurface(null); // no frames run to ease it, so snap
-    syncCamera();
-    updateOverlay();
-    updateReadouts();
-    sim.requestRender();
-  }
-
-  // --- camera: follow Earth in its co-rotating frame ---------------------------------------------------------------------
-  let following = true;
-  let lastFollowAngle = null;
-  let cameraTween = null;
-  const followOffset = new THREE.Vector3();
-
-  /** Per-frame camera update: ride on the pinned place, or follow Earth in its co-rotating frame. */
-  function syncCamera() {
-    if (state.cameraMode === 'pin' && pin) {
-      if (!dragging && !cameraTween) syncPinnedCamera();
-      return;
-    }
-    applyFollow();
-  }
-
-  /** Rotate camera + target with Earth so the Sun keeps its place on screen. */
-  function applyFollow() {
-    if (!following) {
-      lastFollowAngle = model.orbitAngleRad;
-      return;
-    }
-    if (dragging || cameraTween) {
-      // keep the camera still; the catch-up happens when the drag/tween ends
-      if (cameraTween) lastFollowAngle = model.orbitAngleRad;
-      return;
-    }
-    if (lastFollowAngle === null) lastFollowAngle = model.orbitAngleRad;
-    const delta = model.orbitAngleRad - lastFollowAngle;
-    followOffset.copy(camera.position).sub(controls.target);
-    rotateY(followOffset, delta);
-    controls.target.copy(earthPos);
-    camera.position.copy(earthPos).add(followOffset);
-    lastFollowAngle = model.orbitAngleRad;
-  }
-
-  /**
-   * `follow`: destination moves with Earth's co-rotating frame (Earth camera).
-   * `track(toPos, toTarget)`: recomputes the destination every step (pinned place).
-   */
-  function tweenCamera(toPosition, toTarget, { duration = 0.9, follow = false, track = null } = {}) {
-    following = follow;
-    const offset = follow ? toPosition.clone().sub(toTarget) : null;
-    const angle0 = model.orbitAngleRad;
-    if (sim.reducedMotion || duration <= 0) {
-      camera.position.copy(toPosition);
-      controls.target.copy(toTarget);
-      cameraTween = null;
-      lastFollowAngle = angle0;
-      controls.update();
-      updateOverlay();
-      sim.requestRender();
-      return;
-    }
-    cameraTween = { t: 0, duration, fromPos: camera.position.clone(), fromTarget: controls.target.clone(), toPos: toPosition.clone(), toTarget: toTarget.clone(), offset, track, angle0 };
-  }
-  function stepTween(dt) {
-    if (!cameraTween) return;
-    const tw = cameraTween;
-    tw.t = Math.min(1, tw.t + dt / tw.duration);
-    if (tw.track) {
-      tw.track(tw.toPos, tw.toTarget);
-    } else if (tw.offset) {
-      // destination moves with Earth (translation + rotation of the co-moving frame)
-      tw.toTarget.copy(earthPos);
-      tw.toPos.copy(tw.offset);
-      rotateY(tw.toPos, model.orbitAngleRad - tw.angle0).add(earthPos);
-    }
-    const k = easeInOut(tw.t);
-    camera.position.lerpVectors(tw.fromPos, tw.toPos, k);
-    controls.target.lerpVectors(tw.fromTarget, tw.toTarget, k);
-    if (tw.t >= 1) {
-      cameraTween = null;
-      lastFollowAngle = model.orbitAngleRad;
-    }
-  }
-  /** Position beside Earth in its local frame: radial (away from the Sun), up, tangential (direction of motion). */
-  function earthViewPosition(radial, up, tangential) {
-    const r = earthPos.clone().normalize();
-    const tangent = new THREE.Vector3(-Math.sin(model.orbitAngleRad), 0, -Math.cos(model.orbitAngleRad)); // direction of motion (CCW orbit)
-    return earthPos.clone().addScaledVector(r, radial).addScaledVector(tangent, tangential).add(new THREE.Vector3(0, up, 0));
-  }
   const cameraPresets = {
-    earth(duration) {
-      leavePinCamera('earth');
-      tweenCamera(earthViewPosition(-1.42, 1.06, -3.88), earthPos.clone(), { duration, follow: true });
+    /** Beside Earth, in the frame that turns with it: the Sun keeps its place to the left. */
+    earth(opts) {
+      const position = new THREE.Vector3(-0.333, 0.249, 0.91).setLength(earthDistance());
+      rig.flyTo({ frame: 'earth', position, target: new THREE.Vector3() }, opts);
     },
-    overview(duration) {
-      leavePinCamera('overview');
-      tweenCamera(new THREE.Vector3(0, 15, 21), new THREE.Vector3(0, 0, 0), { duration, follow: false });
-    },
-    top(duration) {
-      leavePinCamera('top');
-      tweenCamera(new THREE.Vector3(0, 30, 0.01), new THREE.Vector3(0, 0, 0), { duration, follow: false });
-    },
-    /** Fly above the pinned place and stay there (zoom is kept, orbiting the camera is disabled). */
-    pin(duration = 0.6) {
-      if (!pin) return;
-      if (state.cameraMode !== 'pin') pinReturnMode = state.cameraMode;
-      state.cameraMode = 'pin';
-      controls.enableRotate = false;
-      syncEarthGestures();
-      const distance = clamp(camera.position.distanceTo(earthPos), PIN_DISTANCE.min, PIN_DISTANCE.max);
-      const track = (toPos, toTarget) => {
-        pinCameraPosition(toPos, distance);
-        toTarget.copy(earthPos);
+    sunrise(opts) {
+      const pose = { frame: 'earth', position: new THREE.Vector3(), target: new THREE.Vector3() };
+      sunrisePose(pose);
+      pose.live = (p) => {
+        if (rig.flying || trueScale.k % 1 !== 0) sunrisePose(p); // while the Sun is changing its size
       };
-      tweenCamera(pinCameraPosition(new THREE.Vector3(), distance), earthPos.clone(), { duration, follow: false, track });
+      rig.flyTo(pose, opts);
+    },
+    overview(opts) {
+      const rise = (frameShape().narrow ? 50 : 33) * DEG;
+      const direction = new THREE.Vector3(0, Math.sin(rise), Math.cos(rise));
+      rig.flyTo({ frame: 'sun', position: direction.clone().multiplyScalar(orbitDistance(direction)), target: new THREE.Vector3() }, opts);
+    },
+    top(opts) {
+      const direction = new THREE.Vector3(0, 1, 0.0004).normalize();
+      rig.flyTo({ frame: 'sun', position: direction.clone().multiplyScalar(orbitDistance(direction)), target: new THREE.Vector3() }, opts);
+    },
+    /** Above the pinned place, and staying there (zoom is kept, orbiting the camera is disabled). */
+    pin(opts) {
+      if (!pin) return;
+      const pose = { frame: 'earth', position: new THREE.Vector3(), target: new THREE.Vector3(), sticky: true };
+      pose.position.setScalar(1).setLength(clamp(camera.position.distanceTo(earthPos), PIN_DISTANCE.min, PIN_DISTANCE.max));
+      pose.live = (p) => {
+        if (pin) pinDirection(p.position);
+      };
+      rig.flyTo(pose, opts);
     },
   };
-  function leavePinCamera(mode) {
-    state.cameraMode = mode;
-    pinReturnMode = mode;
-    controls.enableRotate = true;
-    syncEarthGestures();
-  }
+
   /** Fly to a camera view and keep the panel – its preset row and its header button – in step. */
-  function setCamera(id, { announce = false } = {}) {
-    cameraPresets[id]?.();
+  function setCamera(id, { announce = false, ...opts } = {}) {
+    if (!cameraPresets[id] || (id === 'pin' && !pin)) return;
+    if (id === 'pin') {
+      if (state.cameraMode !== 'pin') pinReturnMode = state.cameraMode;
+    } else pinReturnMode = id;
+    state.cameraMode = id;
+    controls.enableRotate = id !== 'pin';
+    viewShift.sync(); // each view asks for its own share of the canvas
+    controls.minDistance = 0; // the limits of the view it leaves must not stop the flight
+    controls.maxDistance = Infinity;
+    cameraPresets[id](opts);
+    limitZoom();
+    syncHint();
     syncCameraButtons({ announce });
   }
 
@@ -856,43 +874,29 @@ export default function mount(container, meta) {
   let pin = null;
   let pinReturnMode = 'earth'; // camera mode to go back to when the pin is released
   const pinQuat = new THREE.Quaternion();
-  const pinDirWorld = new THREE.Vector3();
+  const pinDir = new THREE.Vector3();
 
-  /** World-space camera position `distance` above the pinned place; avoids the lookAt singularity over a pole. */
-  function pinCameraPosition(out, distance) {
-    spinGroup.updateWorldMatrix(true, false); // tilt / orbit / spin were just changed this frame
-    spinGroup.getWorldQuaternion(pinQuat);
-    pinDirWorld.copy(pin.dirLocal).applyQuaternion(pinQuat);
-    const y = clamp(pinDirWorld.y, -0.995, 0.995);
-    const radial = Math.sqrt(1 - y * y);
-    const xz = Math.hypot(pinDirWorld.x, pinDirWorld.z);
-    if (xz < 1e-4) pinDirWorld.set(radial, y, 0);
-    else pinDirWorld.set((pinDirWorld.x / xz) * radial, y, (pinDirWorld.z / xz) * radial);
-    return out.copy(earthPos).addScaledVector(pinDirWorld, distance);
-  }
-  /** Keeps the camera above the pinned place; the distance is read first so wheel/pinch zoom survives. */
-  function syncPinnedCamera() {
-    // Measure against the point the camera currently orbits (`controls.target`, Earth's position from the
-    // previous frame), not the freshly advanced `earthPos`: the camera still sits on the old sphere, so
-    // measuring against the moved Earth adds Earth's per-frame travel to the radius. That error changes
-    // sign as the pin rotates, which made the view breathe in and out while a place was pinned.
-    const distance = camera.position.distanceTo(controls.target);
-    pinCameraPosition(camera.position, distance);
-    controls.target.copy(earthPos);
-    camera.lookAt(earthPos);
+  /** Turns `position` (in the camera rig's Earth frame) to stand above the pinned place, at the distance it has. */
+  function pinDirection(position) {
+    spinGroup.updateWorldMatrix(true, false); // tilt, orbit and spin were just changed
+    pinDir.copy(pin.dirLocal).applyQuaternion(spinGroup.getWorldQuaternion(pinQuat)).applyAxisAngle(UP, -model.orbitAngleRad);
+    const y = clamp(pinDir.y, -0.995, 0.995); // straight above a pole the camera would not know which way is up
+    const flat = Math.hypot(pinDir.x, pinDir.z);
+    const radial = Math.sqrt(1 - y * y) / Math.max(flat, 1e-9);
+    if (flat < 1e-4) pinDir.set(Math.sqrt(1 - y * y), y, 0);
+    else pinDir.set(pinDir.x * radial, y, pinDir.z * radial);
+    position.copy(pinDir.multiplyScalar(position.length()));
   }
   function placePinMarker() {
-    pinMarker.position.copy(pin.dirLocal).multiplyScalar(EARTH_RADIUS); // tip on the surface
+    pinMarker.position.copy(pin.dirLocal); // tip on the surface
     pinMarker.quaternion.setFromUnitVectors(UP, pin.dirLocal).multiply(PIN_LEAN);
-    pinMarker.visible = true;
   }
   function setPin(worldPoint) {
     const dirLocal = spinGroup.worldToLocal(worldPoint.clone()).normalize(); // matrixWorld = the frame the user clicked on
     pin = { dirLocal, lonRad: Math.atan2(dirLocal.z, dirLocal.x) };
     placePinMarker();
     setLatitude(Math.round((Math.asin(clamp(dirLocal.y, -1, 1)) / DEG) * 10) / 10); // readout + selected circle follow the pin
-    cameraPresets.pin();
-    syncCameraButtons();
+    setCamera('pin');
   }
   /** Slides the pin along its meridian to the selected latitude (slider, latitude presets). */
   function movePinToLatitude(latitudeDeg) {
@@ -903,160 +907,141 @@ export default function mount(container, meta) {
   function unpin({ restoreCamera = true } = {}) {
     if (!pin) return;
     pin = null;
-    pinMarker.visible = false;
     controls.enableRotate = true;
-    if (restoreCamera && state.cameraMode === 'pin') cameraPresets[pinReturnMode]();
-    syncCameraButtons();
+    if (restoreCamera && state.cameraMode === 'pin') setCamera(pinReturnMode);
+    else syncCameraButtons();
+    refresh();
     updateReadouts(true);
-    sim.requestRender();
   }
 
   // --- interaction: drag Earth along its orbit, click Earth to pin a place --------------------------------------------------
   const raycaster = new THREE.Raycaster();
-  raycaster.layers.set(HIT_LAYER);
-  const surfaceRaycaster = new THREE.Raycaster(); // default layer: the visible Earth surface
   const pointer = new THREE.Vector2();
-  const eclipticPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const eclipticPlane = new THREE.Plane(UP.clone(), 0);
+  const earthSphere = new THREE.Sphere(earthPos, 1);
   let hintAction = null; // the second half of the hint line under the canvas – it names the gestures Earth answers to
-  let pressing = false; // pointer down on Earth, not (yet) moved past the click threshold
-  let dragging = false;
-  let hovering = false;
-  const pressStart = { x: 0, y: 0 };
-  const canvas = renderer.domElement;
+  let dayBeforeDrag = 0;
 
-  function setPointer(e) {
+  function aim(e) {
     const rect = canvas.getBoundingClientRect();
     pointer.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
+    return rect;
   }
-  function pick(e) {
-    setPointer(e);
-    return raycaster.intersectObject(earthHit, false).length > 0;
+  /** Whether the pointer is on Earth – on its disc, or near enough to the point it has become. */
+  function pickEarth(e) {
+    const rect = aim(e);
+    tmpV.copy(earthPos).project(camera);
+    if (tmpV.z > 1) return null;
+    const dx = ((tmpV.x - pointer.x) * rect.width) / 2;
+    const dy = ((tmpV.y - pointer.y) * rect.height) / 2;
+    const reach = Math.max(view.earthPx, e.pointerType === 'touch' ? HIT_RADIUS.touch : HIT_RADIUS.mouse);
+    return Math.hypot(dx, dy) <= reach ? 'earth' : null;
   }
-  /** Point on the visible Earth surface under the pointer, or null. */
-  function pickSurface(e) {
-    setPointer(e);
-    surfaceRaycaster.setFromCamera(pointer, camera);
-    return surfaceRaycaster.intersectObject(earthMesh, false)[0]?.point ?? null;
-  }
-  const pressTravelPx = (e) => Math.hypot(e.clientX - pressStart.x, e.clientY - pressStart.y);
   /**
-   * Dragging Earth along its orbit belongs to the views that look at the whole orbit. The two
-   * close-ups leave the gesture alone: in the Earth camera it is how one turns the camera around the
-   * planet, and while the camera rides on a pinned place the drag would pull that place out from
-   * under it. In both only the click – pin a place – stays Earth's.
+   * Dragging Earth along its orbit belongs to the views that look at the whole orbit. The close-ups leave the
+   * gesture alone: there it is how one turns the camera around the planet, and while the camera rides on a
+   * pinned place the drag would pull that place out from under it. In them only the click – pin a place – stays
+   * Earth's.
    */
-  const canDragOrbit = () => state.cameraMode !== 'earth' && state.cameraMode !== 'pin';
+  const canDragOrbit = () => ORBIT_VIEWS.includes(state.cameraMode);
   function dragTo(e) {
-    setPointer(e);
-    if (!raycaster.ray.intersectPlane(eclipticPlane, tmpV)) return;
-    if (tmpV.lengthSq() < 1e-6) return;
-    const angleDeg = Math.atan2(-tmpV.z, tmpV.x) / DEG;
-    setDayOfYear(S.dayFromOrbitAngle(angleDeg));
+    aim(e);
+    if (!raycaster.ray.intersectPlane(eclipticPlane, tmpV) || tmpV.lengthSq() < 1e-6) return;
+    setDayOfYear(S.dayFromOrbitAngle(Math.atan2(-tmpV.z, tmpV.x) / DEG));
   }
-  const onPointerDown = (e) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    pressStart.x = e.clientX;
-    pressStart.y = e.clientY;
-    if (!pick(e)) return; // the sky: OrbitControls takes over
-    pressing = true;
-    if (!canDragOrbit()) return; // Earth camera: let the drag rotate the view, the click still pins
-    controls.enabled = false; // registered in the capture phase, so OrbitControls sees `enabled === false`
-    canvas.setPointerCapture?.(e.pointerId);
-    e.stopPropagation();
-  };
-  const onPointerMove = (e) => {
-    if (pressing && !dragging && canDragOrbit() && pressTravelPx(e) > CLICK_THRESHOLD_PX) {
-      dragging = true;
-      canvas.classList.add('is-dragging');
-    }
-    if (dragging) {
-      dragTo(e);
+  function tapEarth(e) {
+    if (view.earthPx < PINNABLE_PX) {
+      setCamera('earth', { announce: true });
       return;
     }
-    const over = pick(e);
-    if (over !== hovering) {
-      hovering = over;
-      setEarthCursor(over); // cursor only – nothing in the scene changes
-    }
-  };
-  const endPress = (e) => {
-    if (!pressing) {
-      // a short click on the sky (no orbit rotation happened) releases the pin
-      if (pin && e?.type === 'pointerup' && e.button === 0 && pressTravelPx(e) <= CLICK_THRESHOLD_PX) unpin();
-      return;
-    }
-    const wasDragging = dragging;
-    pressing = false;
-    dragging = false;
-    controls.enabled = true;
-    canvas.classList.remove('is-dragging');
-    if (e && canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
-    if (!wasDragging) {
-      // in the Earth camera the press may have rotated the view instead – that is not a click
-      if (e?.type === 'pointerup' && pressTravelPx(e) <= CLICK_THRESHOLD_PX) {
-        const point = pickSurface(e);
-        if (point) setPin(point);
-        else if (pin) unpin(); // inside the enlarged hit sphere but past the surface
-      }
-    } else if (following) {
-      // catch up with Earth: same offset, rotated by the angle Earth moved during the drag
-      followOffset.copy(camera.position).sub(controls.target);
-      rotateY(followOffset, model.orbitAngleRad - (lastFollowAngle ?? model.orbitAngleRad));
-      tweenCamera(earthPos.clone().add(followOffset), earthPos.clone(), { duration: 0.6, follow: true });
-    }
-    updateOverlay();
-    sim.requestRender();
-  };
-  /** Over Earth: grab where dragging moves it along the orbit, pointer where only the pin is left. */
-  function setEarthCursor(over) {
-    canvas.classList.toggle('is-grab', over && canDragOrbit());
-    canvas.classList.toggle('is-pin', over && !canDragOrbit());
+    aim(e);
+    const point = raycaster.ray.intersectSphere(earthSphere, new THREE.Vector3());
+    if (point) setPin(point);
+    else unpin();
   }
-  /** Keeps the cursor and the hint line in step with what Earth currently answers to. */
-  function syncEarthGestures() {
-    setEarthCursor(hovering);
+  const drag = createObjectDrag({
+    canvas, controls,
+    pick: pickEarth,
+    canDrag: canDragOrbit,
+    onStart: () => { dayBeforeDrag = state.dayOfYear; },
+    onMove: dragTo,
+    onCancel: () => setDayOfYear(dayBeforeDrag),
+    onTap: (e, hit) => (hit ? tapEarth(e) : unpin()),
+    onHover: (hit) => canvas.classList.toggle('is-pin', !!hit && !canDragOrbit()),
+  });
+  disposers.push(drag.dispose);
+  /** Keeps the hint line in step with what Earth currently answers to. */
+  function syncHint() {
     if (hintAction) bindText(hintAction, canDragOrbit() ? `${KEYS}.hint` : `${KEYS}.hintNoDrag`);
   }
-  canvas.addEventListener('pointerdown', onPointerDown, { capture: true });
-  canvas.addEventListener('pointermove', onPointerMove);
-  canvas.addEventListener('pointerup', endPress);
-  canvas.addEventListener('pointercancel', endPress);
-  canvas.addEventListener('lostpointercapture', endPress);
-  disposers.push(() => {
-    canvas.removeEventListener('pointerdown', onPointerDown, { capture: true });
-    canvas.removeEventListener('pointermove', onPointerMove);
-    canvas.removeEventListener('pointerup', endPress);
-    canvas.removeEventListener('pointercancel', endPress);
-    canvas.removeEventListener('lostpointercapture', endPress);
-  });
 
   // --- animation -----------------------------------------------------------------------------------------------------------
   function frame(dt) {
-    if (state.playing && !dragging) {
+    rig.hold();
+    if (state.playing && !drag.active) {
       const before = Math.floor(state.dayOfYear * 2);
       state.dayOfYear = S.normalizeDay(state.dayOfYear + dt * state.daysPerSecond);
       if (Math.floor(state.dayOfYear * 2) !== before) daySlider.setValue(state.dayOfYear, { silent: true });
     }
     let spinStep = 2 * Math.PI * SPIN_REV_PER_SECOND_AT_24H * (S.EARTH_ROTATION_H / state.periodH) * dt;
-    if (state.cameraMode === 'pin' && pin) spinStep = Math.min(spinStep, PIN_SPIN_MAX_RAD_S * dt); // the camera rides along – keep it calm
+    if (state.cameraMode === 'pin') spinStep = Math.min(spinStep, PIN_SPIN_MAX_RAD_S * dt); // the camera rides along – keep it calm
     spinGroup.rotation.y = (spinGroup.rotation.y + spinStep) % (2 * Math.PI);
     model = derive();
     updateScene();
-    earthMaterial.uniforms.uTime.value += dt;
-    sunMesh.material.uniforms.uTime.value += dt;
+    surface.uniforms.uTime.value += dt;
+    star.starMaterial.uniforms.uTime.value += dt;
+    easeOverlays(dt);
     syncSurface(dt);
-    syncCamera();
-    stepTween(dt);
-    updateOverlay();
+    rig.step(dt);
+    limitZoom();
+    rig.follow();
+    updateTags();
     updateReadouts();
   }
   sim.onFrame(frame);
-  const onControlsChange = () => {
-    if (sim.reducedMotion || sim.paused) updateOverlay();
-  };
-  controls.addEventListener('change', onControlsChange);
-  disposers.push(() => controls.removeEventListener('change', onControlsChange));
+  sim.onRender(updateOverlay);
+
+  /** After a change from outside the animation: everything at once, also while no frames run. */
+  function refresh() {
+    rig.hold();
+    model = derive();
+    updateScene();
+    if (sim.reducedMotion || sim.paused || !surfaceVis.ready) { // no frames run to ease it, so snap
+      easeOverlays(null);
+      syncSurface(null);
+    }
+    rig.follow();
+    updateTags();
+    updateReadouts();
+    sim.requestRender();
+  }
+
+  /** k = 0 the readable drawing … 1 the real sizes and distances; Earth stays the unit of both. */
+  function applyScale(k) {
+    rig.hold();
+    size.orbit = mixLog(SCHEMATIC.orbit, TRUE.orbit, k);
+    size.sun = mixLog(SCHEMATIC.sun, TRUE.sun, k);
+    star.starMesh.scale.setScalar(size.sun);
+    airShared.uAirHeight.value = AIR_SCALE_HEIGHT * lerp(AIR_STRETCH, 1, k);
+    orbitLine.setPoints(orbitPoints(size.orbit));
+    sunRay.setPoints(rayPoints(size.orbit, size.sun));
+    plane.scale.setScalar(size.orbit);
+    updateScene();
+    limitZoom();
+    rig.follow();
+  }
+  let scaleShown = state.trueScale; // the first switch of a visit flies to where the difference is seen
+  function setTrueScale(on, { animate = true } = {}) {
+    state.trueScale = !!on;
+    viewPrefs.set('trueScale', state.trueScale);
+    panel.setTrueScale(state.trueScale);
+    physicsCard.renderScale();
+    tags.sun.refresh();
+    trueScale.set(state.trueScale, { animate });
+    if (state.trueScale && !scaleShown && state.cameraMode === 'earth' && animate) setCamera('sunrise');
+    scaleShown ||= state.trueScale;
+  }
 
   // --- state setters ------------------------------------------------------------------------------------------------------------
   function setTilt(deg, { fromSlider = false } = {}) {
@@ -1086,7 +1071,7 @@ export default function mount(container, meta) {
   }
   function setPlaying(v) {
     state.playing = v;
-    syncPlayButton();
+    syncPlayButtons();
   }
   function applyPreset(preset) {
     state.activePreset = preset.id;
@@ -1106,17 +1091,21 @@ export default function mount(container, meta) {
     (preset.tiltDeg === undefined || Math.abs(state.tiltDeg - preset.tiltDeg) < 0.05) && (preset.periodH === undefined || Math.abs(state.periodH - preset.periodH) < 0.05);
 
   // --- UI ----------------------------------------------------------------------------------------------------------------------
-  // while the panel is open on a wide screen the picture slides left, so what the
-  // simulation shows stays centred in the free part of the canvas
-  const viewShift = createPanelShift({ sim, viewport });
+  // the picture moves (and on phones shrinks) into the part of the canvas the controls leave free; the views of
+  // the whole orbit are wide and flat, the close-ups need more of the height
+  const viewShift = createPanelShift({ sim, viewport, span: () => (canDragOrbit() ? 0.5 : 0.7) });
+  let restingPlayBtn = null; // see tiltRow; the panel reports its first shape before there is one
   const panel = createPanel({
-    onToggle: () => viewShift.sync(),
+    onToggle: () => {
+      viewShift.sync();
+      syncRestingPlay();
+    },
     onReset: resetAll,
     camera: { views: CAMERA_VIEWS, onSelect: (id) => setCamera(id) },
+    scale: { active: state.trueScale, onChange: (on) => setTrueScale(on) },
   });
-  const isSmallScreen = window.matchMedia('(max-width: 720px)').matches;
 
-  // --- controls: the tilt up front, the rest folded away ---------------------------------------------
+  // --- controls: the tilt and the date up front, the rest folded away ---------------------------------------------
   const tiltSlider = createSlider({
     labelKey: `${KEYS}.controls.tilt`,
     unitKey: 'units.degrees',
@@ -1127,7 +1116,35 @@ export default function mount(container, meta) {
     decimals: 1,
     onChange: (v) => setTilt(v, { fromSlider: true }),
   });
-  const tiltRow = createControlRow(tiltSlider, createResetButton({ onClick: () => setTilt(DEFAULTS.tiltDeg) }));
+  // At its resting height the sheet of a phone shows this row only. The date runs on meanwhile, so the button that
+  // stops it is here as well; pulled further up, the one in the row of the date takes over.
+  restingPlayBtn = createPlayButton();
+  const tiltRow = createControlRow(tiltSlider, createResetButton({ onClick: () => setTilt(DEFAULTS.tiltDeg) }), restingPlayBtn);
+  function syncRestingPlay() {
+    if (restingPlayBtn) restingPlayBtn.el.style.display = panel.el.classList.contains('is-peek') ? '' : 'none';
+  }
+
+  const daySlider = createSlider({
+    labelKey: `${KEYS}.controls.dayOfYear`,
+    min: 0,
+    max: 365,
+    step: 0.5,
+    value: state.dayOfYear,
+    format: (v) => formatDate(v),
+    onChange: (v) => setDayOfYear(v, { fromSlider: true }),
+  });
+  const playBtn = createPlayButton();
+  function createPlayButton() {
+    return createButton({ labelKey: `${KEYS}.controls.pause`, icon: '⏸', variant: 'primary', compact: true, onClick: () => setPlaying(!state.playing) });
+  }
+  function syncPlayButtons() {
+    for (const button of [playBtn, restingPlayBtn]) {
+      button.setIcon(state.playing ? '⏸' : '▶');
+      button.setLabel(state.playing ? `${KEYS}.controls.pause` : `${KEYS}.controls.play`);
+      button.el.setAttribute('aria-pressed', String(state.playing));
+    }
+  }
+  const dayRow = createControlRow(daySlider, playBtn);
 
   const moreControls = createCollapsibleSection({ titleKey: `${KEYS}.sections.more`, open: false });
 
@@ -1160,22 +1177,6 @@ export default function mount(container, meta) {
   }
   const presetsTitle = bindText(el('p', 'lp-subheading'), `${KEYS}.controls.presets`);
 
-  const daySlider = createSlider({
-    labelKey: `${KEYS}.controls.dayOfYear`,
-    min: 0,
-    max: 365,
-    step: 0.5,
-    value: state.dayOfYear,
-    format: (v) => formatDate(v),
-    onChange: (v) => setDayOfYear(v, { fromSlider: true }),
-  });
-  const playBtn = createButton({ labelKey: `${KEYS}.controls.pause`, icon: '⏸', variant: 'primary', compact: true, onClick: () => setPlaying(!state.playing) });
-  function syncPlayButton() {
-    playBtn.setIcon(state.playing ? '⏸' : '▶');
-    playBtn.setLabel(state.playing ? `${KEYS}.controls.pause` : `${KEYS}.controls.play`);
-    playBtn.el.setAttribute('aria-pressed', String(state.playing));
-  }
-  const dayRow = createControlRow(daySlider, playBtn);
   const stopRow = el('div', 'lp-presets lp-presets--compact', { role: 'group' });
   bindAttr(stopRow, { 'aria-label': `${KEYS}.controls.stops` });
   for (const stop of S.SEASON_STOPS) {
@@ -1233,20 +1234,24 @@ export default function mount(container, meta) {
     }
   }
 
-  const view = createViewToggles({ state, prefs: viewPrefs, defaults: VIEW_DEFAULTS, onChange: refresh });
-  const viewToggle = (name, labelKey, onChange = refresh) => view.toggle(name, labelKey, onChange);
+  const switched = () => {
+    legend.sync();
+    refresh();
+  };
+  const viewToggles = createViewToggles({ state, prefs: viewPrefs, defaults: VIEW_DEFAULTS, onChange: switched });
+  const viewToggle = (name, labelKey, onChange = switched) => viewToggles.toggle(name, labelKey, onChange);
   // the two colour overlays share the hue ramp but mean different things (W/m² vs °C) – only one at a time
   const toggles = {
     showSurface: viewToggle('showSurface', `${KEYS}.view.surface`),
     showHeat: viewToggle('showHeat', `${KEYS}.view.heatMap`, (v) => {
       if (v && state.showClimate) toggles.showClimate.setChecked(false);
       heatLegend.el.hidden = !v;
-      refresh();
+      switched();
     }),
     showClimate: viewToggle('showClimate', `${KEYS}.view.climateBands`, (v) => {
       if (v && state.showHeat) toggles.showHeat.setChecked(false);
       climateLegend.el.hidden = !v;
-      refresh();
+      switched();
     }),
     showLivable: viewToggle('showLivable', `${KEYS}.view.livable`),
     showTerminator: viewToggle('showTerminator', `${KEYS}.view.terminator`),
@@ -1279,27 +1284,39 @@ export default function mount(container, meta) {
     panel.setCameraView(state.cameraMode, { announce });
   }
 
-  /** The panel header's reset: the simulation's parameters and the display toggles alike. */
-  function resetAll() {
-    unpin({ restoreCamera: false });
-    Object.assign(state, DEFAULTS, { activePreset: 'earth' });
-    view.reset();
+  function syncControls() {
     tiltSlider.setValue(state.tiltDeg, { silent: true });
     periodSlider.setValue(Math.log10(state.periodH), { silent: true });
     daySlider.setValue(state.dayOfYear, { silent: true });
     speedSlider.setValue(state.daysPerSecond, { silent: true });
     latitudeSlider.setValue(state.latitudeDeg, { silent: true });
-    spinGroup.rotation.y = 0;
     syncPresets();
     syncLatitudeButtons();
-    syncPlayButton();
+    syncPlayButtons();
+  }
+  /** The panel header's reset: the simulation's parameters and the display toggles alike. Returns the way back. */
+  function resetAll() {
+    const before = { ...state };
+    unpin({ restoreCamera: false });
+    Object.assign(state, DEFAULTS, { activePreset: 'earth' });
+    viewToggles.reset();
+    setTrueScale(VIEW_DEFAULTS.trueScale);
+    syncControls();
     refresh();
-    cameraPresets.earth();
-    syncCameraButtons();
+    setCamera('earth');
+    return () => {
+      for (const name of Object.keys(DEFAULTS)) state[name] = before[name];
+      state.activePreset = before.activePreset;
+      for (const [name, toggle] of Object.entries(toggles)) if (state[name] !== before[name]) toggle.setChecked(before[name]);
+      setTrueScale(before.trueScale);
+      syncControls();
+      refresh();
+      setCamera(before.cameraMode === 'pin' ? 'earth' : before.cameraMode);
+    };
   }
 
-  moreControls.add(periodRow, presetsTitle, presetRow, presetNote,
-    bindText(el('p', 'lp-subheading'), `${KEYS}.sections.orbit`), dayRow, stopRow, speedRow,
+  moreControls.add(
+    bindText(el('p', 'lp-subheading'), `${KEYS}.sections.orbit`), stopRow, speedRow, periodRow, presetsTitle, presetRow, presetNote,
     bindText(el('p', 'lp-subheading'), `${KEYS}.sections.readout`), latitudeSliderRow, latitudeRow);
   if (sim.reducedMotion) moreControls.add(createNotice({ textKey: 'motion.reducedNotice' }));
   moreControls.add(
@@ -1349,29 +1366,37 @@ export default function mount(container, meta) {
   const dayTag = el('span', 'lp-state lp-state--inline', { role: 'status', hidden: true });
   facts.cell('dayLength').classList.add('lp-facts__cell');
   facts.cell('dayLength').append(dayValue, dayTag);
-  const pinHint = bindText(el('p', 'lp-section__note'), `${KEYS}.pin.hint`);
+  const pinHint = bindText(el('p', 'lp-section__note'), isTouch() ? `${KEYS}.pin.hintTouch` : `${KEYS}.pin.hint`);
 
-  const legend = createLegend();
+  const legend = createLegend([
+    { key: `${KEYS}.legend.equator`, color: COLORS.equator, shown: () => state.showEquator },
+    { key: `${KEYS}.legend.tropics`, color: COLORS.tropics, shown: () => state.showCircles },
+    { key: `${KEYS}.legend.polarCircles`, color: COLORS.polar, shown: () => state.showCircles },
+    { key: `${KEYS}.legend.terminator`, color: COLORS.terminator, shown: () => state.showTerminator },
+    { key: `${KEYS}.legend.subsolar`, color: COLORS.subsolar, shown: () => state.showSubsolar },
+    { key: `${KEYS}.legend.dayTemp`, color: COLORS.dayTemp, shown: () => state.showTemps },
+    { key: `${KEYS}.legend.nightTemp`, color: COLORS.nightTemp, shown: () => state.showTemps },
+    { key: `${KEYS}.legend.livableBorder`, color: COLORS.livable, shown: () => state.showLivable },
+  ]);
+  legend.sync();
 
-  const infoCard = createInfoCard({ titleKey: `${KEYS}.info.title`, bodyKey: `${KEYS}.info.body`, open: !isSmallScreen });
-  const physicsCard = createPhysicsCard();
+  const infoCard = createInfoCard({ titleKey: `${KEYS}.info.title`, bodyKey: `${KEYS}.info.body`, open: !isCompact() });
+  const physicsCard = createPhysicsCard(KEYS, () => state.trueScale);
   panel.add(
-    tiltRow, moreControls,
+    tiltRow, dayRow, moreControls,
     habReadout, facts, pinHint,
     legend, infoCard, physicsCard,
   );
   container.append(panel.el);
+  syncRestingPlay();
   viewShift.attach(panel);
   disposers.push(viewShift.dispose);
-  disposers.push(addCinema(sim, panel, viewShift, [
-    orbitLine, gridGroup, stopGroup, axisLine, selectedLine, subsolarMarker, sunRay,
-    equatorLine, terminatorLine, ...tropicLines, ...polarLines,
-  ]));
+  disposers.push(addCinema(sim, panel, viewShift));
 
   const hint = el('div', 'lp-sim__hint', { 'aria-hidden': 'true' });
   hintAction = el('span');
   hint.append(bindText(el('span'), 'panel.hint'), document.createTextNode(' · '), hintAction);
-  syncEarthGestures();
+  syncHint();
   const credit = el('div', 'lp-sim__credit');
   const creditLink = el('a', '', { href: 'https://www.solarsystemscope.com/textures/', target: '_blank', rel: 'noopener noreferrer license' });
   bindText(creditLink, `${KEYS}.credit`);
@@ -1387,7 +1412,9 @@ export default function mount(container, meta) {
     lastReadoutKey = key;
 
     const { fraction: livableFraction, verdict } = ensureHabitability();
-    habReadout.value.textContent = `${fmt(livableFraction * 100, 0)}${t('units.percent')}`;
+    const share = `${fmt(livableFraction * 100, 0)}${t('units.percent')}`;
+    habReadout.value.textContent = share;
+    panel.setStatus({ value: share, note: t(`${KEYS}.readout.statusNote`) });
     habState.className = `lp-state lp-state--${VERDICT_STATE[verdict]}`;
     habState.textContent = t(`${KEYS}.verdictLabel.${verdict}`);
     habHint.textContent = t(`${KEYS}.verdict.${verdict}`);
@@ -1430,11 +1457,11 @@ export default function mount(container, meta) {
   // --- language -------------------------------------------------------------------------------------------------------------------------
   disposers.push(
     onLanguageChange(() => {
-      updateScene();
+      updateTags();
       updateReadouts(true);
       syncPresets();
       syncLatitudeButtons();
-      syncPlayButton();
+      syncPlayButtons();
       physicsCard.render();
       sim.requestRender();
     }),
@@ -1442,19 +1469,27 @@ export default function mount(container, meta) {
 
   // --- go ------------------------------------------------------------------------------------------------------------------------------------
   model = derive();
-  updateScene();
-  syncPresets();
-  syncLatitudeButtons();
-  syncPlayButton();
-  syncCameraButtons();
+  const trueScale = createTrueScale({
+    sim, viewport, active: state.trueScale, apply: applyScale,
+    caption: (on) => t(`${KEYS}.scale.${on ? 'true' : 'drawn'}`, on
+      ? { sun: fmt(TRUE.sun, 0), distance: fmt(TRUE.orbit, 0) }
+      : { earth: fmt(TRUE.orbit / SCHEMATIC.orbit, 0), sun: fmt((SCHEMATIC.sun / SCHEMATIC.orbit) / (TRUE.sun / TRUE.orbit), 0) }),
+  });
+  disposers.push(trueScale.dispose);
+  easeOverlays(null);
+  syncControls();
+  setTrueScale(state.trueScale, { animate: false });
   refresh();
   updateReadouts(true);
-  cameraPresets.earth(0);
+  setCamera('earth', { duration: 0 });
+  updateOverlay();
+  // turned from portrait to landscape the views are composed anew
+  disposers.push(onLayoutChange(() => setCamera(state.cameraMode, { duration: 0.5 })));
   sim.start();
 
   // dev-only hook for automated checks; stripped from production builds
   if (import.meta.env.DEV) {
-    window.__lpAxialTilt = { sim, state, get model() { return model; }, get pin() { return pin; }, get pinHourAngle() { return pin ? pinHourAngle() : null; }, get habitability() { return habitability; }, get surface() { return { target: surfaceTarget, vis: surfaceVis }; }, setTilt, setPeriod, setDayOfYear, setLatitude, setPlaying, applyPreset, setPin, unpin, cameraPresets, frame, refresh, presets: S.WHAT_IF_PRESETS };
+    window.__lpAxialTilt = { sim, state, get model() { return model; }, get pin() { return pin; }, get pinHourAngle() { return pin ? pinHourAngle() : null; }, get habitability() { return habitability; }, get surface() { return { target: surfaceTarget, vis: surfaceVis }; }, get view() { return view; }, get flying() { return rig.flying; }, size, sky, star, globe: surface, air, tags, setTilt, setPeriod, setDayOfYear, setLatitude, setPlaying, applyPreset, setPin, unpin, setCamera, setTrueScale, cameraPresets, frame, refresh, presets: S.WHAT_IF_PRESETS };
   }
 
   return () => {
@@ -1463,13 +1498,6 @@ export default function mount(container, meta) {
     panel.dispose();
     hint.remove();
     credit.remove();
-    stopLabels.forEach(({ label }) => label.dispose());
-    Object.values(poleLabels).forEach((l) => l.dispose());
-    subsolarLabel.dispose();
-    Object.values(tempLabels).forEach((label) => label.dispose());
-    glowTexture.dispose();
-    climateTexture.dispose();
-    surfaceTexture.dispose();
     sim.dispose();
     viewport.remove();
   };
@@ -1507,623 +1535,5 @@ function formatDuration(hours) {
 }
 
 function formatTemperature(c) {
-  return `${fmt(c, 0)}\u2009${t('units.celsius')}`;
+  return `${fmt(c, 0).replace('-', '−')}\u2009${t('units.celsius')}`;
 }
-
-// ============================================================================================================
-// UI helpers (local to this simulation)
-// ============================================================================================================
-/** Definition list of live facts: set(id, text) updates a value. */
-function createFacts(rows) {
-  // --wrap: the labels are long enough to overflow a 340 px panel if they were sized to fit
-  const dl = el('dl', 'lp-facts lp-facts--accent lp-facts--wrap');
-  const values = new Map();
-  for (const [id, labelKey] of rows) {
-    const dd = el('dd');
-    dl.append(bindText(el('dt'), labelKey), dd);
-    values.set(id, dd);
-  }
-  return {
-    el: dl,
-    set(id, text) {
-      const dd = values.get(id);
-      if (dd && dd.textContent !== text) dd.textContent = text;
-    },
-    /** The value cell of a row – for the few that carry a pill or a button beside their text. */
-    cell(id) {
-      return values.get(id);
-    },
-    dispose() {},
-  };
-}
-
-/** Labelled headline value (label above, value + optional pills beside it). */
-function createReadout(labelKey) {
-  const box = el('div', 'lp-readout');
-  const value = el('div', 'lp-readout__value', { 'aria-live': 'off' });
-  box.append(bindText(el('div', 'lp-readout__label'), labelKey), value);
-  return { el: box, value, dispose() {} };
-}
-
-function createLegend() {
-  const wrap = el('div', 'lp-legend');
-  const item = (key, color) => {
-    const li = el('div', 'lp-legend__item');
-    const swatch = el('span', 'lp-legend__swatch', { 'aria-hidden': 'true' });
-    swatch.style.color = `#${new THREE.Color(color).getHexString()}`;
-    li.append(swatch, bindText(el('span'), key));
-    return li;
-  };
-  wrap.append(
-    item(`${KEYS}.legend.equator`, COLORS.equator),
-    item(`${KEYS}.legend.tropics`, COLORS.tropics),
-    item(`${KEYS}.legend.polarCircles`, COLORS.polar),
-    item(`${KEYS}.legend.terminator`, COLORS.terminator),
-    item(`${KEYS}.legend.selected`, COLORS.selected),
-    item(`${KEYS}.legend.subsolar`, COLORS.subsolar),
-    item(`${KEYS}.legend.dayTemp`, COLORS.dayTemp),
-    item(`${KEYS}.legend.nightTemp`, COLORS.nightTemp),
-    item(`${KEYS}.legend.livableBorder`, COLORS.livable),
-  );
-  return { el: wrap, dispose() {} };
-}
-
-/** Colour-ramp legend (the bar's gradient in style.css matches both the shader ramp and climate.js). */
-function createHeatLegend(titleKey, lowKey, highKey) {
-  const wrap = el('div', 'lp-heat-legend');
-  const title = bindText(el('span', 'lp-heat-legend__title'), titleKey);
-  const bar = el('div', 'lp-heat-legend__bar', { 'aria-hidden': 'true' });
-  const scale = el('div', 'lp-heat-legend__scale');
-  scale.append(bindText(el('span'), lowKey), bindText(el('span'), highKey));
-  wrap.append(title, bar, scale);
-  return { el: wrap, dispose() {} };
-}
-
-/** Collapsible "Physics" card listing the formulas used. */
-function createPhysicsCard() {
-  const details = el('details', 'lp-info lp-physics');
-  const summary = el('summary', 'lp-info__summary');
-  summary.append(bindText(el('span', 'lp-info__title'), `${KEYS}.physics.title`));
-  const body = el('div', 'lp-info__body');
-  details.append(summary, body);
-  const entries = ['declination', 'dayLength', 'insolation', 'temperature', 'surface', 'swing', 'seasonalMeans', 'livable', 'livableFraction', 'tiers'];
-  function render() {
-    body.replaceChildren();
-    // the caveat that qualifies every temperature the panel shows
-    const caveat = el('div', 'lp-notice lp-notice--info', { role: 'note' });
-    caveat.textContent = t(`${KEYS}.readout.modelNote`);
-    body.append(caveat);
-    for (const id of entries) {
-      const block = el('div', 'lp-formula');
-      const label = el('p', 'lp-formula__label');
-      label.textContent = t(`${KEYS}.physics.${id}Label`);
-      const code = el('code', 'lp-formula__code');
-      code.textContent = t(`${KEYS}.physics.${id}Formula`);
-      const note = el('p', 'lp-formula__note');
-      note.textContent = t(`${KEYS}.physics.${id}Note`);
-      block.append(label, code, note);
-      body.append(block);
-    }
-    const scale = el('p', 'lp-formula__note');
-    scale.textContent = t(`${KEYS}.physics.scaleNote`);
-    body.append(scale);
-  }
-  render();
-  return { el: details, render, dispose() {} };
-}
-
-// ============================================================================================================
-// geometry / textures
-// ============================================================================================================
-/** Circle in the xz plane (ecliptic). */
-function circleGeometry(radius, segments = 192) {
-  const pts = [];
-  for (let i = 0; i < segments; i++) {
-    const a = (i / segments) * Math.PI * 2;
-    pts.push(new THREE.Vector3(radius * Math.cos(a), 0, radius * Math.sin(a)));
-  }
-  return new THREE.BufferGeometry().setFromPoints(pts);
-}
-
-/** Circle in the xy plane (normal +z) – oriented with a quaternion at runtime. */
-function circleGeometryXY(radius, segments = 192) {
-  const pts = [];
-  for (let i = 0; i < segments; i++) {
-    const a = (i / segments) * Math.PI * 2;
-    pts.push(new THREE.Vector3(radius * Math.cos(a), radius * Math.sin(a), 0));
-  }
-  return new THREE.BufferGeometry().setFromPoints(pts);
-}
-
-/** Screen-space text label whose text/colour can be updated in place. */
-function createLabel(color, font, size = 1) {
-  const width = 1024;
-  const height = 128;
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: false }));
-  sprite.scale.set(0.4 * size, 0.05 * size, 1);
-  sprite.renderOrder = 10;
-  let currentText = null;
-  const currentColor = `#${new THREE.Color(color).getHexString()}`;
-  const draw = () => {
-    ctx.clearRect(0, 0, width, height);
-    ctx.font = `600 56px ${font}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    ctx.lineWidth = 8;
-    ctx.strokeStyle = 'rgba(6,9,19,0.85)';
-    if (size <= 0.73) {
-      const span = ctx.measureText(currentText).width + 44;
-      ctx.fillStyle = 'rgba(4, 10, 25, .65)';
-      ctx.beginPath();
-      ctx.roundRect((width - span) / 2, 18, span, 92, 24);
-      ctx.fill();
-    }
-    ctx.strokeText(currentText, width / 2, height / 2);
-    ctx.fillStyle = currentColor;
-    ctx.fillText(currentText, width / 2, height / 2);
-    texture.needsUpdate = true;
-  };
-  return {
-    sprite,
-    setText(text) {
-      if (text === currentText) return;
-      currentText = text;
-      draw();
-    },
-    dispose() {
-      texture.dispose();
-      sprite.material.dispose();
-    },
-  };
-}
-
-function createGlowTexture(size = 128) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  g.addColorStop(0, 'rgba(255,255,255,1)');
-  g.addColorStop(0.2, 'rgba(255,255,255,0.55)');
-  g.addColorStop(0.5, 'rgba(255,255,255,0.12)');
-  g.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function createRingTexture(size = 128) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext('2d');
-  ctx.strokeStyle = 'rgba(255,255,255,1)';
-  ctx.lineWidth = size * 0.05;
-  ctx.beginPath();
-  ctx.arc(size / 2, size / 2, size * 0.42, 0, Math.PI * 2);
-  ctx.stroke();
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-// ============================================================================================================
-// shaders
-// ============================================================================================================
-const FADE = C.OVERLAY_FADE; // overlay opacity fade, shared with climate.js
-const SURF = C.SURFACE; // surface-condition ramps, shared with climate.js
-const glslFloat = (v) => v.toFixed(4);
-const coldRamp = (ramp) => `(1.0 - smoothstep(${glslFloat(ramp.fullC)}, ${glslFloat(ramp.onsetC)}, tC))`; // edges must ascend in GLSL
-const hotRamp = (ramp) => `smoothstep(${glslFloat(ramp.onsetC)}, ${glslFloat(ramp.fullC)}, tC)`;
-
-/**
- * The day map has no land under the ice it paints, so the two ice-covered lands of the far north are
- * outlined here as coarse coastline polygons in (longitude, latitude) degrees – Greenland, and the
- * Canadian Arctic islands – and everything else the map paints white north of ~70° is the Arctic Ocean
- * (in the far south it is all Antarctica). Padded ~0.3° outwards so the coast itself stays inside.
- */
-const ICE_LANDS = Object.freeze({
-  greenland: [[-43.5, 59.3], [-50.5, 63], [-53.5, 67], [-55.5, 71], [-58.5, 75.5], [-70.5, 76.3], [-73.5, 78.5], [-68.5, 80.7], [-60, 82.5], [-45, 83.5], [-33, 84.0], [-20, 83.2], [-11, 81.7], [-16.5, 79], [-17.5, 75], [-20.5, 70.5], [-24.5, 68.3], [-32, 66.2], [-40, 64.2], [-42, 61]],
-  canadianArctic: [[-128.5, 69.5], [-125.5, 74], [-122.5, 77.8], [-112, 79.3], [-100, 79.8], [-92, 81.8], [-80, 83.4], [-61.5, 82.6], [-59.5, 78], [-64, 75.5], [-61, 67], [-70, 63.5], [-82, 63.5], [-95, 67], [-115, 68]],
-});
-const lonLatToUv = ([lon, lat]) => `vec2(${glslFloat((lon + 180) / 360)}, ${glslFloat((lat + 90) / 180)})`;
-/** GLSL: `float <name>(vec2 uv)` – 1 inside the polygon (even–odd rule), 0 outside. */
-const glslPolygon = (name, points) => `
-  float ${name}(vec2 uv) {
-    const int n = ${points.length};
-    vec2 poly[${points.length}] = vec2[${points.length}](${points.map(lonLatToUv).join(', ')});
-    bool inside = false;
-    for (int i = 0, j = n - 1; i < n; j = i++) {
-      vec2 a = poly[i];
-      vec2 b = poly[j];
-      if ((a.y > uv.y) != (b.y > uv.y) && uv.x < (b.x - a.x) * (uv.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
-    }
-    return inside ? 1.0 : 0.0;
-  }`;
-
-/** Value noise for the surface – the same construction the habitable-zone and magnetosphere shaders use. */
-const NOISE_GLSL = /* glsl */ `
-  float hash(vec3 p) {
-    p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-  }
-  float noise(vec3 x) {
-    vec3 i = floor(x);
-    vec3 f = fract(x);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(mix(hash(i + vec3(0, 0, 0)), hash(i + vec3(1, 0, 0)), f.x), mix(hash(i + vec3(0, 1, 0)), hash(i + vec3(1, 1, 0)), f.x), f.y),
-      mix(mix(hash(i + vec3(0, 0, 1)), hash(i + vec3(1, 0, 1)), f.x), mix(hash(i + vec3(0, 1, 1)), hash(i + vec3(1, 1, 1)), f.x), f.y),
-      f.z);
-  }
-  float fbm(vec3 p, int octaves) {
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < 6; i++) {
-      if (i >= octaves) break;
-      v += a * noise(p);
-      p = p * 2.02 + vec3(1.7, 9.2, 3.1);
-      a *= 0.5;
-    }
-    return v;
-  }
-`;
-
-const EARTH_VERTEX = /* glsl */ `
-  varying vec3 vEast;
-  varying vec2 vUv;
-  varying vec3 vWorldPos;
-  varying vec3 vWorldNormal;
-  varying vec3 vLocal;
-  varying float vSinLat;
-  void main() {
-    float longitude = uv.x * 6.28318530718;
-    vEast = normalize(mat3(modelMatrix) * vec3(sin(longitude), 0., cos(longitude)));
-    vUv = uv;
-    vLocal = position; // object space: the sphere spins about its local y axis, so the noise rides with the map
-    vSinLat = normal.y; // … and y = sin(latitude)
-    vec4 worldPos = modelMatrix * vec4(position, 1.0);
-    vWorldPos = worldPos.xyz;
-    vWorldNormal = normalize(mat3(modelMatrix) * normal);
-    gl_Position = projectionMatrix * viewMatrix * worldPos;
-  }
-`;
-
-/**
- * Earth's surface. The day map is first taken through the climate of the moment – per latitude, from
- * the surface texture's seasonal mean, on the ramps of C.SURFACE: the ice the map itself paints melts
- * off Greenland, Antarctica and the Arctic where the annual mean has climbed above freezing for good
- * (the map has no land under its ice, so Greenland and the Canadian islands are told from the Arctic
- * Ocean by coarse coastline polygons), the land loses its green for the cold season, goes to sand in the heat,
- * the shallow seas fall dry to brine and salt in a high-tilt polar summer, and snow and sea ice with
- * leads settle over everything cold, thick and blue-white where the ice is permanent, and beyond the
- * livable limit the dead land bakes to red earth, cracks and salt flats under dust storms while the hot
- * seas disappear under a moist-greenhouse cloud deck. Perennial vegetation needs the whole year, so
- * where a latitude is not livable year-round the map's green is stripped to bare soil for good and
- * only an ephemeral flush greens it in the mild seasons. Ice is always a layer over the world that is
- * there, never a swap. The
- * latitude the texture is read at is jittered by noise, so every front is ragged and the same way
- * ragged – a locally colder spot is both snowier and browner. Then the Sun lights it with a soft
- * terminator, the optional heat / temperature-band overlays and the livable darkening paint over
- * it, blowing snow and steam drift over ice and hot sea, the city lights come up on the night side
- * only where the latitude is livable all year, the open water glints, and the rim glows.
- */
-const EARTH_FRAGMENT = /* glsl */ `
-  uniform sampler2D uMap;
-  uniform sampler2D uNightMap;   // city lights, night side only
-  uniform vec3 uSunDir;
-  uniform float uDecl;      // solar declination (rad)
-  uniform float uHeatMix;   // 0 = texture, 1 = insolation heat map
-  uniform float uHeatScale; // insolation (fraction of S0) at which the ramp saturates
-  uniform sampler2D uClimateTex; // 1 × N rows: seasonal-mean temperature colour per latitude (row 0 = south pole)
-  uniform float uClimateMix;     // 1 = temperature bands on
-  uniform float uLivableMix;     // 1 = darken latitudes outside the livable bands
-  uniform vec2 uBands[4];        // livable latitude bands [lo, hi] (rad)
-  uniform int uBandCount;
-  uniform sampler2D uSurfTex;    // 1 × N rows: R seasonal mean (encoded), G permanent ice, B city lights, A annual mean (encoded)
-  uniform float uSurfaceMix;     // 1 = paint the surface conditions
-  uniform float uTime;
-  varying vec2 vUv;
-  varying vec3 vWorldPos;
-  varying vec3 vWorldNormal;
-  varying vec3 vLocal;
-  varying float vSinLat;
-  const float PI = 3.141592653589793;
-  ${EARTH_LIGHT}
-  ${NOISE_GLSL}
-  // palette in linear RGB
-  const vec3 SOIL_DARK = vec3(0.16, 0.11, 0.06);
-  const vec3 SOIL_PALE = vec3(0.36, 0.25, 0.12);
-  const vec3 DORMANT = vec3(0.30, 0.22, 0.10);
-  const vec3 SAND = vec3(0.55, 0.44, 0.26);
-  const vec3 ICE = vec3(0.80, 0.86, 0.92);
-  const vec3 ICE_SHADE = vec3(0.45, 0.58, 0.72);
-  const vec3 SEA_ICE = vec3(0.60, 0.72, 0.84);
-  const vec3 SEA_ICE_DARK = vec3(0.40, 0.54, 0.70);
-  const vec3 LEAD = vec3(0.04, 0.09, 0.18);
-  const vec3 HOT_BRINE = vec3(0.03, 0.09, 0.09); // murky teal of a hot, dead sea
-  const vec3 BLEACH = vec3(0.68, 0.58, 0.40);    // parched: bleached sand
-  const vec3 OCHRE = vec3(0.50, 0.32, 0.12);     // parched: ochre soil
-  const vec3 BAKED = vec3(0.30, 0.12, 0.06);     // scorched: dark red-brown baked earth
-  const vec3 PLAYA = vec3(0.70, 0.62, 0.50);     // scorched: bleached pale playa
-  const vec3 CRACK = vec3(0.09, 0.05, 0.03);     // desiccation cracks
-  const vec3 CRUST = vec3(0.88, 0.86, 0.80);     // salt crust in the basins
-  const vec3 DECK = vec3(0.92, 0.90, 0.86);      // the moist-greenhouse cloud deck over hot seas
-  const vec3 DUST = vec3(0.72, 0.52, 0.28);      // dust veil over baked land
-  const vec3 RIM_COOL = vec3(0.073, 0.37, 1.00);
-  const vec3 RIM_HOT = vec3(1.00, 0.80, 0.55);
-  const vec3 SEABED = vec3(0.075, 0.058, 0.042);
-  const vec3 SEABED_PALE = vec3(0.26, 0.20, 0.13);
-  const vec3 SALT = vec3(0.72, 0.68, 0.60);
-  const vec3 OCEAN = vec3(0.013, 0.045, 0.18); // the map's own deep water, for a thawed Arctic
-  const vec3 ROCK = vec3(0.20, 0.18, 0.15);    // bedrock under a melted ice sheet
-  const vec3 TUNDRA = vec3(0.22, 0.27, 0.11);  // … greening once the year is warm enough
-  const vec3 FLUSH = vec3(0.20, 0.30, 0.10);   // the ephemeral green of a desert after rain
-  // where the map paints ice in the far north it is the Arctic Ocean, except inside the coastlines of
-  // Greenland and the Canadian Arctic islands (ICE_LANDS) – in the far south it is Antarctica
-  ${glslPolygon('inGreenland', ICE_LANDS.greenland)}
-  ${glslPolygon('inCanadianArctic', ICE_LANDS.canadianArctic)}
-
-  vec3 ramp(float x) {
-    // deep blue → blue → green → yellow → red (linear RGB)
-    vec3 c0 = vec3(0.010, 0.020, 0.160);
-    vec3 c1 = vec3(0.020, 0.200, 0.700);
-    vec3 c2 = vec3(0.100, 0.650, 0.200);
-    vec3 c3 = vec3(0.950, 0.650, 0.050);
-    vec3 c4 = vec3(0.800, 0.040, 0.010);
-    x = clamp(x, 0.0, 1.0) * 4.0;
-    if (x < 1.0) return mix(c0, c1, x);
-    if (x < 2.0) return mix(c1, c2, x - 1.0);
-    if (x < 3.0) return mix(c2, c3, x - 2.0);
-    return mix(c3, c4, x - 3.0);
-  }
-
-  // Overlay strength for a position on that ramp – mirrors C.overlayAlpha(): the middle of the
-  // ramp, where a place lives the temperatures today's Earth has, is only tinted; the frozen and
-  // scorching ends paint at full strength. (Edges ascend: GLSL smoothstep needs edge0 < edge1.)
-  float overlayAlpha(float x) {
-    float cold = 1.0 - smoothstep(${glslFloat(FADE.danger[0])}, ${glslFloat(FADE.comfort[0])}, x);
-    float hot = smoothstep(${glslFloat(FADE.comfort[1])}, ${glslFloat(FADE.danger[1])}, x);
-    return ${glslFloat(FADE.minAlpha)} + ${glslFloat(1 - FADE.minAlpha)} * max(cold, hot);
-  }
-
-  void main() {
-    vec3 p = normalize(vLocal);
-    vec3 N = normalize(vWorldNormal);
-    vec3 L = uSunDir;
-    vec3 V = normalize(cameraPosition - vWorldPos);
-    float ndl = dot(N, L);
-    float day = smoothstep(-0.03, 0.10, ndl);
-    vec3 base = uLoaded ? texture2D(uMap, vUv).rgb : vec3(.01,.06,.30);
-    float sinLat = clamp(vSinLat, -1.0, 1.0);
-    float lat = asin(sinLat);
-    float v = lat / PI + 0.5; // texture row of this latitude (row 0 = south pole)
-
-    // daily mean insolation at this latitude (fraction of the solar constant)
-    float cosLat = cos(lat);
-    float sd = sin(uDecl);
-    float cd = cos(uDecl);
-    float cosH0 = clamp(-(sinLat * sd) / max(cosLat * cd, 1e-4), -1.0, 1.0);
-    float H0 = acos(cosH0);
-    float q = (H0 * sinLat * sd + cosLat * cd * sin(H0)) / PI;
-
-    // --- the surface of the moment -------------------------------------------------------------
-    // what the map shows: land is where blue does not dominate, the paler blues are the shelves,
-    // green is the vegetation, brightness a stand-in for relief
-    float land = 1.0 - smoothstep(0.15, 0.5, (base.b - max(base.r, base.g)) / (base.b + 0.002));
-    float lum = dot(base, vec3(0.333));
-    float shelf = smoothstep(0.10, 0.34, lum) * (1.0 - land);
-    float green = clamp((base.g - max(base.r, base.b)) * 5.0, 0.0, 1.0);
-    float relief = clamp(lum * 4.0, 0.0, 1.0);
-    float detail = fbm(p * 6.5 + vec3(7.0), 4);
-    // the climate is read at a latitude the noise pushes about ±4.5° – that makes every front ragged,
-    // and ragged the same way – with a little local weather (±2 K) inside the fronts
-    float jitter = (fbm(p * 3.4 + vec3(17.0, 2.0, 41.0), 4) - 0.5) * 0.05;
-    vec4 s = texture2D(uSurfTex, vec2(0.5, clamp(v + jitter, 0.0, 1.0)));
-    float tC = s.r * ${glslFloat(SURF.tempRangeC.max - SURF.tempRangeC.min)} + ${glslFloat(SURF.tempRangeC.min)} + (detail - 0.5) * 4.0;
-    float annualC = s.a * ${glslFloat(SURF.tempRangeC.max - SURF.tempRangeC.min)} + ${glslFloat(SURF.tempRangeC.min)};
-    float permIce = s.g;
-    float lights = s.b;
-    float perennial = lights; // year-round livability – what the map's forests, savanna and tundra need to persist
-    // the ramps of C.surfaceState(), mirrored
-    float thaw = smoothstep(${glslFloat(SURF.thaw.onsetC)}, ${glslFloat(SURF.thaw.fullC)}, annualC);
-    float dormant = ${coldRamp(SURF.dormant)};
-    float snow = max(${coldRamp(SURF.snow)}, permIce);
-    // the pack closes just under freezing once the Sun no longer rises (C.seaIceDarkness / seaIceFullC)
-    float darkness = 1.0 - smoothstep(0.0, ${glslFloat(SURF.seaIce.darkBelowWm2 / S.SOLAR_CONSTANT_W_M2)}, q);
-    float seaIceFull = mix(${glslFloat(SURF.seaIce.fullC)}, ${glslFloat(SURF.seaIce.darkFullC)}, darkness);
-    float seaIce = max(1.0 - smoothstep(seaIceFull, ${glslFloat(SURF.seaIce.onsetC)}, tC), permIce);
-    float parch = ${hotRamp(SURF.parch)};
-    float scorch = ${hotRamp(SURF.scorch)};
-    float dry = ${hotRamp(SURF.dry)};
-    float hotAir = max(scorch, dry); // 0 on today's Earth (its seasonal means top out near 27 °C)
-
-    // 0. the ice the map itself paints melts away where the year has turned warm for good: the Arctic to open
-    //    water, Greenland and Antarctica to bedrock that greens into tundra as the annual mean climbs. In the
-    //    polar zone a map pixel is ice when it is bright and cool-tinted (blue ≥ red): that takes the white, the
-    //    pale-blue rim and the texels the ice edge blends with the sea, and leaves tundra, rock and sand alone.
-    //    Sea ice is only looked for north of ~70°, so the glaciers of Iceland, Alaska and Scandinavia stay.
-    float north = step(0.0, p.y);
-    float landBox = max(inGreenland(vUv), inCanadianArctic(vUv));
-    float iceLand = mix(1.0, landBox, north);
-    float polarGate = smoothstep(0.82, 0.88, abs(p.y));
-    float seaGate = smoothstep(0.90, 0.95, p.y);
-    float gate = mix(polarGate, mix(seaGate, polarGate, landBox), north);
-    float cool = smoothstep(-0.06, 0.0, base.b - base.r);
-    float mapIce = smoothstep(0.12, 0.45, lum) * cool * gate;
-    shelf *= 1.0 - mapIce; // the pale rim of the map's ice is ice, not shallow water
-    float melted = mapIce * thaw;
-    float warm = smoothstep(2.0, 15.0, annualC);
-    vec3 thawed = mix(OCEAN, mix(ROCK, TUNDRA, warm * perennial * (0.6 + 0.4 * detail)) * (0.8 + 0.4 * detail), iceLand);
-    vec3 ground = mix(base, thawed, melted);
-    land = mix(land, iceLand, melted);
-    green = max(green, 0.5 * warm * perennial * melted * iceLand);
-    relief = mix(relief, 0.5, melted);
-
-    // 0b. perennial vegetation needs the whole year. Where the latitude is not livable year-round the
-    //     map's green is dead for good – bare soil whatever the season – and only ephemeral life flushes
-    //     it faintly green in the mild shoulder seasons, the way a desert blooms after rain.
-    vec3 soil = mix(SOIL_DARK, SOIL_PALE, smoothstep(0.3, 0.75, detail));
-    float barren = (1.0 - perennial) * land;
-    ground = mix(ground, soil * (0.85 + 0.3 * detail), barren * (0.35 + 0.65 * green));
-    float bloom = ${'(1.0 - perennial) * smoothstep(' + glslFloat(SURF.bloom.onsetC) + ', ' + glslFloat(SURF.bloom.fullC) + ', tC) * (1.0 - smoothstep(' + glslFloat(SURF.bloom.fadeC) + ', ' + glslFloat(SURF.bloom.goneC) + ', tC))'};
-    float flush = bloom * land * (0.3 + 0.7 * green) * smoothstep(0.3, 0.7, fbm(p * 5.0 + vec3(31.0, 3.0, 17.0), 3));
-    ground = mix(ground, mix(ground, FLUSH, ${glslFloat(SURF.bloom.strength)}), flush);
-    green *= perennial; // what the seasons below still have to work with
-
-    // 1. vegetation: brown for the cold season, sand where it is scorched – land only, most where the map is green
-    ground = mix(ground, mix(ground * vec3(0.9, 0.7, 0.45), DORMANT, 0.5), dormant * land * (0.3 + 0.7 * green));
-    vec3 parched = mix(OCHRE, BLEACH, smoothstep(0.3, 0.75, detail)) * (0.85 + 0.3 * relief);
-    ground = mix(ground, parched, parch * land * (0.55 + 0.45 * green));
-
-    // 1b. beyond the livable limit the dead land bakes: dark red earth and bleached playas by relief, salt
-    //     crusts collecting in the low ground, and hairline cracks opening as it dries out
-    if (scorch > 0.001) {
-      float crackField = fbm(p * 30.0 + vec3(3.0, 11.0, 5.0), 3);
-      float cracks = pow(1.0 - abs(crackField * 2.0 - 1.0), 14.0) * 0.6; // a fine fissure texture, not drawn borders
-      float lowGround = smoothstep(0.55, 0.75, fbm(p * 2.3 + vec3(23.0, 7.0, 3.0), 3)) * (1.0 - 0.6 * relief);
-      vec3 baked = mix(BAKED, PLAYA, smoothstep(0.35, 0.80, detail) * (0.35 + 0.65 * relief));
-      baked = mix(baked, CRUST, lowGround * smoothstep(0.3, 1.0, scorch) * 0.8);
-      baked = mix(baked, CRACK, cracks * 0.7 * smoothstep(0.2, 0.8, scorch));
-      ground = mix(ground, baked * (0.85 + 0.3 * detail), scorch * land);
-    }
-
-    // 2. hot seas: the water darkens to a murky brine, the shelves fall dry first, the deep basins only half –
-    //    one summer cannot evaporate an ocean – with salt where the last water stood
-    float dried = 0.0;
-    if (dry > 0.001) {
-      float basin = smoothstep(0.42, 0.62, fbm(p * 1.7 + vec3(19.0, 4.0, 27.0), 4)) * (1.0 - shelf);
-      float pans = smoothstep(0.58, 0.72, fbm(p * 11.0 + vec3(13.0, 2.0, 6.0), 3)) * (0.35 + 0.65 * basin);
-      float shelfDry = smoothstep(0.15, 0.7, dry) * shelf;
-      float deepDry = smoothstep(0.5, 1.0, dry) * basin * 0.5;
-      dried = clamp(shelfDry + deepDry, 0.0, 1.0) * (1.0 - land);
-      vec3 brine = mix(ground, HOT_BRINE, 0.75 * dry);
-      vec3 seabed = mix(mix(SEABED, SEABED_PALE, shelf) * (0.8 + 0.4 * detail), mix(SALT, CRUST, smoothstep(0.6, 1.0, dry)), pans * 0.7);
-      ground = mix(ground, mix(brine, seabed, dried), (1.0 - land) * max(dried, 0.6 * dry));
-    }
-
-    // 3. ice over everything: sea ice criss-crossed by leads that close under permanent ice, snow on the
-    //    land – patchy at the front, complete when deep – and a blue cast where the ice is old and thick
-    float iceAny = max(snow, seaIce);
-    vec3 conditioned = ground;
-    if (iceAny > 0.001) {
-      float leadField = fbm(p * 7.0 + vec3(21.0, 3.0, 8.0), 4);
-      float leads = pow(1.0 - abs(leadField * 2.0 - 1.0), 18.0) * (1.0 - permIce * 0.7);
-      vec3 seaIceCol = mix(SEA_ICE, SEA_ICE_DARK, smoothstep(0.4, 0.7, fbm(p * 3.5 + vec3(9.0), 3)) * 0.6);
-      float pack = seaIce * mix(0.78, 1.0, permIce) * (1.0 - leads * 0.85);
-      vec3 icedSea = mix(mix(ground, LEAD, leads * 0.5 * seaIce), seaIceCol, pack);
-      float cover = clamp(snow * (0.7 + 0.3 * relief) + (snow - 0.5) * (detail - 0.5) * 0.6, 0.0, 1.0);
-      vec3 snowy = mix(ground, mix(ICE_SHADE, ICE, 0.45 + 0.55 * relief), cover);
-      conditioned = mix(icedSea, snowy, land);
-      conditioned = mix(conditioned, vec3(0.62, 0.74, 0.92), permIce * 0.25);
-    }
-
-    // 4. the air over the extremes: a dense convective cloud deck builds over the hot seas – the ocean going
-    //    into the air – and the baked land throws up dust, in storm cells and zonal streaks, thickest at the
-    //    limb. Part of the surface stack, so the Sun lights it and the overlays paint over it like the rest.
-    float fog = 0.0;
-    float dust = 0.0;
-    if (hotAir > 0.001) {
-      float bank = fbm(p * 2.2 + vec3(uTime * 0.05, uTime * 0.02, 5.0), 4);
-      float wisp = fbm(p * 6.0 + vec3(uTime * 0.18, -uTime * 0.10, 9.0), 3);
-      float field = 0.7 * bank + 0.3 * wisp;
-      float threshold = mix(0.60, 0.32, dry); // the hotter the sea, the more of the sky it covers
-      fog = smoothstep(threshold, threshold + 0.26, field) * smoothstep(0.0, 0.5, dry);
-      fog = max(fog, 0.35 * smoothstep(0.6, 1.0, dry)); // by 80 °C most of the sea lies under cloud, with gaps
-      fog *= smoothstep(0.7, 0.2, land); // the deck spills a little over the coasts
-      vec3 deck = DECK * (0.70 + 0.45 * smoothstep(0.3, 0.8, bank)) * (0.9 + 0.2 * wisp); // towers lit, bases shaded
-      float storm = fbm(p * 3.0 + vec3(uTime * 0.12, 0.0, uTime * 0.05), 3);
-      float streaks = smoothstep(0.50, 0.75, fbm(vec3(p.x, p.y * 4.5, p.z) * 3.2 + vec3(uTime * 0.30, 0.0, 0.0), 3));
-      float limb = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 1.5);
-      dust = (0.10 + 0.35 * smoothstep(0.45, 0.8, storm) + 0.22 * streaks) * scorch * smoothstep(0.3, 0.8, land);
-      dust = clamp(dust + 0.35 * limb * scorch, 0.0, 0.55);
-      conditioned = mix(conditioned, DUST * (0.9 + 0.2 * storm), dust);
-      conditioned = mix(conditioned, deck, fog * 0.92);
-    }
-    vec3 surf = mix(base, conditioned, uSurfaceMix);
-
-    // --- lighting ---------------------------------------------------------------------------------------
-    float open = (1. - land) * (1. - uSurfaceMix * max(seaIce, max(dried, fog)));
-    float hot = hotAir * uSurfaceMix;
-    float cloudCover = (1. - hot) * (1. - max(uHeatMix, uClimateMix)) * (1. - iceAny * uSurfaceMix);
-    vec3 color = lightEarth(surf, N, L, V, vec3(1.65), open, 1., cloudCover,
-                            mix(RIM_COOL, RIM_HOT, hot), mix(1., lights, uSurfaceMix));
-
-    // the insolation heat map
-    float heatT = clamp(q / uHeatScale, 0.0, 1.0);
-    vec3 heat = ramp(heatT) * (0.35 + 0.65 * day);
-    color = mix(color, heat, uHeatMix * 0.88 * overlayAlpha(heatT));
-
-    // seasonal-mean temperature bands (energy-balance model, −40 … +60 °C ramp);
-    // alpha carries the overlay strength for that temperature (climate.js)
-    vec4 bandTex = texture2D(uClimateTex, vec2(0.5, v));
-    vec3 band = bandTex.rgb * (0.35 + 0.65 * day);
-    color = mix(color, band, uClimateMix * 0.7 * bandTex.a);
-
-    // livable-region view: darken every latitude outside the livable bands
-    float livable = 0.0;
-    for (int i = 0; i < 4; i++) {
-      if (i < uBandCount) livable = max(livable, step(uBands[i].x, lat) * step(lat, uBands[i].y));
-    }
-    color *= 1.0 - uLivableMix * (1.0 - livable) * 0.6;
-
-    // blowing snow over the ice
-    if (iceAny * uSurfaceMix > 0.001) {
-      float gust = smoothstep(0.55, 0.8, fbm(p * 5.0 + vec3(uTime * 0.25, uTime * 0.12, 0.0), 3));
-      color += vec3(0.92, 0.95, 1.0) * gust * iceAny * 0.22 * (0.2 + 0.8 * day) * uSurfaceMix;
-    }
-
-    gl_FragColor = vec4(color, 1.0);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }
-`;
-
-const ATMOSPHERE_VERTEX = /* glsl */ `
-  varying vec3 vWorldPos;
-  varying vec3 vWorldNormal;
-  void main() {
-    vec4 worldPos = modelMatrix * vec4(position, 1.0);
-    vWorldPos = worldPos.xyz;
-    vWorldNormal = normalize(mat3(modelMatrix) * normal);
-    gl_Position = projectionMatrix * viewMatrix * worldPos;
-  }
-`;
-
-/**
- * The atmosphere shell. Blue, and along the latitudes whose seasonal mean has gone past the livable
- * limit – read from the same surface texture the globe uses, at the latitude the rotation axis gives –
- * it thickens into the warm, bright haze of an air full of vapour and dust.
- */
-const ATMOSPHERE_FRAGMENT = /* glsl */ `
-  ${LIMB}
-  uniform vec3 uSunDir;
-  uniform sampler2D uSurfTex; // R = seasonal mean per latitude row (encoded), as in the Earth shader
-  uniform float uSurfaceMix;
-  uniform vec3 uAxis;         // Earth's rotation axis, world space
-  varying vec3 vWorldPos;
-  varying vec3 vWorldNormal;
-  const float PI = 3.141592653589793;
-  void main() {
-    vec3 N = normalize(vWorldNormal);
-    vec3 V = normalize(cameraPosition - vWorldPos);
-    vec3 L = uSunDir;
-    float sinLat = clamp(dot(N, uAxis), -1.0, 1.0);
-    float tC = texture2D(uSurfTex, vec2(0.5, asin(sinLat) / PI + 0.5)).r * ${glslFloat(SURF.tempRangeC.max - SURF.tempRangeC.min)} + ${glslFloat(SURF.tempRangeC.min)};
-    float hot = max(${hotRamp(SURF.scorch)}, ${hotRamp(SURF.dry)}) * uSurfaceMix;
-    float depth = atmosphereDepth(N, V, 1.06);
-
-    vec3 color = mix(vec3(.09,.4,1.), vec3(1.,.56,.21), hot);
-    gl_FragColor = vec4(skyLimb(N,V,L,color,depth), depth * (1. + hot));
-    #include <colorspace_fragment>
-  }
-`;

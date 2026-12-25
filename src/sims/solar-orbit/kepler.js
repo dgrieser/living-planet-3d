@@ -138,21 +138,14 @@ export function planetPosition(planetId, jd, overrides = {}) {
 }
 
 /**
- * Sample a full orbit ellipse (au, ecliptic frame) for the elements valid at `jd`.
- * `overrides` lets callers draw hypothetical orbits (e.g. a different eccentricity).
+ * The half-axes of an orbit in the ecliptic frame (au), for `elements` as planetPosition() returns them:
+ * position = p·(cos E − e) + q·sin E. `p` points to the perihelion, `q` in the direction of travel there.
  */
-export function orbitPath(planetId, jd, segments = 360, overrides = {}) {
-  const el = { ...elementsAt(planetId, centuriesSinceJ2000(jd)), ...overrides };
-  if ('longPeri' in overrides || 'longNode' in overrides) el.argPeri = el.longPeri - el.longNode;
-  const points = [];
-  const b = el.a * Math.sqrt(1 - el.e * el.e);
-  for (let i = 0; i <= segments; i++) {
-    const E = (i / segments) * 360;
-    const xp = el.a * (Math.cos(E * DEG) - el.e);
-    const yp = b * Math.sin(E * DEG);
-    points.push(orbitalToEcliptic(xp, yp, el.argPeri, el.longNode, el.I));
-  }
-  return points;
+export function orbitAxes({ a, e, I, longNode, argPeri }) {
+  return {
+    p: orbitalToEcliptic(a, 0, argPeri, longNode, I),
+    q: orbitalToEcliptic(0, a * Math.sqrt(1 - e * e), argPeri, longNode, I),
+  };
 }
 
 /** Sidereal orbital period in days derived from the mean-longitude rate. */

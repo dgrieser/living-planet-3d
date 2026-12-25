@@ -127,6 +127,15 @@ export function classify(teqK, teffK = SOLAR_TEFF_K) {
   return 'habitable';
 }
 
+/**
+ * The ground under the star, on a world without air: √2 · T_eq, because there the light falls straight
+ * down instead of being spread over the whole globe. Rock glows visibly from about 800 K and basalt is
+ * molten at about 1250 K – that, not the distance from the zone, is where the lava world begins.
+ */
+export const subsolarTemperatureK = (teqK) => Math.SQRT2 * teqK;
+export const GLOW_K = 800;
+export const MOLTEN_K = 1250;
+
 /** Temperature spans over which the frozen / scorched appearance ramps (see stateMix). */
 export const COLD_RAMP_K = 120;
 export const HEAT_RAMP_K = 500;
@@ -134,8 +143,8 @@ export const HEAT_RAMP_K = 500;
  * How far past an edge the surface takes to change over completely. The change begins exactly at
  * the edge – inside the zone the planet always looks like a planet inside the zone – and then runs
  * one way, so crossing an edge starts a transition the visitor can watch rather than a switch:
- * around the Sun the ice reaches the equator over 1.7 → 2.4 AU and the ground melts over
- * 0.95 → 0.73 AU. The shader turns each factor into a moving climate belt (see PLANET_FRAGMENT).
+ * around the Sun the deep cold sets in over 1.7 → 2.4 AU and the ground dries out over
+ * 0.95 → 0.73 AU. What each factor means for the picture is decided in climateFor(), planet.js.
  */
 export const FREEZE_RAMP_K = 35;
 export const SCORCH_RAMP_K = 45;
@@ -153,7 +162,7 @@ export function stateMix(teqK, teffK = SOLAR_TEFF_K) {
     scorch: smoothstep(scorched, scorched + SCORCH_RAMP_K, teqK), // 0 temperate → 1 scorched over
     // how far beyond the edges the planet is – drives the look of the hostile surfaces (schematic):
     cold: smoothstep(frozen, frozen - COLD_RAMP_K, teqK), // 0 partly glaciated → 1 deep-frozen ice world
-    heat: smoothstep(scorched, scorched + HEAT_RAMP_K, teqK), // 0 Venus-like cloud world → 1 lava world
+    heat: smoothstep(scorched, scorched + HEAT_RAMP_K, teqK), // 0 Venus-like cloud world → 1 lava world (the glow itself follows subsolarTemperatureK)
     // whether anyone could live there: 1 inside the zone, out within a few kelvin of either edge
     livable: smoothstep(frozen - LIVABLE_FADE_K, frozen, teqK) * (1 - smoothstep(scorched, scorched + LIVABLE_FADE_K, teqK)),
   };
@@ -207,15 +216,25 @@ export function mainSequenceRadius(teffK) {
   return radiusFromLuminosityTeff(mainSequenceLuminosity(teffK), teffK);
 }
 
-/**
- * Mass assumed for a star of this temperature: that of the main-sequence star of the same
- * temperature. Temperature and radius do not determine a mass – an inflated star is an evolved
- * one, and evolution keeps the mass while the radius grows – so off the main sequence this is
- * an assumption, not a result. It only enters the orbital period (Kepler's third law), and a
- * real giant is the heavier star, so its periods would come out somewhat shorter than shown.
- */
+/** Mass of the main-sequence star of this temperature. */
 export function massForTeff(teffK) {
   return Math.pow(mainSequenceLuminosity(teffK), 1 / MASS_LUMINOSITY_EXPONENT);
+}
+
+/**
+ * Mass assumed for the star the visitor has set. Temperature and radius do not determine it – an
+ * inflated star is an evolved one, and evolution keeps the mass while the radius grows – so off the
+ * main sequence this is an assumption, and the readout says so. Stars lighter than the Sun live longer
+ * than the universe is old: whatever has become a giant started out with about a solar mass or more.
+ * Between the limits of the two classes the assumption changes over smoothly. It only enters the
+ * orbital period (Kepler's third law).
+ */
+export const EVOLVED_MASS_SOLAR = 1;
+export function assumedMass(teffK, radiusSolar) {
+  const dwarf = massForTeff(teffK);
+  const { subgiant, giant } = LUMINOSITY_CLASS_LIMITS;
+  const evolved = smoothstep(Math.log(subgiant), Math.log(giant), Math.log(inflationFactor(radiusSolar, teffK)));
+  return dwarf ** (1 - evolved) * Math.max(dwarf, EVOLVED_MASS_SOLAR) ** evolved;
 }
 
 /** The star the visitor has set: temperature and radius in, everything else out. */
@@ -224,7 +243,7 @@ export function starFromTeffRadius(teffK, radiusSolar) {
     luminosity: luminosityFromRadiusTeff(radiusSolar, teffK),
     teffK,
     radiusSolar,
-    massSolar: massForTeff(teffK),
+    massSolar: assumedMass(teffK, radiusSolar),
   };
 }
 

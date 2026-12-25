@@ -1,0 +1,11 @@
+/* The Moon & the tides: a few pieces of the panel that no other simulation has. */
+.mt-phases .lp-icon { width: 22px; height: 22px; }
+.mt-phases .lp-presets__btn { min-height: 56px; gap: 4px; }
+.mt-moon { width: 100%; justify-content: center; margin: 4px 0; }
+.mt-pause { display: none; }
+.lp-panel:is([data-layout="sheet"], [data-layout="side"]) .mt-pause { display: inline-flex; }
+.lp-panel:is([data-layout="sheet"], [data-layout="side"]) .lp-view-switch { grid-template-columns: 1fr 1fr auto; }
+.lp-panel[data-layout="side"] .lp-view-switch__btn { padding-inline: 4px; gap: 5px; }
+
+/* the name of the tide gauge stands in front of clouds and ocean */
+.mt-label-plate { padding: 2px 7px; border-radius: 7px; background: rgba(4, 8, 20, 0.62); }

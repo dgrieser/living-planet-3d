@@ -1,0 +1,47 @@
+/* Solar System: the picker with the ten bodies and the legend's glowing zone. */
+.so-travel { display: flex; flex-direction: column; gap: 8px; }
+.so-worlds { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.so-world {
+  appearance: none; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px;
+  min-height: 58px; padding: 6px 2px 5px; border: 1px solid transparent; border-radius: 12px;
+  background: transparent; color: var(--lp-text-muted); font: inherit; font-size: 0.75rem; line-height: 1.1; cursor: pointer;
+}
+@media (hover: hover) { .so-world:hover { background: var(--lp-fill); color: var(--lp-text); } }
+.so-world:focus-visible { outline: 3px solid var(--lp-focus); outline-offset: -1px; }
+.so-world[aria-pressed="true"] { border-color: rgba(124, 196, 255, 0.6); background: rgba(124, 196, 255, 0.14); color: var(--lp-text); }
+/* little globes, lit from the upper left; --size keeps the order of the real sizes */
+.so-world__globe {
+  position: relative; display: block; width: var(--size, 18px); height: var(--size, 18px); margin: auto; border-radius: 50%;
+  background: radial-gradient(circle at 32% 30%, rgba(255, 255, 255, 0.55), transparent 42%),
+    radial-gradient(circle at 34% 32%, transparent 38%, rgba(3, 5, 14, 0.82) 96%), currentColor;
+}
+.so-world__globe--sun { background: radial-gradient(circle, #fff 30%, #ffe2a8 68%, #ffb84d); box-shadow: 0 0 12px rgba(255, 205, 120, 0.75); }
+.so-world__globe--earth {
+  background: radial-gradient(circle at 34% 32%, transparent 36%, rgba(3, 5, 14, 0.82) 96%),
+    radial-gradient(ellipse 48% 12% at 64% 20%, rgba(255, 255, 255, 0.92) 35%, transparent),
+    radial-gradient(ellipse 44% 11% at 30% 76%, rgba(255, 255, 255, 0.88) 35%, transparent),
+    radial-gradient(ellipse 27% 25% at 38% 44%, #86a65f 55%, transparent),
+    radial-gradient(ellipse 15% 20% at 70% 60%, #8fa964 50%, transparent), #2f74c8;
+}
+.so-world__globe--jupiter { background: radial-gradient(circle at 34% 32%, transparent 38%, rgba(3, 5, 14, 0.8) 96%), linear-gradient(#b9a78c 18%, #e4d9c4 26% 36%, #a87f5f 42% 50%, #eadfca 56% 62%, #b08c6c 68% 76%, #c9bba3 84%); }
+.so-world__globe--saturn { background: radial-gradient(circle at 34% 32%, transparent 38%, rgba(3, 5, 14, 0.8) 96%), linear-gradient(#c9b98f, #eadcb4 45%, #cfbd90); }
+.so-world__globe--saturn::after {
+  content: ""; position: absolute; inset: 24% -44%; border-radius: 50%; border: 2px solid #cdbd97; transform: rotate(-16deg);
+  clip-path: polygon(0 0, 24% 0, 24% 50%, 76% 50%, 76% 0, 100% 0, 100% 100%, 0 100%);
+}
+.so-legend__zone { height: 9px; border: 0; background: linear-gradient(90deg, rgba(255, 150, 80, 0.75), rgba(70, 215, 130, 0.4) 30% 68%, rgba(90, 150, 255, 0.75)); }
+.so-card { bottom: 82px; width: max-content; min-width: min(360px, calc(100vw - 32px)); max-width: calc(100vw - 32px); }
+.so-card .lp-facts { font-size: 0.84rem; gap: 5px 12px; }
+.so-card:not(.is-docked) .lp-facts dd { white-space: nowrap; }
+.so-card .so-card__tip { margin: 8px 0 0; }
+/* phones: one row to swipe through, it stays in sight at the sheet's resting height */
+.lp-panel[data-layout="sheet"] .so-worlds {
+  --shown: 6.5; /* half a globe at the edge says that there is more */
+  display: flex; gap: 2px; margin: 0 -16px; padding: 0 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, #000 var(--before, 0px), #000 calc(100% - var(--after, 0px)), transparent);
+}
+@media (max-width: 389px) { .lp-panel[data-layout="sheet"] .so-worlds { --shown: 5.5; } }
+@media (min-width: 460px) { .lp-panel[data-layout="sheet"] .so-worlds { --shown: 7.5; } }
+.lp-panel[data-layout="sheet"] .so-worlds::-webkit-scrollbar { display: none; }
+.lp-panel[data-layout="sheet"] .so-world { flex: 0 0 calc((100% + 16px) / var(--shown) - 2px); min-height: 60px; }
+.lp-panel[data-layout="sheet"] .so-travel__title { display: none; }

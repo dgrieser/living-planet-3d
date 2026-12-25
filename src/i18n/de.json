@@ -14,14 +14,32 @@
     "showWip": "Simulationen in Arbeit anzeigen",
     "hideWip": "Simulationen in Arbeit ausblenden",
     "footer": "Erstellt mit Three.js · Offene Bildungsressource",
-    "footerCredit": "Planetentexturen: Solar System Scope (CC BY 4.0)"
+    "footerCredit": "Karten: NASA, ESA, USGS, NOAA · Solar System Scope (CC BY 4.0)",
+    "switchSim": "Simulation wechseln",
+    "close": "Schließen",
+    "names": {
+      "galacticZone": "Galaktische habitable Zone",
+      "habitableZone": "Bewohnbare Zone",
+      "solarOrbit": "Erdbahn",
+      "moonTides": "Mond & Gezeiten",
+      "axialTilt": "Achsneigung & Jahreszeiten",
+      "magnetosphere": "Magnetosphäre",
+      "earth": "Lebendige Erde"
+    },
+    "hints": {
+      "galacticZone": "Ziehen dreht · Zwei Finger zoomen · Sonne ziehen: andere Umlaufbahn",
+      "habitableZone": "Ziehen dreht · Zwei Finger zoomen · Tippen auf den Sternnamen zeigt beide",
+      "axialTilt": "Ziehen dreht · Zwei Finger zoomen · Auf die Erde tippen, um einen Ort anzuheften",
+      "magnetosphere": "Ziehen dreht · Zwei Finger zoomen · CME auslösen und zusehen, wie der Schild nachgibt",
+      "solarOrbit": "Ziehen dreht · Zwei Finger zoomen · Auf einen Planeten tippen, um hinzufliegen",
+      "moonTides": "Ziehen dreht, zwei Finger zoomen · Mond ziehen, um ihn zu bewegen · Tippen auf die Erde setzt den Pegel",
+      "earth": "Ziehen dreht den Globus · Zwei Finger zoomen · Mit zwei Fingern neigen"
+    }
   },
   "home": {
-    "heading": "Simulationen",
-    "intro": "Erkunde die Jahreszeiten, das Magnetfeld der Erde und unseren Platz in der Milchstraße.",
-    "open": "Simulation öffnen",
-    "workInProgress": "In Arbeit",
-    "comingSoon": "Demnächst verfügbar"
+    "heading": "Was unseren Planeten lebendig hält",
+    "intro": "Erkunde die Jahreszeiten, das Magnetfeld der Erde und unseren Platz in der Milchstraße – in Echtzeit, maßstabsgetreu und direkt im Browser.",
+    "workInProgress": "In Arbeit"
   },
   "panel": {
     "title": "Steuerung",
@@ -29,11 +47,18 @@
     "expand": "Steuerung ausklappen",
     "cinema": "Kinoansicht",
     "leaveCinema": "Kinoansicht verlassen (Esc)",
+    "leaveCinemaTouch": "Kinoansicht verlassen",
     "cameraNext": "Nächste Kameraansicht",
+    "scaleOn": "Wahre Größen und Entfernungen zeigen",
+    "scaleOff": "Zurück zu vergrößerten Körpern",
+    "scaleIsOn": "Maßstabsgetreu",
+    "scaleIsOff": "Vergrößert",
     "resetAll": "Alle Einstellungen zurücksetzen",
     "resetControl": "Auf Standard zurücksetzen",
+    "resetDone": "Alles auf Anfang gesetzt",
+    "undo": "Rückgängig",
     "info": "Informationen",
-    "hint": "Ziehen zum Drehen · Scrollen oder Zwei-Finger-Geste zum Zoomen"
+    "hint": "Ziehen dreht · Mausrad zoomt"
   },
   "motion": {
     "reducedNotice": "Die Animation ist pausiert, weil dein System reduzierte Bewegung bevorzugt. Du kannst die Ansicht weiterhin drehen und zoomen.",
@@ -45,6 +70,8 @@
   "errors": {
     "webglTitle": "3D-Grafik nicht verfügbar",
     "webglBody": "Dein Browser oder Gerät unterstützt kein WebGL, das für diese Simulationen benötigt wird. Bitte verwende eine aktuelle Version von Chrome, Firefox, Edge oder Safari oder aktiviere die Hardwarebeschleunigung.",
+    "floatsTitle": "Grafikchip zu alt für diese Simulation",
+    "floatsBody": "Diese Simulation malt ihr Licht in Fließkomma-Texturen. Das kann dieses Gerät nicht. Die anderen Simulationen sollten trotzdem laufen.",
     "notFoundTitle": "Seite nicht gefunden",
     "notFoundBody": "Die angeforderte Simulation existiert nicht.",
     "loadFailedTitle": "Simulation konnte nicht geladen werden",
@@ -126,12 +153,6 @@
         "slowRotation": "Bei einem 300-Stunden-Tag brennt die Sonne an jedem Ort etwa 150 Stunden lang, dann kühlt er etwa 150 Stunden lang aus: glühend heiße Tage und eisige Nächte.",
         "fastRotation": "Ein 6-Stunden-Tag würde die Corioliskraft vervierfachen: schmalere Windgürtel, weit stärkere Winde und heftigere Stürme – aber nur geringe Temperaturunterschiede zwischen Tag und Nacht."
       },
-      "stopLabels": {
-        "march": "Tagundnachtgleiche · 20. Mär",
-        "june": "Sonnenwende · 21. Jun",
-        "september": "Tagundnachtgleiche · 22. Sep",
-        "december": "Sonnenwende · 21. Dez"
-      },
       "stopDates": {
         "march": "20. Mär",
         "june": "21. Jun",
@@ -180,7 +201,8 @@
         "pinned": "Angehefteter Ort",
         "livableSurface": "Bewohnbare Fläche (ganzjährig)",
         "seasonalMeans": "Saisonales Mittel: Sommer / Winter",
-        "livableYearRound": "Ganzjährig bewohnbar"
+        "livableYearRound": "Ganzjährig bewohnbar",
+        "statusNote": "immer bewohnbar"
       },
       "latitudes": {
         "equator": "Äquator",
@@ -194,6 +216,7 @@
       },
       "pin": {
         "hint": "Klicke auf die Erde, um einen Ort anzuheften – die Kamera folgt ihm und die Anzeige wechselt auf seinen Breitengrad.",
+        "hintTouch": "Tippe auf die Erde, um einen Ort anzuheften – die Kamera folgt ihm und die Anzeige wechselt auf seinen Breitengrad.",
         "unpin": "Lösen",
         "livable": "Bewohnbar",
         "notLivable": "Nicht bewohnbar"
@@ -225,6 +248,7 @@
         "grid": "Ekliptikebene & Jahreszeiten-Stationen",
         "labels": "Beschriftungen",
         "cameraEarth": "Erde",
+        "cameraSunrise": "Sonnenaufgang",
         "cameraOverview": "Übersicht",
         "cameraTop": "Draufsicht",
         "cameraPin": "Angehefteter Ort"
@@ -234,7 +258,6 @@
         "tropics": "Wendekreise (±Neigung)",
         "polarCircles": "Polarkreise (±(90° − Neigung))",
         "terminator": "Tag-Nacht-Grenze",
-        "selected": "Gewählter Breitengrad",
         "subsolar": "Subsolarer Punkt (Sonne im Zenit)",
         "dayTemp": "Tagtemperatur (Ortsmittag, gewählter Breitengrad)",
         "nightTemp": "Nachttemperatur (Ortsmitternacht, gewählter Breitengrad)",
@@ -250,9 +273,16 @@
         "north": "N",
         "south": "S",
         "subsolar": "Sonne im Zenit",
-        "dayTemp": "Tag {value}",
-        "nightTemp": "Nacht {value}",
-        "zenithTemp": "Zenit {value}"
+        "day": "Tag",
+        "night": "Nacht",
+        "zenith": "Zenit",
+        "earth": "Erde",
+        "sun": "Sonne",
+        "sunSize": "{value}° groß"
+      },
+      "scale": {
+        "true": "Maßstabsgetreu: Die Sonne ist {sun}-mal so breit wie die Erde und {distance} Erdradien entfernt",
+        "drawn": "Größen überhöht: Erde {earth}×, Sonne {sun}×"
       },
       "info": {
         "title": "Was ist die Achsneigung – und warum 23,4° so wichtig sind",
@@ -296,11 +326,12 @@
         "tiersLabel": "Urteil zu den Jahreszeiten",
         "tiersFormula": "ε ≤ 10° keine · ≤ 35° gemäßigt · ≤ 55° stark · > 55° extrem",
         "tiersNote": "Didaktische Bezeichnungen für feste Neigungsbereiche; alle angezeigten Zahlen stammen aus dem Modell.",
-        "scaleNote": "Größen und Abstände sind nicht maßstabsgetreu; die Erdrotation wird weit langsamer gezeigt, als es die Jahresbewegung erfordern würde."
+        "scaleNote": "Größen und Abstände sind nicht maßstabsgetreu – der Lineal-Knopf in der Kopfzeile zeigt die wirklichen. Die Erdrotation wird weit langsamer gezeigt, als es die Jahresbewegung erfordern würde.",
+        "scaleNoteTrue": "Sonne, Erde, ihre Atmosphäre und der Abstand zwischen ihnen sind maßstabsgetreu. Die Erdrotation wird weit langsamer gezeigt, als es die Jahresbewegung erfordern würde."
       },
       "hint": "Erde entlang ihrer Bahn ziehen · Auf die Erde klicken, um einen Ort anzuheften",
       "hintNoDrag": "Auf die Erde klicken, um einen Ort anzuheften",
-      "credit": "Texturen: Solar System Scope (CC BY 4.0)"
+      "credit": "Erde: Solar System Scope (CC BY 4.0) · Wolken und Stadtlichter: NASA"
     },
     "solarOrbit": {
       "title": "Erdbahn & bewohnbare Zone",
@@ -310,16 +341,22 @@
         "mercury": "Merkur",
         "venus": "Venus",
         "earth": "Erde",
+        "moon": "Mond",
         "mars": "Mars",
         "jupiter": "Jupiter",
         "saturn": "Saturn",
         "uranus": "Uranus",
-        "neptune": "Neptun"
+        "neptune": "Neptun",
+        "io": "Io",
+        "europa": "Europa",
+        "ganymede": "Ganymed",
+        "callisto": "Kallisto",
+        "inner": "Innere Planeten"
       },
       "sections": {
-        "more": "Datum, Ansicht & Kamera",
-        "view": "Ansicht",
-        "camera": "Kamera"
+        "worlds": "Hinfliegen",
+        "camera": "Das ganze System",
+        "more": "Datum & Ansicht"
       },
       "controls": {
         "speed": "Zeitgeschwindigkeit",
@@ -327,48 +364,73 @@
         "date": "Datum",
         "today": "Heute",
         "habitableZone": "Bewohnbare Zone",
-        "labels": "Planetennamen",
-        "trueScale": "Maßstab (wahre Größen)",
-        "visualScale": "Anschaulich (Planeten ×1000)",
+        "orbits": "Umlaufbahnen",
+        "labels": "Namen",
         "eccentricOrbit": "Vergleich: exzentrische Bahn (e = 0,3)",
-        "overview": "Übersicht",
-        "followEarth": "Erde folgen",
-        "outerSystem": "Äußere Planeten",
+        "overview": "Innere Planeten",
+        "outerSystem": "Ganzes System",
         "dateOutOfRange": "Datumsbereich ist auf 1800–2050 begrenzt (Gültigkeit der JPL-Bahnelemente)."
+      },
+      "scale": {
+        "true": "Maßstabsgetreu: Sonne, Planeten und Abstände 1×",
+        "readable": "Abstände maßstäblich, Größen vergrößert: Sonne {sun}×, Jupiter {jupiter}×, Erde {earth}×"
       },
       "legend": {
         "habitableZone": "Bewohnbare Zone (0,95–1,68 AE)",
         "earthOrbit": "Erdbahn (e = 0,0167)",
-        "eccentricOrbit": "Hypothetische Bahn (e = 0,3)"
+        "eccentricOrbit": "Hypothetische Bahn (e = 0,3)",
+        "ghost": "Erde bei e = 0,3"
       },
       "card": {
-        "distanceNow": "Abstand zur Sonne (jetzt)",
-        "meanDistance": "Mittlerer Abstand zur Sonne",
+        "distanceNow": "Abstand zur Sonne",
+        "distanceToEarth": "Abstand zur Erde",
+        "range": "Kleinster – größter",
         "period": "Umlaufzeit",
+        "rotation": "Eigendrehung",
+        "retrograde": "rückläufig",
         "radius": "Radius",
         "eccentricity": "Bahnexzentrizität",
+        "sunSize": "Sonnenbreite am Himmel",
+        "sunTemperature": "Oberflächentemperatur",
         "close": "Schließen",
-        "clickHint": "Planet anklicken für Details",
-        "sunRadius": "Radius",
-        "sunType": "Hauptreihenstern (Typ G)",
+        "clickHint": "Planet anklicken, um hinzufliegen",
+        "moonsScroll": "Mit dem Mausrad herauszoomen, um seine vier großen Monde zu sehen.",
+        "moonsPinch": "Mit zwei Fingern herauszoomen, um seine vier großen Monde zu sehen.",
+        "hours": "{n} Stunden",
         "days": "{n} Tage",
         "years": "{n} Jahre",
-        "earthRadii": "{n} Erdradien"
+        "earthRadii": "{n} × Erde",
+        "kinds": {
+          "sun": "Hauptreihenstern (Typ G)",
+          "mercury": "Gesteinsplanet ohne Luft",
+          "venus": "Gesteinsplanet unter geschlossener Wolkendecke",
+          "earth": "Gesteinsplanet mit Ozean",
+          "moon": "Begleiter der Erde",
+          "mars": "Kalter Wüstenplanet mit dünner Luft",
+          "jupiter": "Gasriese, der größte Planet",
+          "saturn": "Gasriese mit Ringen aus Eis",
+          "uranus": "Eisriese, auf die Seite gekippt",
+          "neptune": "Eisriese am Rand der Planetenwelt"
+        }
       },
       "info": {
         "title": "Warum die Adresse der Erde zählt",
-        "earthSun": "Abstand Erde–Sonne",
-        "earthSunValue": "≈ 149,6 Mio. km (1 AE)",
-        "eccentricity": "Bahnexzentrizität",
-        "eccentricityValue": "0,0167 (nahezu kreisförmig)",
-        "range": "Abstand im Jahreslauf",
-        "rangeValue": "147,1 – 152,1 Mio. km",
+        "earthNow": "Erde – Sonne",
+        "earthSun": "Mittlerer Abstand",
+        "earthSunValue": "149,6 Mio. km (1 AE)",
+        "eccentricity": "Exzentrizität",
+        "eccentricityValue": "0,0167 (fast ein Kreis)",
+        "range": "Im Jahreslauf",
+        "rangeValue": "147,1–152,1 Mio. km",
         "note": "Die Entfernung der Erde zur Sonne schwankt im Jahreslauf nur um ca. 5 Millionen km — eine bemerkenswert stabile Energiezufuhr.",
         "eccentricNote": "Mit e = 0,3 würde die Erde zwischen 0,70 und 1,30 AE pendeln – in jedem Perihel überquerte sie den heißen inneren Rand der Zone und erhielte dort über dreimal so viel Sonnenlicht wie im Aphel.",
-        "zoneNote": "Die konservative bewohnbare Zone (0,95–1,68 AE, vom galoppierenden Treibhauseffekt bis zum Treibhausmaximum) ist der Bereich, in dem flüssiges Wasser auf der Oberfläche eines erdähnlichen Planeten dauerhaft bestehen kann. Die Erde kreist nahe am warmen inneren Rand, die Venus liegt weit darin; der Mars liegt noch innerhalb des äußeren Rands, ist aber zu klein, um die dort nötige dichte Atmosphäre zu halten.",
-        "scaleNote": "Planetengrößen sind zur besseren Sichtbarkeit etwa 1000-fach vergrößert; Bahnen und Positionen sind maßstabsgetreu (JPL-Näherungselemente, 1800–2050)."
+        "zoneNote": "Die konservative bewohnbare Zone (0,95–1,68 AE, vom galoppierenden Treibhauseffekt bis zum Treibhausmaximum) ist der Bereich, in dem flüssiges Wasser auf der Oberfläche eines erdähnlichen Planeten dauerhaft bestehen kann. Die Erde kreist knapp außerhalb des warmen inneren Rands, die Venus weit innerhalb dieses Rands – dort ist es zu heiß. Der Mars liegt noch innerhalb des äußeren Rands, ist aber zu klein, um die dort nötige dichte Atmosphäre zu halten.",
+        "scaleNote": "Bahnen, Positionen, Achsen und der Sternenhimmel sind echt (JPL-Näherungselemente, 1800–2050). Die Körper sind vergrößert gezeichnet, kleine stärker als große, und der Mond ist entsprechend näher an die Erde gerückt. Das Lineal in der Kopfzeile zeigt alles in wahrer Größe.",
+        "trueScaleNote": "Jetzt gilt für alles derselbe Maßstab: für die Sonne, die Planeten, den Mond und alle Abstände. Körper, die kleiner als ein paar Pixel wären, markiert ein Ring. Flieg zu einem hin und sieh, wie leer das All wirklich ist.",
+        "beltNote": "Jeder Punkt des Asteroidengürtels zwischen Mars und Jupiter steht für etwa hundert Körper von mehr als einem Kilometer Größe. Die Punkte sind viel zu groß: Raumsonden durchqueren den Gürtel meist, ohne auch nur einem nahe zu kommen.",
+        "lightNote": "Alle Planeten sind gleich hell belichtet, wie es eine Kamera täte. In Wirklichkeit ist das Sonnenlicht beim Neptun 900-mal schwächer als auf der Erde. Läuft die Zeit schnell, drehen sich die Planeten langsamer, als sie müssten – sonst würden sie nur flimmern."
       },
-      "credit": "Texturen: Solar System Scope (CC BY 4.0) · Bahnelemente: NASA/JPL"
+      "credit": "Karten: NASA, ESA, USGS, STScI, Solar System Scope (CC BY 4.0) · Bahnen: NASA/JPL"
     },
     "habitableZone": {
       "title": "Die bewohnbare Zone",
@@ -380,6 +442,8 @@
         "view": "Ansicht"
       },
       "star": {
+        "name": "Stern",
+        "sun": "Sonne",
         "presets": "Sterntyp",
         "presetM": "M-Zwerg",
         "presetK": "K-Stern",
@@ -396,6 +460,7 @@
         "type": "Spektraltyp",
         "temperature": "Oberflächentemperatur",
         "mass": "Masse",
+        "massAssumed": "{mass} (angenommen)",
         "radius": "Radius",
         "apparent": "Scheinbare Größe vom Planeten",
         "classes": {
@@ -405,16 +470,17 @@
           "giant": "Riese (III)"
         },
         "types": {
-          "M": "M – Roter Zwerg",
+          "M": "M – rot",
           "K": "K – orange",
-          "G": "G – gelbweiß (Sonne)",
+          "G": "G – gelbweiß",
           "F": "F – weiß",
           "A": "A – blauweiß"
         }
       },
       "zone": {
         "edges": "Bewohnbare Zone",
-        "width": "Breite der Zone"
+        "width": "Breite der Zone",
+        "today": "Zone heute"
       },
       "planet": {
         "distance": "Abstand zum Stern",
@@ -425,13 +491,14 @@
         "period": "Umlaufzeit",
         "days": "{n} Tage",
         "years": "{n} Jahre",
-        "state": "Oberflächenzustand",
         "frozen": "Gefroren",
         "habitable": "Bewohnbar",
         "scorched": "Versengt",
         "frozenHint": "Unterhalb der Maximal-Treibhaus-Grenze: alles Wasser ist Eis.",
         "habitableHint": "Flüssiges Wasser kann auf der Oberfläche bestehen.",
-        "scorchedHint": "Jenseits der Grenze des galoppierenden Treibhauseffekts: die Ozeane verdampfen."
+        "scorchingHint": "Knapp jenseits der Grenze des galoppierenden Treibhauseffekts: Die Luft füllt sich mit Dampf, die Meere beginnen zu schrumpfen.",
+        "scorchedHint": "Jenseits der Grenze des galoppierenden Treibhauseffekts: die Ozeane verdampfen.",
+        "noGreenhouse": "ohne Treibhauseffekt"
       },
       "evolution": {
         "age": "Sternalter (sonnenähnlicher Stern)",
@@ -457,16 +524,27 @@
         "unitBothAria": "Kelvin und Grad Celsius",
         "grid": "Bahnraster",
         "starSize": "Sterngröße im Bild",
-        "starSizeTrue": "maßstabsgetreu",
-        "starSizeNote": "Wie viel größer als in Wirklichkeit die Sternscheibe gezeichnet wird. Bei 1× stimmt der Maßstab: Die Sonne wäre am Erdhimmel ein halbes Grad groß, in dieser Ansicht also ein Punkt. Das ändert nur das Bild — der wirkliche Radius des Sterns ist ein eigener Regler, und seine scheinbare Größe vom Planeten aus steht in den Anzeigen.",
+        "starSizeNote": "Wie viel größer als in Wirklichkeit die Sternscheibe gezeichnet wird. Das ändert nur das Bild: Der wirkliche Radius des Sterns ist ein eigener Regler, und seine scheinbare Größe vom Planeten aus steht in den Anzeigen. Der Lineal-Knopf in der Kopfzeile zeigt Stern und Planet in ihrer wahren Größe.",
         "speed": "Gesamtgeschwindigkeit",
         "speedNote": "Skaliert die gesamte Animation: Rotation und Umlauf des Planeten, Oberfläche und Korona des Sterns sowie das Tempo der Sternentwicklung. Bei 0× steht die Szene still.",
         "camera": "Kamera",
-        "frameZone": "Zone einpassen",
-        "frameZoneAria": "Zone einpassen: Stern, Planet und bewohnbare Zone automatisch im Blick behalten",
+        "frameZone": "Zone",
+        "frameZoneAria": "Zone: Stern, Planet und bewohnbare Zone automatisch im Blick behalten",
         "followPlanet": "Planet",
-        "followPlanetAria": "Planet aus der Nähe: mit dem Planeten mitfliegen, den Stern in der Ferne dahinter",
-        "overview": "Übersicht (5 AE)"
+        "followPlanetAria": "Planet aus der Nähe: mit dem Planeten mitfliegen, seine Tagseite im Blick",
+        "pair": "Stern & Planet",
+        "pairAria": "Stern und Planet: durch ein Teleskop am Stern vorbei, beide hellen Seiten im Blick",
+        "night": "Nachtseite",
+        "nightAria": "Nachtseite: hinter dem Planeten mitfliegen, daneben strahlt der Stern",
+        "star": "Stern",
+        "starAria": "Stern aus der Nähe: Oberfläche, Flecken und Korona",
+        "overview": "Übersicht",
+        "overviewAria": "Übersicht: alle möglichen Bahnen bis 5 Astronomische Einheiten"
+      },
+      "scale": {
+        "true": "Maßstabsgetreu: Stern, Planet und Abstand alle 1×",
+        "telescope": "Blick durchs Teleskop: Der Planet steht {n} Sternradien hinter dem Stern",
+        "enlarged": "Größen überhöht: Stern {star}×, Planet {planet}× · Abstand 1×"
       },
       "legend": {
         "zone": "Bewohnbare Zone",
@@ -490,19 +568,25 @@
         "stateNote": "Die Schwellen sind die Zonenränder dieses Sterns als Temperaturen ausgedrückt (T_eq hängt nur von der Einstrahlung L/d² ab) und wandern deshalb mit dem Stern: Um einen Roten Zwerg liegen sie 10–20 K niedriger als um die Sonne. Am äußeren Rand bleibt ein Planet nur mit einem weit stärkeren Treibhauseffekt als dem der Erde bewohnbar.",
         "appearanceLabel": "Aussehen der Oberfläche (schematisch)",
         "appearanceFormula": "Schneeball ← {frozen} K · Erde · {scorched} K → Wüste → ausgetrocknete Welt → Wolkenwelt → Lavawelt (≈ {lava} K)",
-        "appearanceNote": "Jenseits des äußeren Rands kommt das Eis von den Polen herunter und legt sich über die Welt, die schon da ist: Die Ozeane werden weiß, behalten aber ihre Küsten, dünnes junges Eis lässt das Wasser darunter durchschimmern und reißt zu Rinnen auf, und das Land bleibt unter dem Schnee sichtbar, bis eine tiefe Kälte alles begräbt. Hinter dem inneren Rand trocknet dieselbe Welt stattdessen aus: Zuerst weicht das Grün aus dem Land, dann sinkt der Meeresspiegel und hinterlässt bleichen Meeresboden und Salzpfannen, wo die Schelfe waren; sobald der letzte Rest Wasser in der Luft ist, schließt sich eine venusähnliche Wolkendecke darüber. Einige hundert Kelvin weiter innen brennt diese Decke ab, die Kruste reißt auf, und die dem Stern zugewandte Seite schmilzt zu Lavameeren. Erdähnliche Planeten zeigen die echten Erdkarten – ihre Stadtlichter aber nur, solange der Planet bewohnbar ist: Eine Welt außerhalb der Zone bleibt dunkel.",
+        "appearanceNote": "Jenseits des äußeren Rands kommt das Eis von den Polen herunter und legt sich über die Welt, die schon da ist: Das Meer gefriert Scholle um Scholle, behält aber seine Küsten, das ältere Eis reißt an Tausende Kilometer langen Brüchen auf, und die Gebirge bleiben unter dem Schnee sichtbar, bis eine tiefe Kälte sie begräbt. Hinter dem inneren Rand trocknet dieselbe Welt stattdessen aus: Zuerst weicht das Grün aus dem Land, dann sinkt der Meeresspiegel die wirklichen Hänge des Meeresbodens hinab und hinterlässt Salzränder; sobald der letzte Rest Wasser in der Luft ist, schließt sich eine venusähnliche Wolkendecke darüber. Einige hundert Kelvin weiter innen brennt diese Decke ab, und Magma füllt die einstigen Ozeanbecken zwischen dunklen Kontinenten, am heißesten auf der Seite, die dem Stern zugewandt ist. Erdähnliche Planeten zeigen die echten Erdkarten – ihre Stadtlichter aber nur, solange der Planet bewohnbar ist: Eine Welt außerhalb der Zone bleibt dunkel.",
         "evolutionLabel": "Sternentwicklung (Gough 1981)",
         "evolutionFormula": "L(t) = L☉ / (1 + 0,4 · (1 − t / 4,57 Mrd. Jahre))",
         "evolutionNote": "≈ 0,7 L☉ bei der Entstehung, 1 L☉ heute, ≈ 1,9 L☉ nach 10 Mrd. Jahren – etwa +10 % pro Milliarde Jahre.",
         "starLabel": "Der Stern: Temperatur und Radius",
         "starFormula": "L / L☉ = (R / R☉)² · (T_eff / T☉)⁴ · Hauptreihe: T_eff ≈ 5778 K · L^0,13, M ≈ L^(1/3,5) M☉",
-        "starNote": "Temperatur und Radius sind die beiden Regler, die Leuchtkraft folgt aus ihnen über das Stefan-Boltzmann-Gesetz — exakt, nicht als Anpassung. Genau das lässt den Stern die Hauptreihe verlassen: Bei gleicher Temperatur ist ein größerer Stern schlicht ein hellerer, erst ein Unterriese, dann ein Riese — die Reihenfolge hinter den Leuchtkraftklassen V, IV und III. Dieser Stern hat den {inflation}-fachen Radius des Hauptreihensterns seiner Temperatur. Die Masse ist das Einzige, was Temperatur und Radius nicht festlegen, denn ein Stern bläht sich bei gleichbleibender Masse auf: Die Simulation nimmt die Masse des Hauptreihensterns gleicher Temperatur an — auf der Hauptreihe richtig, außerhalb nur ein Platzhalter. Ein echter Riese ist schwerer, seine Umlaufzeiten wären also kürzer als gezeigt.",
+        "starNote": "Temperatur und Radius sind die beiden Regler, die Leuchtkraft folgt aus ihnen über das Stefan-Boltzmann-Gesetz — exakt, nicht als Anpassung. Genau das lässt den Stern die Hauptreihe verlassen: Bei gleicher Temperatur ist ein größerer Stern schlicht ein hellerer, erst ein Unterriese, dann ein Riese — die Reihenfolge hinter den Leuchtkraftklassen V, IV und III. Dieser Stern hat den {inflation}-fachen Radius des Hauptreihensterns seiner Temperatur. Die Masse ist das Einzige, was Temperatur und Radius nicht festlegen, denn ein Stern bläht sich bei gleichbleibender Masse auf: Auf der Hauptreihe nimmt die Simulation die Masse, die zur Temperatur gehört; für einen Unterriesen oder Riesen setzt sie mindestens eine Sonnenmasse an, denn leichtere Sterne hatten noch gar nicht die Zeit, sich aufzublähen. Von dieser Annahme hängt die Umlaufzeit ab.",
         "periodLabel": "Umlaufzeit (3. Kepler-Gesetz)",
         "periodFormula": "P = √(d³ / M) Jahre",
-        "scaleNote": "Abstände sind maßstabsgetreu (1 AE = 10 Szeneneinheiten), die beiden Körper nicht. Der Stern wird mit dem {starScale}-Fachen seines wirklichen Radius gezeichnet (1 R☉ = 0,00465 AE, etwa 1/215 der Erdbahn), der Planet mit dem {planetScale}-Fachen des Erdradius — maßstabsgetreu wären beide unsichtbare Punkte. Die Überhöhung des Sterns ist der Regler „Sterngröße“ und ändert nichts an der Physik."
+        "scaleNote": "Abstände sind immer maßstabsgetreu. Der Stern wird mit dem {starScale}-Fachen seines wirklichen Radius gezeichnet (1 R☉ = 0,00465 AE, etwa 1/215 der Erdbahn), der Planet mit dem {planetScale}-Fachen des Erdradius. Der Lineal-Knopf in der Kopfzeile stellt beide auf 1×. An der Physik ändert die Überhöhung nichts.",
+        "footballNote": "Wäre dieser Stern ein Fußball (22 cm), dann wäre der Planet eine Perle von {bead} mm Durchmesser in {away} m Entfernung."
       },
-      "hint": "Planeten ziehen, um ihn zu verschieben · Stern hoch und runter ziehen für den Typ – Farbe, Größe und Helligkeit folgen mit",
-      "credit": "Erdtexturen: Solar System Scope (CC BY 4.0)"
+      "hints": {
+        "system": "Planeten ziehen, um ihn zu verschieben · Stern hoch oder runter ziehen für einen anderen Typ · Anklicken fliegt hin",
+        "follow": "Klick auf den Sternnamen zeigt beide",
+        "night": "Klick auf Planet oder Stern fliegt hin",
+        "star": "Stern hoch oder runter ziehen für einen anderen Typ"
+      },
+      "credit": "Erde: Solar System Scope (CC BY 4.0) · Wolken und Mond: NASA · Meeresboden: NOAA ETOPO 2022"
     },
     "moonTides": {
       "title": "Der Mond & die Gezeiten",
@@ -513,14 +597,13 @@
         "axis": "Achsenstabilität"
       },
       "sections": {
-        "more": "Gezeiten, Achse & Ansicht",
-        "moon": "Mond",
-        "view": "Ansicht"
+        "more": "Weitere Einstellungen",
+        "moon": "Mond"
       },
       "controls": {
         "distance": "Mondentfernung",
         "exaggeration": "Überhöhung der Flutberge",
-        "speed": "Rotationsgeschwindigkeit",
+        "speed": "Zeitraffer",
         "axisSpeed": "Zeitraffer",
         "play": "Abspielen",
         "pause": "Pausieren",
@@ -529,14 +612,20 @@
         "phases": "Mondphasen-Vorgaben",
         "removeMoon": "Mond entfernen",
         "restoreMoon": "Mond zurückholen",
-        "toScale": "Mondentfernung maßstabsgetreu",
         "labels": "Beschriftungen",
         "trace": "Präzessionsspur",
         "cone": "Präzessionskegel",
         "orbitPlane": "Ekliptikebene & Mondbahn",
         "camera": "Kamera",
-        "cameraSide": "Seitenansicht",
-        "cameraTop": "Draufsicht"
+        "cameraSide": "Erde & Mond",
+        "cameraTop": "Von oben",
+        "cameraEarth": "Flutberge",
+        "cameraMoon": "Über den Mond hinweg",
+        "cameraAxis": "Erdachse",
+        "cameraPole": "Zwischen den Polarsternen",
+        "heights": "Meeresspiegel & Wasserstände",
+        "exaggerationTrue": "1× (maßstabsgetreu)",
+        "exaggerationCapped": "{wanted} (gezeichnet {drawn})"
       },
       "phases": {
         "new": "Neumond",
@@ -568,16 +657,13 @@
           "solarOnly": "Nur Sonne",
           "none": "Keine Gezeiten"
         },
-        "gaugeTitle": "Pegel (Marker am Äquator)",
-        "level": "Wasserstand am Marker",
+        "gaugeTitle": "Pegel am Äquator",
         "rising": "Steigend",
         "falling": "Fallend",
-        "high": "Hochwasser",
-        "low": "Niedrigwasser",
-        "chartLabel": "Wasserstand am Marker über die letzten 48 simulierten Stunden",
+        "chartLabel": "Wasserstand am Pegel: 24 Stunden zurück, 24 Stunden voraus",
         "simTime": "Simulierte Zeit",
         "time": "{days} d {hours} h",
-        "realHeightNote": "Die Anzeige nennt reale Höhen; der 3D-Flutberg ist um den Schieberegler-Faktor überhöht.",
+        "realHeightNote": "Alle Zahlen sind echt. Nur das Meer rings um die Erdkugel ist überhöht gezeichnet, um den Faktor am Schieberegler; maßstabsgetreu wäre davon nichts zu sehen.",
         "noMoon": "Ohne den Mond bleibt nur die schwache Sonnentide (Hub ≈ 0,25 m).",
         "noBodies": "Nichts erzeugt eine Tide: der Ozean ruht.",
         "sunHint": "Springtiden bei Neu- und Vollmond (Sonne und Mond in einer Linie), Nipptiden bei den Vierteln (90° versetzt)."
@@ -591,10 +677,13 @@
         "precession": "Präzessionsperiode",
         "stable": "Stabil",
         "chaotic": "Wandernd",
-        "stableNote": "Mit dem Mond atmet die Neigung nur sanft: 23,4° ± 1,3° alle 41.000 Jahre, während die Achse alle 25.800 Jahre einen sauberen Kegel beschreibt.",
+        "stableNote": "Mit dem Mond atmet die Neigung nur sanft: 23,3° ± 1,2° alle 41.000 Jahre, während die Achse alle 25.800 Jahre einen sauberen Kegel beschreibt.",
         "schematic": "Vereinfachtes, schematisches Modell: Das echte chaotische Wandern der Achsneigung spielt sich über Millionen Jahre ab und hängt von vielen Faktoren ab. Hier ist es auf Sekunden verdichtet und stilisiert (0°–60°).",
-        "schematicTag": "Schematisch",
-        "stableBand": "Stabiles Band mit Mond: 22,1°–24,5°"
+        "stableBand": "Stabiles Band mit Mond: 22,1°–24,5°",
+        "poleStar": "Polarstern",
+        "poleStarNone": "keiner in der Nähe",
+        "yearAD": "um {year}",
+        "yearBC": "um {year} v. Chr."
       },
       "comparison": {
         "title": "Wie groß ist unser Mond?",
@@ -627,7 +716,7 @@
         "accelerationNote": "M = Masse des gezeitenerzeugenden Körpers, R = Erdradius, r = seine Entfernung. Die Differenz zwischen seiner Anziehung an der Oberfläche und im Erdmittelpunkt – sie fällt mit der dritten Potenz der Entfernung ab: halbe Entfernung, achtfache Tide.",
         "heightLabel": "Höhe des Gleichgewichts-Flutbergs",
         "heightFormula": "h₀ = a · R / (2 g) = (M / M_E) · (R / r)³ · R",
-        "heightNote": "Mond heute: h₀ ≈ 0,36 m, Sonne: ≈ 0,16 m (Verhältnis 0,46). Die Oberfläche ist h(θ) = h₀ · (3 cos² θ − 1) / 2, das Tal liegt also bei −h₀/2 und der Hub von Berg zu Tal beträgt 1,5 · h₀ ≈ 0,54 m. Reale Küstentiden werden durch Ozeanbecken und Schelfe verstärkt.",
+        "heightNote": "Mond heute: h₀ ≈ 0,36 m, Sonne: ≈ 0,16 m (Verhältnis 0,46). Die Oberfläche ist h(θ) = h₀ · (3 cos² θ − 1) / 2, das Tal liegt also bei −h₀/2 und der Hub von Berg zu Tal beträgt 1,5 · h₀ ≈ 0,53 m. Reale Küstentiden werden durch Ozeanbecken und Schelfe verstärkt.",
         "rangeLabel": "Spring- und Nipptiden",
         "rangeFormula": "Hub = 1,5 · √(hₘ² + hₛ² + 2 hₘ hₛ cos 2ε)",
         "rangeNote": "ε = Winkel zwischen Mond und Sonne. In einer Linie (Neu- und Vollmond): 1,5 (hₘ + hₛ) ≈ 0,78 m; bei 90° (Viertel): 1,5 (hₘ − hₛ) ≈ 0,29 m.",
@@ -637,16 +726,16 @@
         "stabilityLabel": "Achsenstabilität",
         "stabilityFormula": "ε(t) = 23,3° + 1,2° · sin(2π t / 41.000 J.)",
         "stabilityNote": "Mit dem Mond (Milanković-Zyklus der Achsneigung). Der Mond liefert rund zwei Drittel des Drehmoments, das die Erdachse präzedieren lässt; diese schnelle Präzession hält die Drehachse von Resonanzen mit den langsamen Schwankungen der Erdbahn fern. Ohne Mond würden diese Resonanzen die Neigung über Millionen Jahre chaotisch zwischen etwa 0° und 60° wandern lassen (Laskar, Joutel & Robutel 1993). Das hier gezeigte Taumeln ist ein schematischer Platzhalter.",
-        "scaleNote": "Vereinfachungen: Gleichgewichtsflut ohne Verzögerung, Reibung oder Küsten; Mond und Sonne in der Äquatorebene der Erde; die Sonnenrichtung ist festgehalten (der Jahreslauf der Erde wird vernachlässigt). Erde und Mond sind im gleichen Größenmaßstab gezeichnet; die Mondentfernung ist verkürzt, solange „maßstabsgetreu“ aus ist."
+        "scaleNote": "Vereinfachungen: Gleichgewichtsflut ohne Verzögerung, Reibung oder Küsten; Mond und Sonne in der Äquatorebene der Erde; die Sonnenrichtung ist festgehalten (der Jahreslauf der Erde wird vernachlässigt). Im Bild bewegt sich nur das Wasser; auch die feste Erde gibt den Gezeiten nach, gut halb so stark. Erde und Mond haben immer ihr wahres Größenverhältnis; der Mond steht zehnmal zu nah, bis der wahre Maßstab eingeschaltet wird."
       },
       "legend": {
-        "bulge": "Meeresoberfläche (überhöht)",
+        "bulge": "Meer, in der Höhe übertrieben",
         "seaLevel": "Ungestörter Meeresspiegel",
         "marker": "Pegel",
         "moonLine": "Richtung zum Mond",
         "axis": "Rotationsachse",
         "trace": "Bahn der Achse (Präzession)",
-        "eclipticPole": "Ekliptikpol (Bahnnormale)"
+        "eclipticPole": "Nordpol der Ekliptik"
       },
       "labels": {
         "moon": "Mond",
@@ -654,24 +743,37 @@
         "marker": "Pegel",
         "north": "N",
         "south": "S",
-        "eclipticPole": "Ekliptikpol"
+        "eclipticPole": "Ekliptikpol",
+        "earth": "Erde",
+        "crest": "Hochwasser",
+        "trough": "Niedrigwasser",
+        "phaseSeen": "{phase} von der Erde aus",
+        "earths": "{n} Erden nebeneinander"
       },
-      "hint": "Im Bedienfeld zwischen „Gezeiten“ und „Achsenstabilität“ wechseln",
-      "credit": "Erdtexturen: Solar System Scope (CC BY 4.0)"
+      "hint": "Mond ziehen · Auf die Erde klicken, um den Pegel zu setzen",
+      "credit": "Erde: Solar System Scope (CC BY 4.0) · Wolken und Stadtlichter: NASA",
+      "scale": {
+        "true": "Maßstabsgetreu: Erde, Mond und ihr Abstand. Die echte Flut von {h} m ist viel zu klein, um sie zu sehen.",
+        "trueAxis": "Maßstabsgetreu: Erde, Mond und ihr Abstand",
+        "readable": "Größen maßstabsgetreu · Mond {near}× zu nah · Flutberge {high}× überhöht",
+        "readableAxis": "Größen maßstabsgetreu · Mond {near}× zu nah",
+        "readableSun": "Flutberge {high}× überhöht"
+      },
+      "creditMoon": "Mond und Milchstraße: NASA Scientific Visualization Studio"
     },
     "magnetosphere": {
       "title": "Die Magnetosphäre der Erde",
       "description": "Beobachte, wie das Erdmagnetfeld den Sonnenwind ablenkt, löse einen koronalen Massenauswurf aus und schalte den Schutzschild ab.",
       "sections": {
-        "more": "Wind, Uhr & Ansicht",
-        "view": "Ansicht"
+        "view": "Ansicht",
+        "numbers": "Alle Werte",
+        "legend": "Legende"
       },
       "controls": {
         "density": "Dichte",
         "speed": "Geschwindigkeit",
         "launchCme": "CME auslösen",
-        "cmeRunning": "CME unterwegs …",
-        "cmeHint": "Ein koronaler Massenauswurf erreicht die Bugstoßwelle nach etwa drei Sekunden Szenenzeit und zieht mit einer Geschwindigkeit geradewegs durch – die Magnetosphäre gibt nach, nicht die Wolke. In Wirklichkeit dauert die Reise 18 Stunden bis 4 Tage.",
+        "cmeHint": "Ein koronaler Massenauswurf erreicht die Bugstoßwelle nach etwa drei Sekunden Szenenzeit und zieht mit gleichbleibender Geschwindigkeit geradewegs durch – die Magnetosphäre gibt nach, nicht die Wolke. In Wirklichkeit dauert die Reise 18 Stunden bis 4 Tage, und die Wolke ist tausende Erdradien dick.",
         "fieldOff": "Magnetfeld aus",
         "fieldOn": "Magnetfeld ein",
         "fieldLines": "Feldlinien",
@@ -729,21 +831,25 @@
       },
       "warn": {
         "fieldOff": "Ohne Feld drückt der Wind die Ionosphäre auf der Tagseite nieder, reißt an ihren Flanken Plasmawolken ab und zieht sie in einen Ionenschweif – so geht die Luft verloren. Die Uhr unten läuft in Millionen Jahren pro Sekunde; mit dem heutigen ruhigen Wind dauerte das Abtragen rund 100 Milliarden Jahre, also Wind aufdrehen oder die Luft wegnehmen.",
-        "airRemoved": "Alles Gas ist auf einen Schlag weg: Die Ozeane kochen, bis binnen Minuten ein Eisdeckel sie stoppt, alles, was atmete, ist tot, der Himmel ist schwarz, und der Boden bekommt die kosmische Strahlendosis des Mondes. Dann entscheidet die Uhr, und das Feld ein oder aus zeigt, was es noch schützt.",
+        "airRemoved": "Das letzte Gas ist weg: Die Ozeane kochten, bis binnen Minuten ein Eisdeckel sie stoppte, alles, was atmete, ist tot, der Himmel ist schwarz, und der Boden bekommt die kosmische Strahlendosis des Mondes. Dann entscheidet die Uhr, und das Feld ein oder aus zeigt, was es noch schützt.",
         "both": "Kein Feld und keine Luft: Der Wind erreicht den Boden und zerstäubt ihn, der Nachlauf hinter dem Planeten schließt sich wie beim Mond, und ein starker Sonnensturm ist überall tödlich. Die Ozeane sind gekocht und zugefroren, der Himmel ist schwarz.",
+        "newAir": "Die Vulkane bauen die Luft wieder auf: CO₂, zu dünn und zu giftig zum Atmen, aber genug, um etwas Licht am Himmel zu streuen und den Wind vom Boden fernzuhalten.",
+        "newAirFrozen": "Ist sie dicht genug, taut das Eis.",
+        "newAirNoField": "Ohne Feld zieht der Wind einen Teil davon wieder in einen Ionenschweif.",
+        "brighterSun": "Modelliert ist hier nur der Haushalt der Luft: In etwa einer Milliarde Jahren hätte die hellere Sonne die Ozeane beendet.",
         "cycleOn": "Mit Kohlenstoffkreislauf im Modell ersetzen die Vulkane Verlorenes durch CO₂ – rund 32 t/s, mehr, als jeder Wind hier abtragen kann –, sodass eine beraubte Erde in etwa einer Million Jahren eine CO₂-Atmosphäre wieder aufbaut und taut; ohne Feld hält ein starker Wind diese Luft dünn und CO₂-reich. Kreislauf abschalten zeigt die Luft als festen Vorrat.",
         "cycleOff": "Der Kohlenstoffkreislauf ist aus dem Modell genommen, nichts ersetzt also Verlorenes: Die Luft ist ein fester Vorrat, ein starker Wind trägt sie ab bis zur Schneeball-Erde und dann zur trockenen, rostenden, marsähnlichen Erde, und eine beraubte Erde bleibt luftleer. Kreislauf einschalten zeigt den lebenden Planeten."
       },
       "legend": {
-        "fieldLines": "Dipol-Feldlinien",
-        "compressed": "Komprimiertes Feld",
+        "fieldLines": "Magnetfeld, schwach → stark",
         "magnetopause": "Magnetopause",
         "bowShock": "Bugstoßwelle",
         "wind": "Sonnenwind",
-        "sheath": "Abgebremster Wind (Magnetosheath)",
+        "sheath": "Abgebremster Wind (Magnetosheath), abkühlend → heiß",
         "cme": "CME-Wolke",
-        "aurora": "Polarlichtoval",
-        "erosion": "Entweichende Atmosphäre (Ionenschweif)"
+        "aurora": "Polarlicht: Stickstoff, grüner und roter Sauerstoff",
+        "erosion": "Entweichende Atmosphäre (Ionenschweif)",
+        "tail": "Plasmaschicht des Schweifs"
       },
       "labels": {
         "sun": "Sonne",
@@ -751,7 +857,13 @@
         "magnetopause": "Magnetopause",
         "magnetotail": "Magnetschweif",
         "north": "N",
-        "south": "S"
+        "south": "S",
+        "earth": "Erde",
+        "moon": "Mond",
+        "geostationary": "Geostationäre Bahn",
+        "gps": "GPS-Bahn",
+        "iss": "ISS-Bahn",
+        "atNose": "{r} an der Nase"
       },
       "info": {
         "title": "Der doppelte Schutzschild",
@@ -777,12 +889,12 @@
         "shockFormula": "x_bs ≈ 1,3 · r₀,   ρ² = 4 · r₀ · (x_bs − x)",
         "shockNote": "Der Sonnenwind kommt schneller an als die lokale magnetosonische Geschwindigkeit, wird also abgebremst und aufgeheizt, bevor er um die Magnetopause strömt. Das Paraboloid hier ist eine Anpassung an Messungen, keine Strömungslösung.",
         "kpLabel": "Kp-artiger Index (schematisch)",
-        "kpFormula": "Kp ≈ 1,5 + 3,3 · log₁₀[√(n/5) · (v/400)²]",
-        "kpNote": "Eine Lehrformel, keine Vorhersage. Sie gibt das beobachtete Muster wieder, dass die Geschwindigkeit die geomagnetische Aktivität stärker treibt als die Dichte, und liefert Kp 1–2 für ruhigen Wind und Kp 8–9 für extreme Ereignisse.",
+        "kpFormula": "Kp ≈ 1,5 + 5,8 · log₁₀[√(n/5) · (v/400)²]",
+        "kpNote": "Eine Lehrformel, keine Vorhersage. Sie gibt das beobachtete Muster wieder, dass die Geschwindigkeit die geomagnetische Aktivität stärker treibt als die Dichte, und liefert Kp 1–2 für ruhigen Wind, 5 für einen schnellen Strom mit 800 km/s und 9 für den Wind der Halloween-Stürme von 2003. Es fehlt das Magnetfeld, das der Wind mitführt: Wie weit es nach Süden zeigt, entscheidet, wie viel hineingelangt. Ein echter Sturm kann deshalb deutlich über oder unter dieser Zahl liegen.",
         "auroraLabel": "Polarlichtoval",
         "auroraFormula": "λ ≈ 66,5° − 2,1 · Kp",
         "auroraNote": "Äquatorwärtiger Rand des Ovals in geomagnetischer Breite, nach der NOAA-Sichtbarkeitstabelle: Island bei Kp 0, Mitteleuropa bei Kp 8.",
-        "scaleNote": "Längen sind in Erdradien angegeben (1 R⊕ = 6371 km); die Erde ist maßstabsgetreu. Die Verformung der Feldlinien, die Teilchenbahnen und der CME sind qualitativ: Der Dipol liegt hier auf der Rotationsachse (in Wirklichkeit 11° versetzt), und es gibt kein interplanetares Magnetfeld, keine Rekonnexion und keinen Ringstrom.",
+        "scaleNote": "Längen sind in Erdradien angegeben (1 R⊕ = 6371 km). Die Erde, die Grenzflächen und die Umlaufbahnen sind maßstabsgetreu; der Lineal-Knopf macht dasselbe für die Atmosphäre, die Sonne, den Mond und die Länge des Schweifs. Die Erde ist so gedreht, dass ihr magnetischer Pol nach oben zeigt, und so liegt das Polarlichtoval, wo man es sieht: über Kanada, Grönland und Island. Die verbogenen Feldlinien, die Striche des Sonnenwinds und der CME sind qualitativ: Es gibt kein interplanetares Magnetfeld, keine Rekonnexion und keinen Ringstrom.",
         "escapeLabel": "Energielimitiertes Abtragen (Feld aus)",
         "escapeFormula": "Ṃ = ε · ½ρv³ · πR² / (GM/R),   ε = 0,25 %",
         "escapeNote": "Der kinetische Energiefluss des Windes, den der Planet auffängt, bezahlt das Heben von Gas aus dem Schwerefeld. ε ist so gewählt, dass der ruhige Wind 1,7 kg/s liefert – die ≈ 1–2 kg/s, die heute an Venus, Erde und Mars gleichermaßen gemessen werden (Gunell et al. 2018) – und damit die 5,1 × 10¹⁸ kg Luft in ≈ 95 Milliarden Jahren abträgt. Die Rate wächst mit n·v³: bei 100 cm⁻³ und 2000 km/s sind es 4 Tonnen pro Sekunde und 38 Millionen Jahre.",
@@ -800,10 +912,11 @@
         "volcanismNote": "Vulkane gasen ≈ 10¹² kg CO₂ pro Jahr aus (≈ 32 t/s), und die Silikatverwitterung – Regen auf Gestein – verbraucht es umso schneller, je wärmer und CO₂-reicher die Luft ist (Walker, Hays & Kasting 1981). Dieser Thermostat hält heute das Gleichgewicht; auf einer gefrorenen oder luftleeren Welt steht er still, deshalb baut eine ihrer Luft beraubte Erde in etwa einer Million Jahren eine CO₂-Atmosphäre wieder auf, ein toter Planet – der Mars – nie. Stickstoff kommt tausendmal langsamer zurück. Die 4 t/s des Windes bei stärkster Einstellung können die Vulkane nicht überholen; der Kohlenstoff des Ozeans dämpft Änderungen etwa fünfzehnfach, solange er flüssig ist. Der Schalter nimmt den ganzen Kreislauf aus dem Modell und lässt die Luft als festen Vorrat. (Stürben nur die Vulkane, während die Verwitterung weiterliefe, gefröre die Erde binnen etwa einer Million Jahren – nicht gezeigt.)",
         "radiationLabel": "Kosmische Strahlung am Boden",
         "radiationFormula": "D ≈ 500 mSv/Jahr · e^(−m/140 g cm⁻²) · (0,6 mit Feld)",
-        "radiationNote": "Ohne etwas über sich bekommt der Boden die galaktische kosmische Strahlendosis des Mondes, ≈ 1,4 mSv pro Tag (Chang'e-4, LRO). Die heutigen 1033 g/cm² Luft senken das auf ≈ 0,3 mSv pro Jahr; der geomagnetische Cutoff nimmt in niedrigen Breiten ≈ 40 % mehr weg, an den Polen nichts. Die klarste Aufgabe des Feldes auf einer luftleeren Erde gilt Sonnenstürmen: Es lenkt ihre Teilchen in die Polkappen, ohne Feld liefert ein starker Sturm überall eine tödliche Dosis."
+        "radiationNote": "Ohne etwas über sich bekommt der Boden die galaktische kosmische Strahlendosis des Mondes, ≈ 1,4 mSv pro Tag (Chang'e-4, LRO). Die heutigen 1033 g/cm² Luft senken das auf ≈ 0,3 mSv pro Jahr; der geomagnetische Cutoff nimmt in niedrigen Breiten ≈ 40 % mehr weg, an den Polen nichts. Die klarste Aufgabe des Feldes auf einer luftleeren Erde gilt Sonnenstürmen: Es lenkt ihre Teilchen in die Polkappen, ohne Feld liefert ein starker Sturm überall eine tödliche Dosis.",
+        "pictureNote": "Mit bloßem Auge ist davon nichts zu sehen außer der Erde und dem Polarlicht. Das Plasma ist so gezeichnet, wie eine Kamera für weiche Röntgenstrahlung es aufnimmt: Der abgebremste Wind leuchtet, wo er auf den dünnen Wasserstoff um die Erde trifft, am hellsten an der Nase. Die Farben stehen für Temperatur und Feldstärke, und gezeichnet ist nur eine Scheibe, die dir zugewandt ist, damit du hineinsehen kannst."
       },
       "hint": "Regler bewegen, CME auslösen – oder das Feld abschalten, die Luft wegnehmen und die Uhr laufen lassen",
-      "credit": "Erdtexturen: Solar System Scope (CC BY 4.0)",
+      "credit": "Erde: Solar System Scope (CC BY 4.0) · Wolken und Stadtlichter: NASA · Relief: NOAA",
       "world": {
         "atmosphere": "Verbleibende Atmosphäre",
         "elapsed": "Vergangen",
@@ -828,7 +941,8 @@
         "waterLost": "{n} % ins All verloren",
         "halted": "Uhr steht – nichts ändert sich mehr",
         "beyondSun": "jenseits der Restlebensdauer der Sonne",
-        "schematic": "Ein Lehrmodell: energielimitiertes Abtragen, geeicht auf die heute an Venus, Erde und Mars gemessenen ≈ 1–2 kg/s; eine graue Treibhausatmosphäre mit CO₂-Term, gekoppelt an die Budyko-Eisgrenze; vulkanisches Ausgasen mit ≈ 32 t/s gegen den Verwitterungs-Thermostaten; Kappenausdehnung, Wanderungsdauer, Weltraumverwitterung und Strahlendosis sind Größenordnungsabschätzungen. Die Hülle ist als induzierte Ionosphäre eines unmagnetisierten Planeten gezeichnet – auf der Tagseite niedergedrückt, an den Flanken abgerissene Plasmawolken, ein Ionenschweif im Lee –, und ihre sichtbare Obergrenze sinkt pro e-Faltung verlorener Masse um eine Skalenhöhe. Die Sonne bleibt konstant, obwohl sie nach 5 Milliarden Jahren die Hauptreihe verließe.",
+        "airOnly": "nur die Luft – die Ozeane wären weg",
+        "schematic": "Ein Lehrmodell: energielimitiertes Abtragen, geeicht auf die heute an Venus, Erde und Mars gemessenen ≈ 1–2 kg/s; eine graue Treibhausatmosphäre mit CO₂-Term, gekoppelt an die Budyko-Eisgrenze; vulkanisches Ausgasen mit ≈ 32 t/s gegen den Verwitterungs-Thermostaten; Kappenausdehnung, Wanderungsdauer, Weltraumverwitterung und Strahlendosis sind Größenordnungsabschätzungen. Die Hülle ist als induzierte Ionosphäre eines unmagnetisierten Planeten gezeichnet – auf der Tagseite niedergedrückt, an den Flanken abgerissene Plasmawolken, ein Ionenschweif im Lee –, und ihre sichtbare Obergrenze sinkt pro e-Faltung verlorener Masse um eine Skalenhöhe. Die Sonne bleibt konstant, obwohl sie heller wird, die Ozeane in etwa einer Milliarde Jahren beenden würde und nach 5 Milliarden Jahren die Hauptreihe verließe.",
         "stage": {
           "intact": "Intakt",
           "thinning": "Dünner · kühlt ab",
@@ -858,14 +972,21 @@
       },
       "conditions": {
         "title": "Aktueller Zustand"
+      },
+      "scale": {
+        "true": "Maßstabsgetreu: Erde, Mond, alle Entfernungen, und die Sonne so groß, wie sie von hier aussieht. Linien und Striche sind Symbole.",
+        "readable": "Vergrößert: Atmosphäre {air}×, Sonne {sun}×. Gekürzt: Magnetschweif. Nicht gezeigt: Mond."
+      },
+      "status": {
+        "air": "der Luft übrig"
       }
     },
     "galacticZone": {
       "title": "Die galaktische habitable Zone",
-      "description": "Fliege durch eine schematische Milchstraße zum Platz der Sonne 27.000 Lichtjahre vom Zentrum – und sieh, warum nicht zu nah und nicht zu fern genau richtig ist.",
+      "description": "Fliege durch eine Milchstraße aus Licht und Staub zum Platz der Sonne 27.000 Lichtjahre vom Zentrum – und sieh, warum nicht zu nah und nicht zu fern genau richtig ist.",
       "schematic": {
         "tag": "Schematisch",
-        "text": "Eine stilisierte Milchstraße – Armformen, Farben und Zonengrenzen sind illustrativ, nicht gemessen."
+        "text": "Ein Modell – von außen nie fotografiert"
       },
       "notice": "Schematisches Modell: Arme, Farben und Zonengrenzen sind illustrativ. Entfernungen, die Bahn der Sonne und der Metallizitätsgradient folgen publizierten Werten.",
       "sections": {
@@ -883,15 +1004,19 @@
         "armLabels": "Arm-Beschriftungen",
         "camera": "Kamera",
         "cameraOverview": "Übersicht",
-        "cameraSun": "Sonne"
+        "cameraSun": "Von der Sonne aus",
+        "cameraLocal": "Rund um die Sonne",
+        "cameraNeighbours": "Begleitgalaxien"
       },
       "status": {
         "inner": "Zu nah – lebensfeindlich",
         "innerHint": "Dichte Sternfelder nahe dem Zentrum: intensive Strahlung, häufige Supernovae und nahe Sternbegegnungen, die Planetenbahnen stören.",
         "habitable": "Galaktische habitable Zone",
-        "habitableHint": "Weit genug vom Zentrum, um ruhig zu sein, nah genug, um die schweren Elemente geerbt zu haben, aus denen Gesteinsplaneten bestehen.",
         "outer": "Zu fern – metallarm",
-        "outerHint": "Hier draußen haben nur wenige Sterngenerationen gelebt und sind gestorben, die Gaswolken enthalten daher zu wenige schwere Elemente, um leicht Gesteinsplaneten zu bilden."
+        "outerHint": "Hier draußen haben nur wenige Sterngenerationen gelebt und sind gestorben, die Gaswolken enthalten daher zu wenige schwere Elemente, um leicht Gesteinsplaneten zu bilden.",
+        "innerShort": "Zu gefährlich",
+        "habitableShort": "Habitable Zone",
+        "outerShort": "Zu metallarm"
       },
       "facts": {
         "distance": "Abstand vom Zentrum",
@@ -934,7 +1059,10 @@
         "centre": "Galaktisches Zentrum",
         "habitable": "Habitable Zone",
         "inner": "Strahlung & Supernovae",
-        "outer": "Zu wenige schwere Elemente"
+        "outer": "Zu wenige schwere Elemente",
+        "distance": "{n} Lichtjahre entfernt",
+        "lmc": "Große Magellansche Wolke",
+        "smc": "Kleine Magellansche Wolke"
       },
       "arms": {
         "scutumCentaurus": "Scutum-Centaurus-Arm",
@@ -982,8 +1110,8 @@
         "metalsNote": "Der beobachtete radiale Häufigkeitsgradient der Milchstraßenscheibe: Bei 45.000 Lj enthält das Gas etwa halb so viele schwere Elemente wie die Sonne, bei 13.000 Lj fast doppelt so viele.",
         "spiralLabel": "Spiralarme",
         "spiralFormula": "r(φ) = r₀ · exp(k · Δφ),   k = tan({pitch}°)",
-        "spiralNote": "{arms} logarithmische Arme (zwei Haupt-, zwei Nebenarme) plus der Orion-Sporn, der die Sonne trägt. Ihre Formen, der Balken und die Punktverteilung sind stilisiert; das Muster rotiert starr mit der Winkelgeschwindigkeit der Sonne, weil die Sonne nahe am Korotationsradius liegt.",
-        "scaleNote": "Eine Szeneneinheit entspricht 1.000 Lichtjahren; die Scheibe ist bis 50.000 Lichtjahre gezeichnet, mit einer Skalenhöhe der dünnen Scheibe von etwa 650 Lichtjahren. Punkthelligkeit und Farben sind stilisiert. Der Schleier steht für unaufgelöstes Sternlicht, die Staubbänder liegen am konkaven Rand der Arme innerhalb der Korotation und in einer nur etwa 300 Lichtjahre dicken Scheibe, und die 150 Kugelsternhaufen folgen einem sphäroidalen Halo-Profil mit einem mittleren Abstand von etwa 5 kpc.",
+        "spiralNote": "{arms} logarithmische Arme (zwei Haupt-, zwei Nebenarme) plus der Orion-Sporn, der die Sonne trägt. Ihre Formen und Sternwolken sind stilisiert; das Muster rotiert starr mit der Winkelgeschwindigkeit der Sonne, weil die Sonne nahe am Korotationsradius liegt.",
+        "scaleNote": "Eine Szeneneinheit entspricht 1.000 Lichtjahren. Die Galaxis ist ein Volumen aus Licht und Staub, aufsummiert entlang jeder Sichtlinie, in ihrer wahren Dicke: Die Skalenhöhe beträgt etwa 280 Lichtjahre für den Staub, 230 für junge Sterne und leuchtendes Gas und 950 für die alten Sterne. Staub schwächt und rötet nach dem interstellaren Extinktionsgesetz, was durch ihn hindurchscheint. Der Balken folgt einem Modell, das an die Infrarotkarten des Satelliten COBE angepasst ist (Dwek et al. 1995), die 150 Kugelsternhaufen folgen einem sphäroidalen Halo-Profil mit einem mittleren Abstand von etwa 5 kpc. Die Magellanschen Wolken, Andromeda und der Dreiecksnebel stehen an ihren wahren Orten.",
         "nearestStarLabel": "Nachthimmel: Sternabstände und -zahlen",
         "nearestStarFormula": "d ∝ ρ^(−1/3),   N ∝ ρ,   ρ(r) = exp[(r☉ − r) / h]",
         "nearestStarNote": "Poisson-Abstände der Sterne, verankert an Proxima Centauri ({nearest} Lj) und den ≈ {nakedEye} Sternen heller als 6,5 mag (Yale Bright Star Catalogue).",
@@ -998,11 +1126,30 @@
         "giantPlanetsNote": "Fischer & Valenti (2005); spätere Arbeiten finden eine flachere Steigung (≈ 1,2), der Faktor ist daher als Richtwert zu verstehen. Lineweaver (2001) folgerte daraus, dass metallreiche innere Regionen wandernde Riesenplaneten begünstigen, die erdähnliche Bahnen stören.",
         "armCrossingsLabel": "Spiralarm-Durchgänge",
         "armCrossingsFormula": "T = 2π / ({arms} · |Ω(r) − Ω_p|),   Ω_p = 2π / {patternPeriod} Mio. Jahre",
-        "armCrossingsNote": "Bei starr rotierendem Muster durchquert die Sonne in Korotation nie einen Arm; die echte Sonne liegt nur nahe der Korotation und hat vermutlich alle 100–150 Mio. Jahre einen Arm durchquert. Ein Zusammenhang mit Eiszeitzyklen ist umstritten."
+        "armCrossingsNote": "Bei starr rotierendem Muster durchquert die Sonne in Korotation nie einen Arm; die echte Sonne liegt nur nahe der Korotation und hat vermutlich alle 100–150 Mio. Jahre einen Arm durchquert. Ein Zusammenhang mit Eiszeitzyklen ist umstritten.",
+        "sourceNote": "Himmel von der Sonne aus und Bilder der Magellanschen Wolken: NASA/Goddard Space Flight Center Scientific Visualization Studio, Deep Star Maps 2020 (Gaia DR2: ESA/Gaia/DPAC). Helle Sterne: Yale Bright Star Catalogue."
       },
-      "hint": "Abstandsregler ziehen",
+      "hint": "Sonne auf eine andere Bahn ziehen",
       "hintZones": "Zonen mit der Maus erkunden",
-      "hintFly": "Sonne oder Zentrum anklicken, um hinzufliegen"
+      "hintFly": "Sonne oder Zentrum anklicken, um hinzufliegen",
+      "reach": {
+        "stars": "Die meisten sichtbaren Sterne",
+        "starsSize": "innerhalb von 1.000 Lichtjahren",
+        "radio": "Reichweite unserer Funksignale",
+        "radioSize": "rund 100 Lichtjahre",
+        "oort": "Rand der Oortschen Wolke",
+        "oortSize": "rund 3 Lichtjahre"
+      },
+      "scale": {
+        "on": "Maßstabsgetreu: Um hier einen Pixel zu füllen, müsste die Sonne {n} Mal größer sein",
+        "off": "Sonne {n} Mal vergrößert · jeder Punkt steht für Millionen Sterne",
+        "million": "{n} Millionen",
+        "oneMillion": "1 Million",
+        "billion": "{n} Milliarden",
+        "oneBillion": "1 Milliarde",
+        "realSky": "Der echte Himmel, von der Sonne aus gesehen – 1,7 Milliarden Sterne, vermessen von Gaia",
+        "modelSky": "Modell des Himmels, {distance} Lichtjahre vom Zentrum"
+      }
     },
     "earth": {
       "title": "Lebendige Erde",
