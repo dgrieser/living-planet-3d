@@ -146,7 +146,7 @@ export const speciesId = (name) => idOf[name] ?? 17;
  */
 const LOOK = {
   beech: { through: 1.1, bark: [0.2, 0.2, 0.178], barkLow: [0.17, 0.172, 0.142], barkAt: 0.12, moss: 0.5 },
-  oak: { through: 0.8, bark: [0.115, 0.103, 0.083], barkLow: [0.1, 0.09, 0.07], barkAt: 0.3, moss: 0.45, dry: 0.12 },
+  oak: { through: 0.8, bark: [0.115, 0.103, 0.083], barkLow: [0.1, 0.09, 0.07], barkAt: 0.3, moss: 0.45, dry: 0.035 },
   spruce: { leaf: [0.028, 0.045, 0.019], through: 0.35, bark: [0.135, 0.103, 0.08], barkLow: [0.115, 0.095, 0.08], barkAt: 0.3, moss: 0.3 },
   scots_pine: { leaf: [0.04, 0.062, 0.03], through: 0.4, bark: [0.27, 0.135, 0.07], barkLow: [0.13, 0.1, 0.082], barkAt: 0.42, moss: 0.1 },
   larch: { through: 0.9, bark: [0.17, 0.118, 0.09], barkLow: [0.13, 0.1, 0.082], barkAt: 0.3, moss: 0.2 },

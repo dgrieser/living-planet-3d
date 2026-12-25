@@ -8,6 +8,7 @@ import { createLayerPool } from '../../core/layers.js';
 import { speciesState, dayOfYear, seasonShift } from '../../model/phenology.js';
 import { MODELS, SPECIES, lookOf } from './species.js';
 import { CARD_TEXELS, PATCH_TEXELS } from './grow.js';
+import { DEAD_LEAF } from './nodes.js';
 
 /** A tree's own timing in spring and autumn: this many steps between early and late. */
 export const TIMINGS = 8;
@@ -99,8 +100,10 @@ export function createPlantTables(ctx) {
         const { spring = look.green, autumn = look.green, dead = look.green } = look.seasons;
         const fresh = mix3(look.green, onTheTree(spring), state.spring * 0.75);
         const turned = mix3(autumn, dead, look.deciduous ? Math.min(1, Math.max(0, 0.85 - state.leaves) * 0.8) : 0);
-        const early = mix3(fresh, turned, Math.min(1, state.autumn * 1.3));
-        const late = mix3(fresh, turned, Math.max(0, state.autumn * 1.3 - 0.3));
+        // what hangs on after the fall is dead: the distant trees know only these two colours
+        const over = look.deciduous ? (1 - Math.min(1, state.leaves * 5)) * (1 - state.spring) : 0;
+        const early = mix3(mix3(fresh, turned, Math.min(1, state.autumn * 1.3)), DEAD_LEAF, over);
+        const late = mix3(mix3(fresh, turned, Math.max(0, state.autumn * 1.3 - 0.3)), DEAD_LEAF, over);
         const o = (row * WIDTH + k * STRIDE) * 4;
         const dry = look.deciduous && state.leaves < 0.6 ? look.dry ?? 0 : 0;
         speciesData.set([

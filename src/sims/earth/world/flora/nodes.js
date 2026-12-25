@@ -79,6 +79,9 @@ export function sprayVertex(tables, { layer, card, corner, scale, size, count })
   return { position, normal, side, dir, outward: unpackOct(c.xy), sky: c.z, cell: floor(c.w), random: fract(c.w), size: s };
 }
 
+/** Leaves that stay on the twigs through the winter. */
+export const DEAD_LEAF = [0.15, 0.092, 0.052];
+
 /**
  * State of a spray on the shown day: green, coloured, brown or bare.
  * @returns {{ leaf (1 leaves · 0 twigs), blossom, layer, cell, color (leaf albedo) }}
@@ -99,7 +102,7 @@ export function sprayState(tables, { species, timing, random, cell }) {
     leaf: select(leaf, float(1), float(0)), flower: select(flowering, float(1), float(0)),
     layer: floor(select(leaf, codes.x, codes.y).div(8)),
     cell: select(leaf, cell.sub(floor(cell.div(cells)).mul(cells)), codes.y.mod(8)),
-    color: select(green, mix(early.rgb, late.rgb, r2), vec3(0.2, 0.115, 0.06)),
+    color: select(green, mix(early.rgb, late.rgb, r2), vec3(...DEAD_LEAF)),
     through: codes.z,
   };
 }

@@ -291,7 +291,7 @@ export function createImpostors(ctx, tables, wind) {
       const s = view(vPoint, vEye, floor(vFrame.xy.add(choice)).clamp(0, GRID - 1).toVar(), vFrame.z, vFrame.w);
       const a = s.a;
       const leafy = a.g.toVar();
-      Discard(a.a.lessThan(mix(noise.mul(0.8).add(0.015), noise.mul(0.7).add(0.14), saturate(leafy.sub(0.1).mul(5)))));
+      Discard(a.a.mul(seeThrough(leafy)).lessThan(mix(noise.mul(0.8).add(0.015), noise.mul(0.7).add(0.14), saturate(leafy.sub(0.1).mul(5)))));
       const leaf = smoothstep(0.1, 0.45, leafy).toVar();
       const petal = saturate(leafy.sub(0.55).mul(2.4)).toVar();
       const mixed = temporalNoise(env, 4);
@@ -300,7 +300,7 @@ export function createImpostors(ctx, tables, wind) {
       const foliage = mix(vEarly.rgb, vLate.rgb, mixed).toVar();
       const wood = mix(vBark.rgb, vBarkLow.rgb, smoothstep(vBark.w.mul(1.25), vBark.w.mul(0.75), upwards)).toVar();
       // the bark of twigs is darker and redder than that of the trunk
-      wood.mulAssign(mix(vec3(1), vec3(0.62, 0.53, 0.485), saturate(leafy.mul(13))));
+      wood.mulAssign(mix(vec3(1), vec3(0.94, 0.9, 0.9), saturate(leafy.mul(13))));
       const color = mix(wood, foliage, leaf).mul(detail).toVar();
       color.assign(mix(color, petals.element(int(vLook.w.add(0.5))).xyz.mul(0.9), petal));
       const n = s.normal;
@@ -315,7 +315,7 @@ export function createImpostors(ctx, tables, wind) {
       surface.sun.assign(depth.mul(mix(float(1), smoothstep(0.1, 0.9, upwards), vLook.z.mul(0.85))).mul(1.05));
       surface.gloss.assign(leaf.mul(0.25));
       surface.through.assign(color.mul(vec3(1.08, 1.04, 0.52)).add(vec3(0.002, 0.005, 0)).mul(vEarly.w).mul(0.7).mul(leaf));
-      color.mulAssign(mix(float(1), mix(float(0.55), float(0.74), leaf), env.wetness));
+      color.mulAssign(mix(float(1), mix(float(0.7), float(0.74), leaf), env.wetness));
       const amount = saturate(env.snow.mul(9)).toVar();
       const cover = smoothstep(float(0.95).sub(amount.mul(0.85)), float(1.25).sub(amount.mul(0.5)), normal.y.mul(0.8).add(detail.mul(0.2))).mul(step(0.0001, amount));
       color.assign(mix(color, vec3(0.78, 0.81, 0.86), cover));
@@ -326,6 +326,9 @@ export function createImpostors(ctx, tables, wind) {
     material.shadowNormalNode = env.lightDir.mul(4);
     return material;
   }
+
+  /** A bare crown lets the ground shine through: the cards of its twigs are fuller than the twigs. */
+  const seeThrough = (leafy) => float(1).sub(saturate(leafy.mul(13)).mul(float(1).sub(saturate(leafy.sub(0.1).mul(6)))).mul(0.5));
 
   /** Reads one photographed view for the ray through a point of the quad. */
   function view(point, eye, index, layer, level) {
@@ -375,7 +378,7 @@ export function createImpostors(ctx, tables, wind) {
       const d = normalize(vec3(direction.x, max(direction.y, 0.001), direction.z)).toVar();
       const index = floor(toSquare(d).mul(0.5).add(0.5).mul(GRID - 1).add(0.5)).clamp(0, GRID - 1).toVar();
       const s = view(point.xyz, d.mul(1000), index, point.w, float(1));
-      return s.a.a.greaterThan(temporalNoise(env).mul(0.5).add(0.2));
+      return s.a.a.mul(seeThrough(s.a.g)).greaterThan(temporalNoise(env).mul(0.5).add(0.2));
     })();
     return material;
   }
