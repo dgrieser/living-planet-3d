@@ -38,7 +38,8 @@ function paintOf(c, rnd) {
   const bright = Math.min(236, 112 + l * 0.58);
   const warm = c[0] > c[2] * 1.06;
   const strength = (Math.max(...c) - Math.min(...c)) / Math.max(...c);
-  if (warm || strength > 0.32) return c.map((v) => Math.min(240, bright * (1 + ((v - l) / l) * 1.25)));
+  // ochre and red are painted strongly, blue and green only as a tinge
+  if (warm || strength > 0.32) return c.map((v) => Math.min(240, bright * (1 + ((v - l) / l) * (warm ? 1.25 : 0.4))));
   const paint = pick(rnd, [[[1.01, 1, 0.965], 9], [[1.03, 1, 0.9], 4], [[1.05, 1, 0.8], 2], [[1, 1, 0.99], 3], [[1.08, 0.98, 0.88], 1]]);
   return paint.map((k) => Math.min(240, bright * k));
 }
@@ -60,7 +61,8 @@ export function lookOf(b, rnd, fanoe) {
   if (layer === 'brick_red' && luma(tint) < 78) layer = 'brick_dark';
   if (layer === 'plaster_rough' && (old || rnd() < 0.3)) layer = 'plaster_smooth';
   if (!brick && layer.startsWith('plaster')) tint = paintOf(tint, rnd);
-  else if (layer === 'wood_planks' && tint[2] > tint[0] * 0.9) tint = [luma(tint) * 1.16, luma(tint) * 0.96, luma(tint) * 0.8];
+  // weathered wood is brownish; light tones are paint and stay as they are
+  else if (layer === 'wood_planks' && luma(tint) < 150 && tint[2] > tint[0] * 0.9) tint = [luma(tint) * 1.16, luma(tint) * 0.96, luma(tint) * 0.8];
   let flags = 0;
   const timbered = b.wallMat === 3 || s === STYLE.timber || (!fanoe && !brick && (s === STYLE.oldTown || s === STYLE.farm) && rnd() < 0.09);
   let tint2;
