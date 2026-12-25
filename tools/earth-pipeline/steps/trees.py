@@ -3,11 +3,13 @@
     python steps/trees.py <area>                    all stages: images, detect, write, check
     python steps/trees.py <area> images             leaf-off orthophotos (colour infrared + colour, 0.5 m) into the cache
     python steps/trees.py <area> detect [tile …]    crowns and hedges per kilometre tile, e.g. 474_5794
-    python steps/trees.py <area> write              species, stand completion, collision with roads/water/buildings, chunks
+    python steps/trees.py <area> write [tile …]     species, stand completion, collision with roads/water/buildings, chunks;
+                                                    with tiles only the chunks that touch them, the others stay as they are
     python steps/trees.py <area> check              structural self-check of the written files
 
 How it works
-  1. Canopy height = surface − terrain (Lübbecke DOM1 − DGM1, both LiDAR of 2023-02-09; Fanø DSM − DTM 0.4 m, 2025-02-16).
+  1. Canopy height = surface − terrain (Lübbecke DOM1 − DGM1, both LiDAR of 2023-02-09; Fanø DSM − DTM 0.4 m, 2025-02-16,
+     and the 0.5 m model of the terrain step where the 0.4 m tiles were not fetched: the north-east of Esbjerg).
      Both flights are leaf-off: a pit-free filter closes the holes in bare crowns.
   2. Buildings, power lines, vehicles on carriageways and yards, water are masked out with the cadastre and OpenStreetMap.
   3. Hedges: mapped lines (GeoDanmark Hegn, OSM) plus long thin low strips of the canopy height → one element every ≈ 1.4 m.
@@ -73,7 +75,14 @@ def log(*a):
 def tiles_of(a):
     if a.id == 'luebbecke':
         return [(x, y) for x in range(467, 483) for y in range(5790, 5801)]
-    return sorted(tuple(int(v) for v in p.stem.split('_')[1:]) for p in (config.CACHE / a.id / 'dhm04').glob('dsm_*.tif') if 'part' not in p.name)
+    fine = {tuple(int(v) for v in p.stem.split('_')[1:]) for p in (config.CACHE / a.id / 'dhm04').glob('dsm_*.tif') if 'part' not in p.name}
+    with rasterio.open(config.CACHE / a.id / 'ndsm.tif') as d:
+        x0, y0, x1, y1 = (round(v / 1000) for v in d.bounds)
+        tall = d.read(1, out_shape=(d.height // 8, d.width // 8)) > 2          # every fourth metre
+        cell, left, top = 8 * d.res[0], d.bounds.left, d.bounds.top
+    row, col = np.nonzero(tall)
+    grown = np.unique(np.stack([(left + (col + 0.5) * cell) // 1000, (top - (row + 0.5) * cell) // 1000], 1), axis=0, return_counts=True)
+    return sorted(fine | {(int(x), int(y)) for (x, y), n in zip(*grown) if n * cell * cell > 2000})
 
 
 def images(a):
@@ -520,7 +529,11 @@ def ground_and_surface(a, box, res, v):
         return np.clip(fine, 0, 60), cv2.resize(h1, size, interpolation=cv2.INTER_NEAREST)
     t = read(config.CACHE / a.id / 'dtm_04.vrt', box, res)
     s = read(config.CACHE / a.id / 'dsm_04.vrt', box, res)
-    h = np.clip(np.nan_to_num(s - t), 0, 45).astype(np.float32)
+    known = (t > -90) & (s > -90)
+    h = np.where(known, np.nan_to_num(s - t), 0)
+    if not known.all():
+        h = np.where(known, h, np.nan_to_num(read(config.CACHE / a.id / 'ndsm.tif', box, res, Resampling.bilinear)))
+    h = np.clip(h, 0, 45).astype(np.float32)
     return h, h
 
 
@@ -865,7 +878,7 @@ def off_the_marsh(a, z):
     return z[keep]
 
 
-def write(a):
+def write(a, only=()):
     v = Vectors(a)
     frame = Frame(a)
     z = [np.load(p) for p in sorted((a.cache('trees') / 'found').glob('*.npy'))]
@@ -897,30 +910,42 @@ def write(a):
     cx, cz = (np.asarray(q).astype(int) for q in chunk_of(x, zz, a.chunk))
     out = a.out / 'trees'
     out.mkdir(exist_ok=True)
+    # chunks that touch one of the tiles, also those that have no plants any more
+    wanted = set(zip(cx.tolist(), cz.tolist()))
+    if only:
+        step = np.linspace(0, 1000, 21)
+        corner = np.array([[int(v) * 1000 for v in t.split('_')] for t in only])
+        e, n = (corner[:, k, None, None] + np.meshgrid(step, step)[k] for k in (0, 1))
+        px, _, pz = frame.from_utm(e.ravel(), n.ravel(), np.zeros(e.size))
+        wanted = set(zip(*(np.asarray(q).astype(int).tolist() for q in chunk_of(px, pz, a.chunk))))
     for old in out.glob('*.bin.gz'):
-        old.unlink()
-    size = 0
+        if not only or tuple(int(v) for v in old.name.split('.')[0].split('_')) in wanted:
+            old.unlink()
     order = np.lexsort((cx, cz))
     keys = cz[order] * 4096 + cx[order]
     for i in np.split(order, np.nonzero(np.diff(keys))[0] + 1):
+        if (int(cx[i[0]]), int(cz[i[0]])) not in wanted:
+            continue
         lx, lz = x[i] - cx[i] * a.chunk, zz[i] - cz[i] * a.chunk
         cell = (lz // (a.chunk / 8)).clip(0, 7).astype(int) * 8 + (lx // (a.chunk / 8)).clip(0, 7).astype(int)
         # large plants first: a client that draws only a part of a cell keeps the ones that count
         k = np.lexsort((-h[i], cell))
         i, cell = i[k], cell[k]
-        size += write_bundle(out / f'{cx[i[0]]}_{cz[i[0]]}.bin.gz', {'version': 1, 'count': len(i), 'cells': 8}, {
+        write_bundle(out / f'{cx[i[0]]}_{cz[i[0]]}.bin.gz', {'version': 1, 'count': len(i), 'cells': 8}, {
             'cellStart': np.searchsorted(cell, np.arange(65)).astype(np.uint32),
             'tx': np.round(lx[k] * 64).clip(0, 65535).astype(np.uint16), 'tz': np.round(lz[k] * 64).clip(0, 65535).astype(np.uint16),
             'ty': np.round(y[i] * 32).astype(np.int16), 'tHeight': np.round(h[i] * 5).clip(1, 255).astype(np.uint8),
             'tRadius': np.round(r[i] * 10).clip(1, 255).astype(np.uint8), 'tSpecies': ids[i], 'tFlags': flags[i], 'tTint': tint[i].astype(np.uint8)})
-    index(a, len(z))
+    files = sorted(out.glob('*.bin.gz'))
+    size, ids = sum(p.stat().st_size for p in files), np.concatenate([read_bundle(p)[1]['tSpecies'] for p in files])
+    index(a, len(ids))
     names = {x['id']: x['name'] for x in json.loads((config.SHARED / 'species.json').read_text())['species']}
     count = {names[k]: int(c) for k, c in zip(*np.unique(ids, return_counts=True))}
     sources = [{'name': 'DGM1 / DOM1, tree species, vitality loss, iDOP', 'licence': 'dl-de/zero-2.0, dl-de/by-2.0', 'attribution': '© Geobasis NRW; Land NRW (Wald und Holz NRW)', 'date': '2022–2025'}] \
         if a.id == 'luebbecke' else [{'name': 'Danmarks Højdemodel, GeoDanmark, spring orthophoto', 'licence': 'CC BY 4.0', 'attribution': 'Klimadatastyrelsen', 'date': '2025'}]
     sources.append({'name': 'OpenStreetMap (single trees, hedges)', 'licence': 'ODbL 1.0', 'attribution': '© OpenStreetMap contributors', 'date': '2026-12-24'})
     (a.out / 'trees.meta.json').write_text(json.dumps({'product': 'trees', 'created': date.today().isoformat(), 'sources': sources,
-                                                      'stats': {'plants': len(z), 'bytes': size, 'species': count}}, ensure_ascii=False, indent=1) + '\n')
+                                                      'stats': {'plants': len(ids), 'bytes': size, 'species': count}}, ensure_ascii=False, indent=1) + '\n')
     log(f'write: {size / 1e6:.1f} MB', count)
 
 
@@ -952,8 +977,8 @@ if __name__ == '__main__':
     if len(sys.argv) < 2 or sys.argv[1] not in ('luebbecke', 'fanoe'):
         raise SystemExit(__doc__)
     A = config.area(sys.argv[1])
-    if sys.argv[2:3] == ['detect'] and len(sys.argv) > 3 and '_' in sys.argv[3]:
-        detect(A, sys.argv[3:])
+    if len(sys.argv) > 3 and sys.argv[2] in ('detect', 'write') and '_' in sys.argv[3]:
+        STAGES[sys.argv[2]](A, sys.argv[3:])
     else:
         for stage in sys.argv[2:] or list(STAGES):
             STAGES[stage](A)
