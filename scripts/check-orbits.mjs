@@ -1,4 +1,4 @@
-// Sanity checks for src/sims/solar-orbit/kepler.js (pure JS, runs in Node).
+// Sanity checks for the pure-JS modules of src/sims/solar-orbit (runs in Node).
 //
 //  1. Earth's orbit stays inside the conservative habitable zone (0.95–1.68 au)
 //     for every month 1900–2050 and never deviates from a circle by more than e·a.
@@ -6,8 +6,11 @@
 //     (equinoxes/solstices → Earth; oppositions → outer planets; inferior
 //     conjunctions → inner planets) to well below the 0.05 au acceptance limit.
 //  3. Kepler solver round-trips M = E − e·sin E for all planets.
-import { planetPosition, dateToJD, orbitalPeriodDays, PLANET_IDS, solveKepler, apsides } from '../src/sims/solar-orbit/kepler.js';
-import { HABITABLE_ZONE_AU } from '../src/sims/solar-orbit/planets.js';
+//  4. Jupiter's moons turn the right side to their planet.
+import { JupiterMoons } from 'astronomy-engine';
+import { planetPosition, dateToJD, orbitalPeriodDays, PLANET_IDS, solveKepler, apsides, J2000_JD } from '../src/sims/solar-orbit/kepler.js';
+import { HABITABLE_ZONE_AU, JUPITER_MOONS } from '../src/sims/solar-orbit/planets.js';
+import { equatorialToScene, subsolarLongitude } from '../src/sims/solar-orbit/orientation.js';
 
 const DEG = Math.PI / 180;
 let failed = false;
@@ -93,6 +96,26 @@ const periods = { mercury: 87.97, venus: 224.7, earth: 365.26, mars: 686.98, jup
 for (const [id, days] of Object.entries(periods)) {
   const got = orbitalPeriodDays(id);
   ok(Math.abs(got - days) / days < 0.002, `${id}: orbital period ${got.toFixed(1)} d (reference ${days} d)`);
+}
+
+// --- 4. Jupiter's moons --------------------------------------------------------------------
+// Two independent sources must agree: the places from Lieske's theory and the IAU rotation models. The moons are
+// locked, so Jupiter stays over the same meridian for decades. That meridian is not exactly 0°: the IAU ties
+// longitudes to craters, which puts Ganymede's zero 2.4° beside the mean direction to Jupiter, and the
+// eccentric orbits add a libration of up to 1.1°.
+for (const moon of JUPITER_MOONS) {
+  const longitudes = (iso) => Array.from({ length: 300 }, (_, i) => {
+    const at = jd(iso) + i * 1.37;
+    const { x, y, z } = JupiterMoons(at - J2000_JD)[moon.id];
+    return subsolarLongitude(moon, equatorialToScene([x, y, z]), at); // the body at the origin is Jupiter here
+  });
+  const mean = (list) => list.reduce((a, b) => a + b) / list.length;
+  const early = longitudes('1980-01-01T00:00:00Z');
+  const late = longitudes('2030-01-01T00:00:00Z');
+  const drift = Math.abs(mean(late) - mean(early));
+  const worst = Math.max(...early.concat(late).map(Math.abs));
+  ok(drift < 0.2, `${moon.id}: locked to Jupiter, ${drift.toFixed(2)}° drift in 50 years`);
+  ok(worst < 3, `${moon.id}: Jupiter never more than ${worst.toFixed(1)}° from the prime meridian`);
 }
 
 process.exit(failed ? 1 : 0);

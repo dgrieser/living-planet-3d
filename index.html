@@ -4,9 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#060913" />
+    <meta name="theme-color" content="#04060d" />
     <meta name="description" content="Living Planet 3D – interactive astronomy simulations / interaktive Astronomie-Simulationen" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <!-- installed on the home screen it runs without the browser's bars, and under a notch -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Living Planet" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- dark from the first paint, before the stylesheet has arrived -->
+    <style>html { background: #04060d; }</style>
     <title>Living Planet 3D</title>
   </head>
   <body>

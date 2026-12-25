@@ -14,14 +14,32 @@
     "showWip": "Show work-in-progress simulations",
     "hideWip": "Hide work-in-progress simulations",
     "footer": "Built with Three.js · Open educational resource",
-    "footerCredit": "Planet textures: Solar System Scope (CC BY 4.0)"
+    "footerCredit": "Maps: NASA, ESA, USGS, NOAA · Solar System Scope (CC BY 4.0)",
+    "switchSim": "Switch simulation",
+    "close": "Close",
+    "names": {
+      "galacticZone": "Galactic habitable zone",
+      "habitableZone": "Habitable zone",
+      "solarOrbit": "Earth’s orbit",
+      "moonTides": "Moon & tides",
+      "axialTilt": "Axial tilt & seasons",
+      "magnetosphere": "Magnetosphere",
+      "earth": "Living Earth"
+    },
+    "hints": {
+      "galacticZone": "Drag to rotate · Pinch to zoom · Drag the Sun to another orbit",
+      "habitableZone": "Drag to rotate · Pinch to zoom · Tap the star to fly there",
+      "axialTilt": "Drag to rotate · Pinch to zoom · Tap Earth to pin a place",
+      "magnetosphere": "Drag to rotate · Pinch to zoom · Launch a CME and watch the shield give way",
+      "solarOrbit": "Drag to rotate · Pinch to zoom · Tap a planet to fly there",
+      "moonTides": "Drag to rotate, pinch to zoom · Drag the Moon to move it · Tap Earth to set the tide gauge",
+      "earth": "Drag to turn the globe · Pinch to zoom · Two fingers tilt the view"
+    }
   },
   "home": {
-    "heading": "Simulations",
-    "intro": "Explore Earth’s seasons, its magnetic shield and its place in the Milky Way.",
-    "open": "Open simulation",
-    "workInProgress": "Work in progress",
-    "comingSoon": "Coming soon"
+    "heading": "What keeps our planet alive",
+    "intro": "Explore Earth’s seasons, its magnetic shield and its place in the Milky Way – in real time, true to scale, right in your browser.",
+    "workInProgress": "Work in progress"
   },
   "panel": {
     "title": "Controls",
@@ -29,11 +47,18 @@
     "expand": "Expand controls",
     "cinema": "Cinema view",
     "leaveCinema": "Exit cinema view (Esc)",
+    "leaveCinemaTouch": "Exit cinema view",
     "cameraNext": "Next camera view",
+    "scaleOn": "Show true sizes and distances",
+    "scaleOff": "Back to enlarged bodies",
+    "scaleIsOn": "True to scale",
+    "scaleIsOff": "Enlarged",
     "resetAll": "Reset all settings",
     "resetControl": "Reset to default",
+    "resetDone": "Everything is back to the start",
+    "undo": "Undo",
     "info": "Information",
-    "hint": "Drag to rotate · Scroll or pinch to zoom"
+    "hint": "Drag to rotate · Scroll to zoom"
   },
   "motion": {
     "reducedNotice": "Animation is paused because your system prefers reduced motion. You can still rotate and zoom the view.",
@@ -45,6 +70,8 @@
   "errors": {
     "webglTitle": "3D graphics unavailable",
     "webglBody": "Your browser or device does not support WebGL, which is required for these simulations. Please try a current version of Chrome, Firefox, Edge or Safari, or enable hardware acceleration.",
+    "floatsTitle": "Graphics chip too old for this simulation",
+    "floatsBody": "This simulation paints its light into floating-point textures, which this device cannot do. The other simulations should still run.",
     "notFoundTitle": "Page not found",
     "notFoundBody": "The requested simulation does not exist.",
     "loadFailedTitle": "Simulation could not be loaded",
@@ -102,7 +129,7 @@
       "controls": {
         "tilt": "Axial tilt",
         "rotationPeriod": "Rotation period",
-        "dayOfYear": "Date (position on the orbit)",
+        "dayOfYear": "Date",
         "speed": "Speed of the annual cycle",
         "play": "Play annual cycle",
         "pause": "Pause annual cycle",
@@ -125,12 +152,6 @@
         "uranus": "At 90° each pole points straight at the Sun in its summer: half a year of daylight, then half a year of darkness. Over the year the poles receive more energy than the equator – extreme seasons everywhere.",
         "slowRotation": "With a 300-hour day every place bakes under the Sun for about 150 hours and then cools for about 150 hours: scorching days and freezing nights.",
         "fastRotation": "A 6-hour day would make the Coriolis effect four times stronger: narrower wind belts, far stronger winds and more violent storms – but only mild day–night temperature swings."
-      },
-      "stopLabels": {
-        "march": "Equinox · 20 Mar",
-        "june": "Solstice · 21 Jun",
-        "september": "Equinox · 22 Sep",
-        "december": "Solstice · 21 Dec"
       },
       "stopDates": {
         "march": "20 Mar",
@@ -180,7 +201,8 @@
         "pinned": "Pinned place",
         "livableSurface": "Livable surface (year-round)",
         "seasonalMeans": "Seasonal mean: summer / winter",
-        "livableYearRound": "Livable year-round"
+        "livableYearRound": "Livable year-round",
+        "statusNote": "livable all year"
       },
       "latitudes": {
         "equator": "Equator",
@@ -194,6 +216,7 @@
       },
       "pin": {
         "hint": "Click Earth to pin a place – the camera follows it and the readout switches to its latitude.",
+        "hintTouch": "Tap Earth to pin a place – the camera follows it and the readout switches to its latitude.",
         "unpin": "Unpin",
         "livable": "Livable",
         "notLivable": "Not livable"
@@ -225,6 +248,7 @@
         "grid": "Ecliptic plane & season stops",
         "labels": "Labels",
         "cameraEarth": "Earth",
+        "cameraSunrise": "Sunrise",
         "cameraOverview": "Overview",
         "cameraTop": "Top view",
         "cameraPin": "Pinned place"
@@ -234,10 +258,10 @@
         "tropics": "Tropics (±tilt)",
         "polarCircles": "Polar circles (±(90° − tilt))",
         "terminator": "Day/night boundary",
-        "selected": "Selected latitude",
         "subsolar": "Subsolar point (Sun at zenith)",
         "dayTemp": "Day temperature (local noon, selected latitude)",
         "nightTemp": "Night temperature (local midnight, selected latitude)",
+        "selected": "Selected latitude",
         "heatTitle": "Daily mean insolation per latitude",
         "heatLow": "0 W/m²",
         "heatHigh": "≥ 550 W/m²",
@@ -250,9 +274,16 @@
         "north": "N",
         "south": "S",
         "subsolar": "Sun at zenith",
-        "dayTemp": "Day {value}",
-        "nightTemp": "Night {value}",
-        "zenithTemp": "Zenith {value}"
+        "day": "Day",
+        "night": "Night",
+        "zenith": "Zenith",
+        "earth": "Earth",
+        "sun": "Sun",
+        "sunSize": "{value}° wide"
+      },
+      "scale": {
+        "true": "True to scale: the Sun is {sun} times as wide as Earth, {distance} Earth radii away",
+        "drawn": "Sizes exaggerated: Earth {earth}×, Sun {sun}×"
       },
       "info": {
         "title": "What is axial tilt – and why 23.4° matters",
@@ -296,11 +327,12 @@
         "tiersLabel": "Seasons verdict",
         "tiersFormula": "ε ≤ 10° none · ≤ 35° moderate · ≤ 55° severe · > 55° extreme",
         "tiersNote": "Pedagogical labels for fixed tilt ranges; every displayed number comes from the model.",
-        "scaleNote": "Sizes and distances are not to scale, and Earth's spin is shown far slower than the annual motion would require."
+        "scaleNote": "Sizes and distances are not to scale – the ruler button in the header shows the real ones. Earth's spin is shown far slower than the annual motion would require.",
+        "scaleNoteTrue": "The Sun, Earth, its atmosphere and the distance between them are true to scale. Earth's spin is shown far slower than the annual motion would require."
       },
       "hint": "Drag Earth along its orbit · Click Earth to pin a place",
       "hintNoDrag": "Click Earth to pin a place",
-      "credit": "Textures: Solar System Scope (CC BY 4.0)"
+      "credit": "Earth: Solar System Scope (CC BY 4.0) · clouds and city lights: NASA"
     },
     "solarOrbit": {
       "title": "Earth's orbit & the habitable zone",
@@ -310,16 +342,22 @@
         "mercury": "Mercury",
         "venus": "Venus",
         "earth": "Earth",
+        "moon": "Moon",
         "mars": "Mars",
         "jupiter": "Jupiter",
         "saturn": "Saturn",
         "uranus": "Uranus",
-        "neptune": "Neptune"
+        "neptune": "Neptune",
+        "io": "Io",
+        "europa": "Europa",
+        "ganymede": "Ganymede",
+        "callisto": "Callisto",
+        "inner": "Inner planets"
       },
       "sections": {
-        "more": "Date, view & camera",
-        "view": "View",
-        "camera": "Camera"
+        "worlds": "Fly to",
+        "camera": "The whole system",
+        "more": "Date & view"
       },
       "controls": {
         "speed": "Time speed",
@@ -327,48 +365,73 @@
         "date": "Date",
         "today": "Today",
         "habitableZone": "Habitable zone",
-        "labels": "Planet labels",
-        "trueScale": "True scale",
-        "visualScale": "Visual scale (planets ×1000)",
+        "orbits": "Orbits",
+        "labels": "Names",
         "eccentricOrbit": "Compare: eccentric orbit (e = 0.3)",
-        "overview": "Overview",
-        "followEarth": "Follow Earth",
-        "outerSystem": "Outer planets",
+        "overview": "Inner planets",
+        "outerSystem": "Whole system",
         "dateOutOfRange": "Dates are limited to 1800–2050 (validity range of the JPL orbital elements)."
+      },
+      "scale": {
+        "true": "True to scale: Sun, planets and distances 1×",
+        "readable": "Distances to scale, sizes enlarged: Sun {sun}×, Jupiter {jupiter}×, Earth {earth}×"
       },
       "legend": {
         "habitableZone": "Habitable zone (0.95–1.68 AU)",
         "earthOrbit": "Earth's orbit (e = 0.0167)",
-        "eccentricOrbit": "Hypothetical orbit (e = 0.3)"
+        "eccentricOrbit": "Hypothetical orbit (e = 0.3)",
+        "ghost": "Earth at e = 0.3"
       },
       "card": {
-        "distanceNow": "Distance to Sun (now)",
-        "meanDistance": "Mean distance to Sun",
+        "distanceNow": "Distance to Sun",
+        "distanceToEarth": "Distance to Earth",
+        "range": "Nearest – farthest",
         "period": "Orbital period",
+        "rotation": "Rotation",
+        "retrograde": "backwards",
         "radius": "Radius",
         "eccentricity": "Orbital eccentricity",
+        "sunSize": "Sun's width in its sky",
+        "sunTemperature": "Surface temperature",
         "close": "Close",
-        "clickHint": "Click a planet for details",
-        "sunRadius": "Radius",
-        "sunType": "G-type main-sequence star",
+        "clickHint": "Click a planet to fly there",
+        "moonsScroll": "Scroll to zoom out and see its four big moons.",
+        "moonsPinch": "Pinch to zoom out and see its four big moons.",
+        "hours": "{n} hours",
         "days": "{n} days",
         "years": "{n} years",
-        "earthRadii": "{n} Earth radii"
+        "earthRadii": "{n} × Earth",
+        "kinds": {
+          "sun": "G-type main-sequence star",
+          "mercury": "Rocky planet without air",
+          "venus": "Rocky planet under a closed cloud deck",
+          "earth": "Rocky planet with an ocean",
+          "moon": "Earth's companion",
+          "mars": "Cold desert planet with thin air",
+          "jupiter": "Gas giant, the largest planet",
+          "saturn": "Gas giant with rings of ice",
+          "uranus": "Ice giant, tipped on its side",
+          "neptune": "Ice giant at the edge of the planets"
+        }
       },
       "info": {
         "title": "Why Earth's address matters",
-        "earthSun": "Earth–Sun distance",
-        "earthSunValue": "≈ 149.6 million km (1 AU)",
-        "eccentricity": "Orbital eccentricity",
+        "earthNow": "Earth to Sun",
+        "earthSun": "Mean distance",
+        "earthSunValue": "149.6 million km (1 AU)",
+        "eccentricity": "Eccentricity",
         "eccentricityValue": "0.0167 (nearly circular)",
-        "range": "Distance over the year",
-        "rangeValue": "147.1 – 152.1 million km",
+        "range": "Over the year",
+        "rangeValue": "147.1–152.1 million km",
         "note": "Earth's distance varies only ~5 million km over the year — a remarkably stable energy supply.",
         "eccentricNote": "With e = 0.3 Earth would swing between 0.70 and 1.30 AU – crossing the zone’s hot inner edge at every perihelion and receiving over three times more sunlight there than at aphelion.",
-        "zoneNote": "The conservative habitable zone (0.95–1.68 AU, runaway greenhouse to maximum greenhouse) is the region where liquid water can persist on the surface of an Earth-like planet. Earth orbits close to its warm inner edge and Venus lies well inside it; Mars still falls within the outer edge, but is too small to have kept the thick atmosphere it would need out there.",
-        "scaleNote": "Planet sizes are exaggerated about 1000× for visibility; orbits and positions are to scale (JPL approximate elements, 1800–2050)."
+        "zoneNote": "The conservative habitable zone (0.95–1.68 AU, runaway greenhouse to maximum greenhouse) is the region where liquid water can persist on the surface of an Earth-like planet. Earth orbits just outside its warm inner edge. Venus circles far inside that edge, where it is too hot. Mars still falls within the outer edge, but is too small to have kept the thick atmosphere it would need out there.",
+        "scaleNote": "Orbits, positions, axes and the starry sky are real (JPL approximate elements, 1800–2050). The bodies are drawn enlarged, the small ones more than the large ones, and the Moon is moved closer to Earth to match. The ruler button in the header shows everything in its true size.",
+        "trueScaleNote": "Everything is on one scale now: the Sun, the planets, the Moon and all distances. A body that would be smaller than a few pixels is marked by a ring. Fly to one of them to see how empty space really is.",
+        "beltNote": "Each dot of the asteroid belt between Mars and Jupiter stands for about a hundred bodies larger than a kilometre. The dots are far too large: a spacecraft usually crosses the belt without coming near a single one.",
+        "lightNote": "All planets are exposed alike, as a camera would do it. In truth sunlight at Neptune is 900 times weaker than on Earth. When time runs fast the planets turn more slowly than they should, otherwise they would only flicker."
       },
-      "credit": "Textures: Solar System Scope (CC BY 4.0) · Orbital elements: NASA/JPL"
+      "credit": "Maps: NASA, ESA, USGS, STScI, Solar System Scope (CC BY 4.0) · Orbits: NASA/JPL"
     },
     "habitableZone": {
       "title": "The habitable zone",
@@ -380,6 +443,8 @@
         "view": "View"
       },
       "star": {
+        "name": "Star",
+        "sun": "Sun",
         "presets": "Star type",
         "presetM": "M dwarf",
         "presetK": "K star",
@@ -396,6 +461,7 @@
         "type": "Spectral type",
         "temperature": "Surface temperature",
         "mass": "Mass",
+        "massAssumed": "{mass} (assumed)",
         "radius": "Radius",
         "apparent": "Apparent size from the planet",
         "classes": {
@@ -405,16 +471,17 @@
           "giant": "giant (III)"
         },
         "types": {
-          "M": "M – red dwarf",
+          "M": "M – red",
           "K": "K – orange",
-          "G": "G – yellow-white (Sun)",
+          "G": "G – yellow-white",
           "F": "F – white",
           "A": "A – blue-white"
         }
       },
       "zone": {
         "edges": "Habitable zone",
-        "width": "Zone width"
+        "width": "Zone width",
+        "today": "Zone today"
       },
       "planet": {
         "distance": "Distance from star",
@@ -425,13 +492,14 @@
         "period": "Orbital period",
         "days": "{n} days",
         "years": "{n} years",
-        "state": "Surface state",
         "frozen": "Frozen",
         "habitable": "Habitable",
         "scorched": "Scorched",
         "frozenHint": "Below the maximum-greenhouse limit: any water is ice.",
         "habitableHint": "Liquid water can persist on the surface.",
-        "scorchedHint": "Beyond the runaway-greenhouse limit: oceans boil away."
+        "scorchingHint": "Just past the runaway-greenhouse limit: the air fills with steam, and the seas begin to shrink.",
+        "scorchedHint": "Beyond the runaway-greenhouse limit: oceans boil away.",
+        "noGreenhouse": "without greenhouse effect"
       },
       "evolution": {
         "age": "Stellar age (Sun-like star)",
@@ -457,16 +525,27 @@
         "unitBothAria": "Kelvin and degrees Celsius",
         "grid": "Orbit grid",
         "starSize": "Star size on screen",
-        "starSizeTrue": "true scale",
-        "starSizeNote": "How much larger than life the star’s disc is drawn. At 1× the scale is true: the Sun would span half a degree in Earth’s sky, a dot at this zoom. This changes the picture only — the star’s real radius is a control of its own, and its apparent size from the planet is in the readouts.",
+        "starSizeNote": "How much larger than life the star’s disc is drawn. This changes the picture only: the star’s real radius is a control of its own, and its apparent size from the planet is in the readouts. The ruler button in the header shows star and planet at their true sizes.",
         "speed": "Overall speed",
         "speedNote": "Scales the whole animation: the planet’s rotation and orbit, the star’s surface and corona, and the pace of stellar evolution. 0× freezes the scene.",
         "camera": "Camera",
-        "frameZone": "Frame zone",
-        "frameZoneAria": "Frame zone: keep the star, the planet and the habitable zone in view automatically",
+        "frameZone": "Zone",
+        "frameZoneAria": "Zone: keep the star, the planet and the habitable zone in view automatically",
         "followPlanet": "Planet",
-        "followPlanetAria": "Planet close-up: ride along with the planet, the star in the distance behind it",
-        "overview": "Overview (5 AU)"
+        "followPlanetAria": "Planet close-up: its whole day side, seen past the star, whose edge glows beside it",
+        "pair": "Star & planet",
+        "pairAria": "Star and planet: through a telescope past the star, both bright sides towards us",
+        "night": "Night side",
+        "nightAria": "Night side: ride along behind the planet, the star blazing beside it",
+        "star": "Star",
+        "starAria": "Star close-up: its surface, its spots and its corona",
+        "overview": "Overview",
+        "overviewAria": "Overview: the whole range of orbits, out to 5 astronomical units"
+      },
+      "scale": {
+        "true": "True to scale: star, planet and distance all 1×",
+        "telescope": "Telescope view: the planet stands {n} star radii behind the star",
+        "enlarged": "Sizes exaggerated: star {star}×, planet {planet}× · distance 1×"
       },
       "legend": {
         "zone": "Habitable zone",
@@ -490,19 +569,25 @@
         "stateNote": "The thresholds are this star’s own zone edges expressed as temperatures (T_eq depends only on the insolation L/d²), so they move with the star: around a red dwarf they sit 10–20 K lower than around the Sun. A planet at the outer edge stays habitable only with a far thicker greenhouse than Earth’s.",
         "appearanceLabel": "Surface appearance (schematic)",
         "appearanceFormula": "snowball ← {frozen} K · Earth · {scorched} K → desert → dried-out world → cloud world → lava world (≈ {lava} K)",
-        "appearanceNote": "Beyond the outer edge the ice comes down from the poles, laid over the world that is already there: the oceans whiten but keep their coastlines, thin young ice lets the water darken it and cracks open as leads, and the land shows through the snow until a deep freeze buries the lot. Past the inner edge the same world dries out instead: the green goes out of the land first, then the sea level falls, leaving pale seabed and salt pans where the shallows were, and once the last of the water is in the air a Venus-like cloud deck closes over it. Several hundred kelvin further in that deck burns off, the crust cracks and the star-facing side melts into lava seas. Earth-like planets show the real Earth maps — and their city lights only while the planet is a place to live: a world outside the zone goes dark.",
+        "appearanceNote": "Beyond the outer edge the ice comes down from the poles, laid over the world that is already there: the sea freezes floe by floe but keeps its coastlines, the older ice splits along fractures thousands of kilometres long, and the mountains show through the snow until a deep freeze buries them. Past the inner edge the same world dries out instead: the green goes out of the land first, then the sea level falls down the real slopes of the sea floor and leaves lines of salt behind, and once the last of the water is in the air a Venus-like cloud deck closes over it. Several hundred kelvin further in that deck burns off, and magma fills the former ocean basins between dark continents, hottest on the side that faces the star. Earth-like planets show the real Earth maps — and their city lights only while the planet is a place to live: a world outside the zone goes dark.",
         "evolutionLabel": "Stellar evolution (Gough 1981)",
         "evolutionFormula": "L(t) = L☉ / (1 + 0.4 · (1 − t / 4.57 Gyr))",
         "evolutionNote": "≈ 0.7 L☉ at birth, 1 L☉ today, ≈ 1.9 L☉ after 10 Gyr – about +10 % per Gyr.",
         "starLabel": "The star: temperature and radius",
         "starFormula": "L / L☉ = (R / R☉)² · (T_eff / T☉)⁴ · main sequence: T_eff ≈ 5778 K · L^0.13, M ≈ L^(1/3.5) M☉",
-        "starNote": "Temperature and radius are the two controls, and the luminosity follows from them by the Stefan–Boltzmann law — exactly, not by a fit. That is what lets the star leave the main sequence: at one temperature a larger star is simply a brighter one, a subgiant and then a giant, which is the ordering behind the luminosity classes V, IV and III. This star has {inflation}× the radius of the main-sequence star of its temperature. Mass is the one thing temperature and radius do not fix, since a star swells up while keeping its mass: the simulation assumes the mass of the main-sequence star of the same temperature, which is right on the main sequence and only a stand-in off it — a real giant is heavier, so its orbital periods would come out shorter than shown.",
+        "starNote": "Temperature and radius are the two controls, and the luminosity follows from them by the Stefan–Boltzmann law — exactly, not by a fit. That is what lets the star leave the main sequence: at one temperature a larger star is simply a brighter one, a subgiant and then a giant, which is the ordering behind the luminosity classes V, IV and III. This star has {inflation}× the radius of the main-sequence star of its temperature. Mass is the one thing temperature and radius do not fix, since a star swells up while keeping its mass: on the main sequence the simulation takes the mass that belongs to the temperature; for a subgiant or a giant it assumes at least one solar mass, because lighter stars have not had the time to swell up yet. The orbital period depends on that assumption.",
         "periodLabel": "Orbital period (Kepler's third law)",
         "periodFormula": "P = √(d³ / M) years",
-        "scaleNote": "Distances are to scale (1 AU = 10 scene units); the two bodies are not. The star is drawn {starScale}× its true radius (1 R☉ = 0.00465 AU, about 1/215 of Earth’s orbit) and the planet {planetScale}× Earth’s — at true scale both would be invisible dots. The star’s exaggeration is the “Star size” control and changes nothing about the physics."
+        "scaleNote": "Distances are always to scale. The star is drawn at {starScale}× its true radius (1 R☉ = 0.00465 AU, about 1/215 of Earth’s orbit) and the planet at {planetScale}× Earth’s. The ruler button in the header switches both to 1×. The exaggeration changes nothing about the physics.",
+        "footballNote": "If this star were a football (22 cm), the planet would be a bead {bead} mm across, {away} m away."
       },
-      "hint": "Drag the planet to move it · drag the star up and down for its type – colour, size and brightness follow together",
-      "credit": "Earth textures: Solar System Scope (CC BY 4.0)"
+      "hints": {
+        "system": "Drag the planet to move it · Drag the star up or down to change its type · Click one of them to fly there",
+        "follow": "Click the star to fly there",
+        "night": "Click the planet or the star to fly there",
+        "star": "Drag the star up or down to change its type"
+      },
+      "credit": "Earth: Solar System Scope (CC BY 4.0) · clouds and Moon: NASA · sea floor: NOAA ETOPO 2022"
     },
     "moonTides": {
       "title": "The Moon & the tides",
@@ -513,30 +598,35 @@
         "axis": "Axis stability"
       },
       "sections": {
-        "more": "Tides, axis & view",
-        "moon": "Moon",
-        "view": "View"
+        "more": "More settings",
+        "moon": "Moon"
       },
       "controls": {
         "distance": "Moon distance",
         "exaggeration": "Bulge exaggeration",
-        "speed": "Rotation speed",
+        "speed": "Time lapse",
         "axisSpeed": "Time lapse",
         "play": "Play",
         "pause": "Pause",
         "sun": "Sun contribution (spring & neap tides)",
-        "elongation": "Moon position (angle from the Sun)",
+        "elongation": "Moon–Sun angle",
         "phases": "Moon phase presets",
         "removeMoon": "Remove Moon",
         "restoreMoon": "Bring the Moon back",
-        "toScale": "Moon distance to scale",
         "labels": "Labels",
         "trace": "Precession trace",
         "cone": "Precession cone",
         "orbitPlane": "Ecliptic plane & Moon orbit",
         "camera": "Camera",
-        "cameraSide": "Side view",
-        "cameraTop": "Top view"
+        "cameraSide": "Earth & Moon",
+        "cameraTop": "From above",
+        "cameraEarth": "Tidal bulges",
+        "cameraMoon": "Over the Moon",
+        "cameraAxis": "Earth’s axis",
+        "cameraPole": "Among the pole stars",
+        "heights": "Sea level & heights",
+        "exaggerationTrue": "1× (true to scale)",
+        "exaggerationCapped": "{wanted} (drawn {drawn})"
       },
       "phases": {
         "new": "New moon",
@@ -568,16 +658,13 @@
           "solarOnly": "Sun only",
           "none": "No tides"
         },
-        "gaugeTitle": "Tide gauge (marker on the equator)",
-        "level": "Sea level at the marker",
+        "gaugeTitle": "Tide gauge on the equator",
         "rising": "Rising",
         "falling": "Falling",
-        "high": "High tide",
-        "low": "Low tide",
-        "chartLabel": "Sea level at the marker over the last 48 simulated hours",
+        "chartLabel": "Sea level at the gauge: 24 hours back, 24 hours ahead",
         "simTime": "Simulated time",
         "time": "{days} d {hours} h",
-        "realHeightNote": "The readout shows real heights; the 3D bulge is exaggerated by the slider factor.",
+        "realHeightNote": "All numbers are real. Only the ocean around the globe is drawn too high, by the factor on the slider; true to scale nothing of it could be seen.",
         "noMoon": "Without the Moon only the weak solar tide remains (range ≈ 0.25 m).",
         "noBodies": "Nothing raises a tide: the ocean rests.",
         "sunHint": "Spring tides at new and full moon (Sun and Moon aligned), neap tides at the quarters (90° apart)."
@@ -591,10 +678,13 @@
         "precession": "Precession period",
         "stable": "Stable",
         "chaotic": "Wandering",
-        "stableNote": "With the Moon the tilt only breathes gently: 23.4° ± 1.3° every 41,000 years, while the axis traces a neat cone once every 25,800 years.",
+        "stableNote": "With the Moon the tilt only breathes gently: 23.3° ± 1.2° every 41,000 years, while the axis traces a neat cone once every 25,800 years.",
         "schematic": "Simplified, schematic model: the real chaotic wandering of the tilt unfolds over millions of years and depends on many factors. Here it is compressed to seconds and stylised (0°–60°).",
-        "schematicTag": "Schematic",
-        "stableBand": "Stable band with Moon: 22.1°–24.5°"
+        "stableBand": "Stable band with Moon: 22.1°–24.5°",
+        "poleStar": "Pole star",
+        "poleStarNone": "none nearby",
+        "yearAD": "around {year}",
+        "yearBC": "around {year} BC"
       },
       "comparison": {
         "title": "How large is our Moon?",
@@ -627,7 +717,7 @@
         "accelerationNote": "M = mass of the tide-raising body, R = Earth’s radius, r = its distance. The difference between the body’s pull at the surface and at Earth’s centre – it falls off with the cube of the distance: half the distance, eight times the tide.",
         "heightLabel": "Height of the equilibrium bulge",
         "heightFormula": "h₀ = a · R / (2 g) = (M / M_E) · (R / r)³ · R",
-        "heightNote": "Moon today: h₀ ≈ 0.36 m, Sun: ≈ 0.16 m (ratio 0.46). The surface is h(θ) = h₀ · (3 cos² θ − 1) / 2, so the trough sits at −h₀/2 and the bulge-to-trough range is 1.5 · h₀ ≈ 0.54 m. Real coastal tides are amplified by ocean basins and shelves.",
+        "heightNote": "Moon today: h₀ ≈ 0.36 m, Sun: ≈ 0.16 m (ratio 0.46). The surface is h(θ) = h₀ · (3 cos² θ − 1) / 2, so the trough sits at −h₀/2 and the bulge-to-trough range is 1.5 · h₀ ≈ 0.53 m. Real coastal tides are amplified by ocean basins and shelves.",
         "rangeLabel": "Spring and neap tides",
         "rangeFormula": "range = 1.5 · √(hₘ² + hₛ² + 2 hₘ hₛ cos 2ε)",
         "rangeNote": "ε = angle between Moon and Sun. Aligned (new and full moon): 1.5 (hₘ + hₛ) ≈ 0.78 m; at 90° (quarters): 1.5 (hₘ − hₛ) ≈ 0.29 m.",
@@ -637,16 +727,16 @@
         "stabilityLabel": "Axis stability",
         "stabilityFormula": "ε(t) = 23.3° + 1.2° · sin(2π t / 41,000 yr)",
         "stabilityNote": "With the Moon (Milankovitch obliquity cycle). The Moon supplies about two thirds of the torque that makes Earth’s axis precess; this fast precession keeps the spin axis clear of resonances with the slow wobbles of Earth’s orbit. Without the Moon those resonances would let the tilt wander chaotically between about 0° and 60° over millions of years (Laskar, Joutel & Robutel 1993). The wobble shown here is a schematic stand-in.",
-        "scaleNote": "Simplifications: equilibrium tide without lag, friction or coastlines; Moon and Sun in Earth’s equatorial plane; the Sun direction is held fixed (Earth’s annual motion is ignored). Earth and Moon are drawn to the same size scale; the Moon’s distance is compressed unless “to scale” is on."
+        "scaleNote": "Simplifications: equilibrium tide without lag, friction or coastlines; Moon and Sun in Earth’s equatorial plane; the Sun direction is held fixed (Earth’s annual motion is ignored). In the picture only the water moves; the solid Earth yields to the tide as well, by a bit more than half as much. Earth and Moon always have their true relative sizes; the Moon stands ten times too close until the true scale is switched on."
       },
       "legend": {
-        "bulge": "Ocean surface (exaggerated)",
+        "bulge": "Ocean, its height exaggerated",
         "seaLevel": "Undisturbed sea level",
         "marker": "Tide gauge",
         "moonLine": "Direction to the Moon",
         "axis": "Rotation axis",
         "trace": "Path of the axis (precession)",
-        "eclipticPole": "Ecliptic pole (orbit normal)"
+        "eclipticPole": "North pole of the ecliptic"
       },
       "labels": {
         "moon": "Moon",
@@ -654,24 +744,37 @@
         "marker": "Tide gauge",
         "north": "N",
         "south": "S",
-        "eclipticPole": "Ecliptic pole"
+        "eclipticPole": "Ecliptic pole",
+        "earth": "Earth",
+        "crest": "High water",
+        "trough": "Low water",
+        "phaseSeen": "{phase} seen from Earth",
+        "earths": "{n} Earths side by side"
       },
-      "hint": "Switch between “Tides” and “Axis stability” in the panel",
-      "credit": "Earth textures: Solar System Scope (CC BY 4.0)"
+      "hint": "Drag the Moon · Click Earth to place the tide gauge",
+      "credit": "Earth: Solar System Scope (CC BY 4.0) · clouds and city lights: NASA",
+      "scale": {
+        "true": "True to scale: Earth, Moon and their distance. The real tide of {h} m is far too small to see.",
+        "trueAxis": "True to scale: Earth, Moon and their distance",
+        "readable": "Sizes true to scale · Moon {near}× too close · bulges {high}× too high",
+        "readableAxis": "Sizes true to scale · Moon {near}× too close",
+        "readableSun": "Bulges {high}× too high"
+      },
+      "creditMoon": "Moon and Milky Way: NASA’s Scientific Visualization Studio"
     },
     "magnetosphere": {
       "title": "Earth's magnetosphere",
       "description": "Watch Earth's magnetic field deflect the solar wind, fire off a coronal mass ejection and switch the shield off.",
       "sections": {
-        "more": "Wind, clock & view",
-        "view": "View"
+        "view": "View",
+        "numbers": "All numbers",
+        "legend": "Legend"
       },
       "controls": {
         "density": "Density",
         "speed": "Speed",
         "launchCme": "Launch CME",
-        "cmeRunning": "CME on its way …",
-        "cmeHint": "A coronal mass ejection reaches the bow shock after about three seconds of scene time and passes straight through at one speed – the magnetosphere gives way, not the cloud. In reality the trip takes 18 hours to 4 days.",
+        "cmeHint": "A coronal mass ejection reaches the bow shock after about three seconds of scene time and passes straight through at one speed – the magnetosphere gives way, not the cloud. In reality the trip takes 18 hours to 4 days, and the cloud is thousands of Earth radii thick.",
         "fieldOff": "Magnetic field off",
         "fieldOn": "Magnetic field on",
         "fieldLines": "Field lines",
@@ -729,21 +832,25 @@
       },
       "warn": {
         "fieldOff": "Without the field the wind presses the ionosphere down on the dayside, tears plasma clouds off its flanks and drags them into an ion tail – that is how the air leaves. The clock below runs in millions of years per second; with today's quiet wind the stripping would take about 100 billion years, so turn up the wind or take the air away.",
-        "airRemoved": "Every last bit of gas is gone in an instant: the oceans boil until an ice lid stops them within minutes, everything that breathed is dead, the sky is black and the ground takes the Moon's dose of cosmic rays. Then the clock decides, and the field on or off shows what it still protects.",
+        "airRemoved": "The last bit of gas is gone: the oceans boiled until an ice lid stopped them within minutes, everything that breathed is dead, the sky is black and the ground takes the Moon's dose of cosmic rays. Then the clock decides, and the field on or off shows what it still protects.",
         "both": "No field and no air: the wind reaches the ground and sputters it, the wake behind the planet closes like the Moon's, and a strong solar storm is lethal everywhere. The oceans have boiled and frozen over, the sky is black.",
+        "newAir": "The volcanoes have begun to rebuild the air: CO₂, unbreathable, but enough to spread some light in the sky and to keep the wind off the ground.",
+        "newAirFrozen": "Once it is dense enough, the ice thaws.",
+        "newAirNoField": "Without the field the wind drags part of it away again into an ion tail.",
+        "brighterSun": "Only the budget of the air is modelled here: about a billion years from now the brighter Sun would have ended the oceans.",
         "cycleOn": "With the carbon cycle in the model, volcanoes replace what is lost with CO₂ – about 32 t/s, more than any wind here can strip – so a robbed Earth rebuilds a CO₂ atmosphere in about a million years and thaws again; without the field a strong wind keeps that air thin and CO₂-rich. Switch the cycle off to see the air as a fixed inventory.",
         "cycleOff": "The carbon cycle is switched out of the model, so nothing replaces what is lost: the air is a fixed inventory, a strong wind strips it to a snowball and then a dry, rusting, Mars-like Earth, and a robbed Earth stays airless. Switch the cycle on for the living planet."
       },
       "legend": {
-        "fieldLines": "Dipole field lines",
-        "compressed": "Compressed field",
+        "fieldLines": "Magnetic field, weak → strong",
         "magnetopause": "Magnetopause",
         "bowShock": "Bow shock",
         "wind": "Solar wind",
-        "sheath": "Shocked wind (magnetosheath)",
+        "sheath": "Shocked wind (magnetosheath), cooling → hot",
         "cme": "CME cloud",
-        "aurora": "Auroral oval",
-        "erosion": "Escaping atmosphere (ion tail)"
+        "aurora": "Aurora: nitrogen, green and red oxygen",
+        "erosion": "Escaping atmosphere (ion tail)",
+        "tail": "Plasma sheet of the tail"
       },
       "labels": {
         "sun": "Sun",
@@ -751,7 +858,13 @@
         "magnetopause": "Magnetopause",
         "magnetotail": "Magnetotail",
         "north": "N",
-        "south": "S"
+        "south": "S",
+        "earth": "Earth",
+        "moon": "Moon",
+        "geostationary": "Geostationary orbit",
+        "gps": "GPS orbit",
+        "iss": "ISS orbit",
+        "atNose": "{r} at the nose"
       },
       "info": {
         "title": "The double shield",
@@ -777,12 +890,12 @@
         "shockFormula": "x_bs ≈ 1.3 · r₀,   ρ² = 4 · r₀ · (x_bs − x)",
         "shockNote": "The wind arrives faster than the local magnetosonic speed, so it is shocked and heated before it flows around the magnetopause. The paraboloid drawn here is a fit to observed crossings, not a solution of the flow.",
         "kpLabel": "Kp-style index (schematic)",
-        "kpFormula": "Kp ≈ 1.5 + 3.3 · log₁₀[√(n/5) · (v/400)²]",
-        "kpNote": "A teaching formula, not a forecast. It reproduces the observed pattern that speed drives geomagnetic activity harder than density, and lands on Kp 1–2 for the quiet wind and Kp 8–9 for extreme events.",
+        "kpFormula": "Kp ≈ 1.5 + 5.8 · log₁₀[√(n/5) · (v/400)²]",
+        "kpNote": "A teaching formula, not a forecast. It reproduces the observed pattern that speed drives geomagnetic activity harder than density, and lands on Kp 1–2 for the quiet wind, 5 for a fast stream of 800 km/s and 9 for the winds of the Halloween storms of 2003. It leaves out the magnetic field that the wind carries: how far that points south decides how much gets in, so a real storm can end up well above or below this number.",
         "auroraLabel": "Auroral oval",
         "auroraFormula": "λ ≈ 66.5° − 2.1 · Kp",
         "auroraNote": "Equatorward edge of the oval in geomagnetic latitude, following the NOAA viewline table: Iceland at Kp 0, central Europe at Kp 8.",
-        "scaleNote": "Lengths are in Earth radii (1 R⊕ = 6371 km) and Earth is drawn to scale. The field-line deformation, the particle streamlines and the CME are qualitative: the dipole is drawn aligned with the rotation axis (the real offset is 11°), and there is no interplanetary magnetic field, no reconnection and no ring current.",
+        "scaleNote": "Lengths are in Earth radii (1 R⊕ = 6371 km). Earth, the boundaries and the orbits are drawn to scale; the ruler button does the same for the atmosphere, the Sun, the Moon and the length of the tail. Earth is turned so that its magnetic pole points up, which puts the oval where it is seen: over Canada, Greenland and Iceland. The bent field lines, the streaks of the wind and the CME are qualitative: there is no interplanetary magnetic field, no reconnection and no ring current.",
         "escapeLabel": "Energy-limited stripping (field off)",
         "escapeFormula": "Ṃ = ε · ½ρv³ · πR² / (GM/R),   ε = 0.25 %",
         "escapeNote": "The kinetic-energy flux of the wind that the planet intercepts pays for lifting gas out of the gravity well. ε is set so that the quiet wind gives 1.7 kg/s – the ≈ 1–2 kg/s measured today at Venus, Earth and Mars alike (Gunell et al. 2018) – which strips the 5.1 × 10¹⁸ kg of air in ≈ 95 billion years. The rate grows as n·v³: at 100 cm⁻³ and 2000 km/s it is 4 tonnes per second and 38 million years.",
@@ -800,10 +913,11 @@
         "volcanismNote": "Volcanoes outgas ≈ 10¹² kg of CO₂ a year (≈ 32 t/s), and silicate weathering – rain on rock – consumes it faster the warmer and the more CO₂-rich the air is (Walker, Hays & Kasting 1981). That thermostat holds today's balance; it stops on a frozen or airless world, so an Earth robbed of its air rebuilds a CO₂ atmosphere in about a million years, while a dead planet – Mars – never does. Nitrogen returns a thousand times more slowly. The wind's 4 t/s at the strongest setting cannot outrun the volcanoes; the ocean's carbon damps changes about fifteen-fold while it is liquid. The toggle takes the whole cycle out of the model, leaving the air as a fixed inventory. (Volcanoes alone dying while weathering continues would freeze Earth within about a million years – not shown.)",
         "radiationLabel": "Cosmic rays at the ground",
         "radiationFormula": "D ≈ 500 mSv/yr · e^(−m/140 g cm⁻²) · (0.6 with the field)",
-        "radiationNote": "With nothing above you the ground takes the Moon's galactic-cosmic-ray dose, ≈ 1.4 mSv a day (Chang'e-4, LRO). Today's 1033 g/cm² of air cut that to ≈ 0.3 mSv a year; the geomagnetic cutoff removes ≈ 40 % more at low latitudes and nothing at the poles. The field's clearest job on an airless Earth is against solar storms: it steers their particles into the polar caps, without it a strong one delivers a lethal dose everywhere."
+        "radiationNote": "With nothing above you the ground takes the Moon's galactic-cosmic-ray dose, ≈ 1.4 mSv a day (Chang'e-4, LRO). Today's 1033 g/cm² of air cut that to ≈ 0.3 mSv a year; the geomagnetic cutoff removes ≈ 40 % more at low latitudes and nothing at the poles. The field's clearest job on an airless Earth is against solar storms: it steers their particles into the polar caps, without it a strong one delivers a lethal dose everywhere.",
+        "pictureNote": "None of this can be seen with the eye except Earth and the aurora. The plasma is drawn the way a soft X-ray camera records it: the shocked wind glows where it meets the thin hydrogen around Earth, brightest at the nose. The colours stand for temperature and field strength, and only a slice facing you is drawn, so that you can look inside."
       },
       "hint": "Move the sliders, launch a CME – or switch the field off, take the air away and let the clock run",
-      "credit": "Earth textures: Solar System Scope (CC BY 4.0)",
+      "credit": "Earth: Solar System Scope (CC BY 4.0) · clouds and city lights: NASA · relief: NOAA",
       "world": {
         "atmosphere": "Atmosphere left",
         "elapsed": "Elapsed",
@@ -828,7 +942,8 @@
         "waterLost": "{n} % lost to space",
         "halted": "Clock stopped – nothing is changing any more",
         "beyondSun": "beyond the Sun's remaining life",
-        "schematic": "A teaching model: energy-limited stripping calibrated to the ≈ 1–2 kg/s measured today at Venus, Earth and Mars; a grey greenhouse with a CO₂ term coupled to the Budyko ice line; volcanic outgassing at ≈ 32 t/s against the weathering thermostat; cap extent, migration time, space-weathering rates and the radiation dose are order-of-magnitude choices. The shell is drawn as the induced ionosphere of an unmagnetised planet – pressed down on the dayside, plasma clouds torn off the flanks, an ion tail downwind – and its visible top drops one scale height per e-folding of lost mass. The Sun is held constant, although it would leave the main sequence after 5 billion years.",
+        "airOnly": "air only – the oceans would be gone",
+        "schematic": "A teaching model: energy-limited stripping calibrated to the ≈ 1–2 kg/s measured today at Venus, Earth and Mars; a grey greenhouse with a CO₂ term coupled to the Budyko ice line; volcanic outgassing at ≈ 32 t/s against the weathering thermostat; cap extent, migration time, space-weathering rates and the radiation dose are order-of-magnitude choices. The shell is drawn as the induced ionosphere of an unmagnetised planet – pressed down on the dayside, plasma clouds torn off the flanks, an ion tail downwind – and its visible top drops one scale height per e-folding of lost mass. The Sun is held constant, although it grows brighter, would end the oceans in about a billion years and would leave the main sequence after 5 billion years.",
         "stage": {
           "intact": "Intact",
           "thinning": "Thinning · cooling",
@@ -858,14 +973,21 @@
       },
       "conditions": {
         "title": "Current conditions"
+      },
+      "scale": {
+        "true": "True to scale: Earth, Moon, every distance, and the Sun as large as it looks from here. Lines and streaks are symbols.",
+        "readable": "Enlarged: atmosphere {air}×, Sun {sun}×. Shortened: magnetotail. Not shown: Moon."
+      },
+      "status": {
+        "air": "of the air left"
       }
     },
     "galacticZone": {
       "title": "The galactic habitable zone",
-      "description": "Fly through a schematic Milky Way to the Sun’s place 27,000 light-years from the centre – and see why not too close and not too far is just right.",
+      "description": "Fly through a Milky Way of light and dust to the Sun’s place 27,000 light-years from the centre – and see why not too close and not too far is just right.",
       "schematic": {
         "tag": "Schematic",
-        "text": "A stylised Milky Way – arm shapes, colours and zone edges are illustrative, not measured."
+        "text": "A model – never photographed from outside"
       },
       "notice": "Schematic model: the arms, colours and zone edges are illustrative. Distances, the Sun’s orbit and the metallicity gradient follow published values.",
       "sections": {
@@ -883,15 +1005,19 @@
         "armLabels": "Arm labels",
         "camera": "Camera",
         "cameraOverview": "Overview",
-        "cameraSun": "The Sun"
+        "cameraSun": "From the Sun",
+        "cameraLocal": "Around the Sun",
+        "cameraNeighbours": "Satellite galaxies"
       },
       "status": {
         "inner": "Too close – hostile",
         "innerHint": "Dense star fields near the centre: intense radiation, frequent supernovae and close stellar encounters that disturb planetary orbits.",
         "habitable": "Galactic habitable zone",
-        "habitableHint": "Far enough from the centre to be calm, close enough to have inherited the heavy elements that rocky planets are made of.",
         "outer": "Too far – metal-poor",
-        "outerHint": "Few generations of stars have lived and died out here, so gas clouds hold too few heavy elements to build rocky planets easily."
+        "outerHint": "Few generations of stars have lived and died out here, so gas clouds hold too few heavy elements to build rocky planets easily.",
+        "innerShort": "Too dangerous",
+        "habitableShort": "Habitable zone",
+        "outerShort": "Too metal-poor"
       },
       "facts": {
         "distance": "Distance from the centre",
@@ -934,7 +1060,10 @@
         "centre": "Galactic centre",
         "habitable": "Habitable zone",
         "inner": "Radiation & supernovae",
-        "outer": "Too few heavy elements"
+        "outer": "Too few heavy elements",
+        "distance": "{n} light-years away",
+        "lmc": "Large Magellanic Cloud",
+        "smc": "Small Magellanic Cloud"
       },
       "arms": {
         "scutumCentaurus": "Scutum–Centaurus arm",
@@ -982,8 +1111,8 @@
         "metalsNote": "The observed radial abundance gradient of the Milky Way’s disc: at 45,000 ly the gas holds roughly half the Sun’s share of heavy elements, at 13,000 ly nearly twice as much.",
         "spiralLabel": "Spiral arms",
         "spiralFormula": "r(φ) = r₀ · exp(k · Δφ),   k = tan({pitch}°)",
-        "spiralNote": "{arms} logarithmic arms (two major, two minor) plus the Orion spur that carries the Sun. Their shapes, the bar and the point distribution are stylised; the pattern rotates rigidly at the Sun’s angular speed, because the Sun is close to the corotation radius.",
-        "scaleNote": "One scene unit is 1,000 light-years; the disc is drawn out to 50,000 light-years with a thin-disc scale height of about 650 light-years. Point brightness and colours are stylised. The haze stands for unresolved starlight, the dust lanes sit on the concave edge of the arms inside corotation and in a disc only about 300 light-years thick, and the 150 globular clusters follow a spheroidal halo profile with a median distance of about 5 kpc.",
+        "spiralNote": "{arms} logarithmic arms (two major, two minor) plus the Orion spur that carries the Sun. Their shapes and star clouds are stylised; the pattern rotates rigidly at the Sun’s angular speed, because the Sun is close to the corotation radius.",
+        "scaleNote": "One scene unit is 1,000 light-years. The galaxy is a volume of light and dust, summed up along every line of sight, at its true thickness: the scale height is about 280 light-years for the dust, 230 for young stars and glowing gas, 950 for the old stars. Dust dims and reddens what shines through it by the interstellar extinction law. The bar follows a model fitted to the infrared maps of the COBE satellite (Dwek et al. 1995), and the 150 globular clusters follow a spheroidal halo profile with a median distance of about 5 kpc. The Magellanic Clouds, Andromeda and Triangulum stand at their true places.",
         "nearestStarLabel": "Night sky: star spacing and counts",
         "nearestStarFormula": "d ∝ ρ^(−1/3),   N ∝ ρ,   ρ(r) = exp[(r☉ − r) / h]",
         "nearestStarNote": "Poisson spacing of stars, anchored to Proxima Centauri ({nearest} ly) and the ≈ {nakedEye} stars brighter than magnitude 6.5 (Yale Bright Star Catalogue).",
@@ -998,11 +1127,30 @@
         "giantPlanetsNote": "Fischer & Valenti (2005); later work finds a shallower slope (≈ 1.2), so treat the factor as indicative. Lineweaver (2001) used it to argue that metal-rich inner regions favour migrating giants that disrupt Earth-like orbits.",
         "armCrossingsLabel": "Spiral-arm crossings",
         "armCrossingsFormula": "T = 2π / ({arms} · |Ω(r) − Ω_p|),   Ω_p = 2π / {patternPeriod} Myr",
-        "armCrossingsNote": "With a rigidly rotating pattern the Sun at corotation never crosses an arm; the real Sun is only close to corotation and has probably crossed arms every 100–150 Myr. Any link to ice-age cycles is debated."
+        "armCrossingsNote": "With a rigidly rotating pattern the Sun at corotation never crosses an arm; the real Sun is only close to corotation and has probably crossed arms every 100–150 Myr. Any link to ice-age cycles is debated.",
+        "sourceNote": "Sky from the Sun and pictures of the Magellanic Clouds: NASA/Goddard Space Flight Center Scientific Visualization Studio, Deep Star Maps 2020 (Gaia DR2: ESA/Gaia/DPAC). Bright stars: Yale Bright Star Catalogue."
       },
-      "hint": "Drag the distance slider",
+      "hint": "Drag the Sun to another orbit",
       "hintZones": "Hover the zones for details",
-      "hintFly": "Click the Sun or the centre to fly there"
+      "hintFly": "Click the Sun or the centre to fly there",
+      "reach": {
+        "stars": "Most naked-eye stars",
+        "starsSize": "within 1,000 light-years",
+        "radio": "Reach of our radio signals",
+        "radioSize": "about 100 light-years",
+        "oort": "Edge of the Oort cloud",
+        "oortSize": "about 3 light-years"
+      },
+      "scale": {
+        "on": "True to scale: here the Sun would have to grow {n} times to fill one pixel",
+        "off": "Sun enlarged {n} times · each point stands for millions of stars",
+        "million": "{n} million",
+        "oneMillion": "1 million",
+        "billion": "{n} billion",
+        "oneBillion": "1 billion",
+        "realSky": "The real sky, seen from the Sun – 1.7 billion stars measured by Gaia",
+        "modelSky": "Model of the sky, {distance} light-years from the centre"
+      }
     },
     "earth": {
       "title": "Living Earth",

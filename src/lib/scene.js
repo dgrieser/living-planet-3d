@@ -7,17 +7,21 @@
  * ...
  * sim.dispose();
  *
- * Features: capped devicePixelRatio (≤ 2), OrbitControls with touch + damping,
- * procedural starfield, resize handling, delta-time loop, auto-pause when the tab
- * is hidden, prefers-reduced-motion support (static frame, render on demand) and
- * an animated horizontal view shift for making room for an overlaying panel.
+ * Features: linear HDR pipeline with adaptive resolution, capped devicePixelRatio (≤ 2),
+ * OrbitControls with touch, damping and double-tap zoom, resize handling, delta-time loop,
+ * auto-pause when the tab is hidden, prefers-reduced-motion support (static frame, render on
+ * demand), and an animated view shift that fits the picture into the part of the canvas an
+ * overlaying panel leaves free.
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createDoubleTapZoom } from './gestures.js';
+import { createGovernor, createPipeline, GUIDE_LAYER, LABEL_LAYER } from './pipeline.js';
 
 const MAX_PIXEL_RATIO = 2;
 const MAX_DELTA = 0.1; // seconds – avoids huge jumps after a tab was hidden
 const VIEW_SHIFT_MS = 420; // how long setViewShift() takes to slide the picture across
+const MIN_INTERVAL_MS = 10.5; // screens beyond 90 Hz: every other refresh is enough while nobody touches the view
 
 export { isWebGLAvailable } from './webgl.js';
 
@@ -31,10 +35,12 @@ export function prefersReducedMotion() {
  *   cameraPosition?: [number, number, number],
  *   fov?: number,
  *   near?: number, far?: number,
- *   stars?: boolean | { count?: number, radius?: number },
- *   controls?: Partial<{ minDistance:number, maxDistance:number, enablePan:boolean, autoRotate:boolean, autoRotateSpeed:number }>,
+ *   controls?: Partial<{ minDistance:number, maxDistance:number, enablePan:boolean, autoRotate:boolean, autoRotateSpeed:number, doubleTap:boolean }>,
  *   background?: number,
+ *   hdr?: { glare?: number, spread?: number, exposure?: number, vignette?: number, samples?: number },
  * }} opts
+ * The picture goes through the linear HDR pipeline (see pipeline.js, `hdr` holds its options): materials write
+ * linear light, labels go on LABEL_LAYER, and the resolution of the scene follows what the GPU can do.
  */
 export function createScene({
   container,
@@ -42,15 +48,14 @@ export function createScene({
   fov = 45,
   near = 0.1,
   far = 2000,
-  stars = true,
   controls: controlOpts = {},
   background = 0x030510,
+  hdr = {},
 } = {}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+  // the scene has its own multisampled buffer, the canvas only receives finished pixels
+  const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.0;
   renderer.domElement.className = 'lp-canvas';
   container.append(renderer.domElement);
 
@@ -59,6 +64,12 @@ export function createScene({
 
   const camera = new THREE.PerspectiveCamera(fov, 1, near, far);
   camera.position.set(...cameraPosition);
+  camera.layers.enable(GUIDE_LAYER);
+  camera.layers.enable(LABEL_LAYER);
+
+  const pipeline = createPipeline({ renderer, scene, camera, ...hdr });
+  const governor = createGovernor(renderer, pipeline);
+  const pixels = { value: 1 }; // drawn scene pixels per CSS pixel – the unit of every gl_PointSize
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -70,11 +81,10 @@ export function createScene({
   controls.autoRotateSpeed = controlOpts.autoRotateSpeed ?? 0.4;
   controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
 
-  if (stars) scene.add(createStarfield(typeof stars === 'object' ? stars : {}));
-
   // --- animation loop -------------------------------------------------------
   const timer = new THREE.Timer();
   const frameCallbacks = new Set();
+  const renderCallbacks = new Set();
   let elapsed = 0; // seconds of *animated* time (excludes pauses)
   let running = false;
   let rafId = 0;
@@ -82,6 +92,9 @@ export function createScene({
   let reducedMotion = prefersReducedMotion();
   let userPaused = false;
   let inTick = false;
+  let interacting = false;
+  let lastDraw = 0;
+  let inSequence = false; // the frame before was drawn too, so the time between them tells the pace
 
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   const onMotionChange = (e) => {
@@ -97,6 +110,10 @@ export function createScene({
   function tick(timestamp) {
     rafId = 0;
     if (!running) return;
+    if (!interacting && timestamp - lastDraw < MIN_INTERVAL_MS) {
+      rafId = requestAnimationFrame(tick);
+      return;
+    }
     inTick = true;
     timer.update(timestamp);
     const shouldAnimate = animating();
@@ -111,12 +128,22 @@ export function createScene({
     const controlsMoved = controls.update(dt || 1 / 60);
     const needsFrame = shouldAnimate || controlsMoved || renderRequested;
     if (needsFrame) {
-      renderer.render(scene, camera);
-      renderRequested = false;
+      renderRequested = false; // before the callbacks: one of them may ask for the next frame
+      const interval = inSequence ? timestamp - lastDraw : 0;
+      lastDraw = timestamp;
+      governor.frame(draw, interval);
     }
+    inSequence = needsFrame;
     inTick = false;
     // Keep looping while animating or while damping still settles – exactly one pending frame at a time.
     if (needsFrame && !rafId) rafId = requestAnimationFrame(tick);
+  }
+
+  /** One picture. The callbacks belong to it: some of them draw passes of their own, which the governor has to count. */
+  function draw() {
+    for (const cb of renderCallbacks) cb();
+    pixels.value = renderer.getPixelRatio() * pipeline.scale;
+    pipeline.render();
   }
 
   function requestRender() {
@@ -137,31 +164,44 @@ export function createScene({
   const onVisibility = () => syncLoop();
   document.addEventListener('visibilitychange', onVisibility);
   controls.addEventListener('change', requestRender);
-  controls.addEventListener('start', requestRender);
+  controls.addEventListener('start', () => {
+    interacting = true;
+    requestRender();
+  });
+  controls.addEventListener('end', () => {
+    interacting = false;
+  });
+
+  const doubleTap = (controlOpts.doubleTap ?? true)
+    ? createDoubleTapZoom({ canvas: renderer.domElement, camera, controls, requestRender, reducedMotion: () => reducedMotion })
+    : null;
 
   // --- view shift -----------------------------------------------------------
-  // A panel floating over one side of the canvas can be compensated for by sliding
-  // the projection sideways: the scene keeps its own centre – the orbit target, the
-  // controls and picking all stay where they are – while the picture moves out from
-  // under the panel. Positive values move the picture to the left, in CSS pixels.
-  let viewShift = 0;
-  let viewShiftTo = 0;
-  let shiftRaf = 0;
-  let shiftFrom = 0;
+  // A panel floating over one side of the canvas can be compensated for by sliding and shrinking the
+  // picture: the scene keeps its own centre – the orbit target, the controls and picking all stay where
+  // they are – while the projection is fitted into the free part. Positive x moves the picture to the
+  // left, positive y moves it up, in CSS pixels; `scale` ≤ 1 shrinks it around its centre.
+  const shift = { x: 0, y: 0, scale: 1 };
+  const shiftFrom = { ...shift };
+  const shiftTo = { ...shift };
   let shiftStart = 0;
+  let shiftMs = VIEW_SHIFT_MS;
+  let shiftOut = false; // ease out only: the picture follows a sheet that is already moving
+  let shiftRaf = 0;
 
   function applyViewShift() {
     const width = container.clientWidth || 1;
     const height = container.clientHeight || 1;
-    if (Math.abs(viewShift) < 0.5) camera.clearViewOffset();
-    else camera.setViewOffset(width, height, viewShift, 0, width, height);
+    const { x, y, scale } = shift;
+    if (scale > 0.999 && Math.abs(x) < 0.5 && Math.abs(y) < 0.5) camera.clearViewOffset();
+    else camera.setViewOffset(width * scale, height * scale, x - (width * (1 - scale)) / 2, y - (height * (1 - scale)) / 2, width, height);
   }
 
   function stepShift(now) {
     shiftRaf = 0;
-    const k = Math.min(1, (now - shiftStart) / VIEW_SHIFT_MS);
-    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-    viewShift = shiftFrom + (viewShiftTo - shiftFrom) * e;
+    const k = Math.min(1, Math.max(0, (now - shiftStart) / shiftMs));
+    const e = shiftOut ? 1 - (1 - k) ** 3.4 : k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    for (const key of ['x', 'y', 'scale']) shift[key] = shiftFrom[key] + (shiftTo[key] - shiftFrom[key]) * e;
     applyViewShift();
     requestRender();
     if (k < 1) shiftRaf = requestAnimationFrame(stepShift);
@@ -204,26 +244,53 @@ export function createScene({
       frameCallbacks.add(cb);
       return () => frameCallbacks.delete(cb);
     },
-    requestRender,
     /**
-     * Slide the rendered picture sideways without moving the camera or its target.
-     * @param {number} px  CSS pixels to move the picture to the left (0 = centred).
+     * Called right before a frame is drawn – also for frames without animation time, when only the camera
+     * moved. The place for everything that follows the camera (labels, markers, near and far planes).
      */
-    setViewShift(px, { animate = true } = {}) {
-      const next = Number.isFinite(px) ? px : 0;
-      if (next === viewShiftTo && !shiftRaf) return;
-      viewShiftTo = next;
+    onRender(cb) {
+      renderCallbacks.add(cb);
+      return () => renderCallbacks.delete(cb);
+    },
+    requestRender,
+    /** Draw one frame now. */
+    render: pipeline.render,
+    /** Uniform-shaped: drawn pixels per CSS pixel. Multiply every gl_PointSize with it. */
+    pixels,
+    /** The HDR pipeline (`uniforms.uExposure`, `uniforms.uGlareAmount`, …). */
+    pipeline,
+    /** How much the picture is shrunk right now (≤ 1). Text drawn in world units divides by it to stay readable. */
+    get viewScale() {
+      return shift.scale;
+    },
+    /**
+     * Fit the rendered picture into a part of the canvas without moving the camera or its target.
+     * @param {number} px  CSS pixels to move the picture to the left (0 = centred).
+     * @param {{ y?: number, scale?: number, animate?: boolean, duration?: number }} [opts]
+     *   `y`: CSS pixels to move it up; `scale`: ≤ 1 shrinks it around its centre; `duration` in ms:
+     *   follow something that is already moving (a released sheet) with an ease-out of that length.
+     */
+    setViewShift(px, { y = 0, scale = 1, animate = true, duration = 0 } = {}) {
+      const next = {
+        x: Number.isFinite(px) ? px : 0,
+        y: Number.isFinite(y) ? y : 0,
+        scale: THREE.MathUtils.clamp(Number.isFinite(scale) ? scale : 1, 0.2, 1),
+      };
+      if (next.x === shiftTo.x && next.y === shiftTo.y && next.scale === shiftTo.scale && (animate || !shiftRaf)) return;
+      Object.assign(shiftTo, next);
       if (shiftRaf) {
         cancelAnimationFrame(shiftRaf);
         shiftRaf = 0;
       }
       if (!animate || reducedMotion) {
-        viewShift = next;
+        Object.assign(shift, next);
         applyViewShift();
         requestRender();
         return;
       }
-      shiftFrom = viewShift;
+      Object.assign(shiftFrom, shift);
+      shiftMs = duration || VIEW_SHIFT_MS;
+      shiftOut = duration > 0;
       shiftStart = performance.now();
       shiftRaf = requestAnimationFrame(stepShift);
     },
@@ -241,55 +308,19 @@ export function createScene({
     dispose() {
       this.stop();
       if (shiftRaf) cancelAnimationFrame(shiftRaf);
+      doubleTap?.dispose();
       motionQuery.removeEventListener('change', onMotionChange);
       document.removeEventListener('visibilitychange', onVisibility);
       resizeObserver.disconnect();
       timer.dispose();
       controls.dispose();
       disposeSceneGraph(scene);
+      governor.dispose();
+      pipeline.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     },
   };
-}
-
-/** Points-based starfield on a large sphere; sizeAttenuation off keeps stars crisp. */
-export function createStarfield({ count = 2500, radius = 900 } = {}) {
-  const positions = new Float32Array(count * 3);
-  const colors = new Float32Array(count * 3);
-  const color = new THREE.Color();
-  for (let i = 0; i < count; i++) {
-    // uniform distribution on sphere
-    const u = Math.random();
-    const v = Math.random();
-    const theta = 2 * Math.PI * u;
-    const phi = Math.acos(2 * v - 1);
-    const r = radius * (0.85 + Math.random() * 0.15);
-    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-    positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-    positions[i * 3 + 2] = r * Math.cos(phi);
-    // slight colour temperature variation (bluish → warm white)
-    const temp = Math.random();
-    color.setHSL(0.6 - temp * 0.1, 0.4, 0.75 + Math.random() * 0.25);
-    colors[i * 3] = color.r;
-    colors[i * 3 + 1] = color.g;
-    colors[i * 3 + 2] = color.b;
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  const material = new THREE.PointsMaterial({
-    size: 1.6,
-    sizeAttenuation: false,
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.9,
-    depthWrite: false,
-  });
-  const points = new THREE.Points(geometry, material);
-  points.name = 'starfield';
-  points.frustumCulled = false;
-  return points;
 }
 
 const occlusionRay = new THREE.Vector3();

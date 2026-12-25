@@ -308,7 +308,11 @@ assert('the tail is flattened towards the current sheet', (() => {
 
 console.log('— geomagnetic activity (schematic) —');
 check('quiet wind → Kp ≈ 1.5', P.kpIndex(5, 400), 1.5, 0.01);
-checkRel('extreme wind → Kp ≈ 8.3', P.kpIndex(100, 2000), 8.26, 0.01);
+check('a fast stream (5 cm⁻³, 800 km/s) → Kp ≈ 5', P.kpIndex(5, 800), 5, 0.3);
+between('the sheath of a strong CME (54 cm⁻³, 714 km/s; May 2024) → G3–G4', P.kpIndex(54, 714), 6.5, 8.5);
+check('the wind of Halloween 2003 (10 cm⁻³, 1900 km/s) → Kp 9', P.kpIndex(10, 1900), 9, 1e-9);
+check('the strongest wind on the sliders → Kp 9', P.kpIndex(100, 2000), 9, 1e-9);
+between('a weak wind (3 cm⁻³, 350 km/s) → Kp 0–1', P.kpIndex(3, 350), 0, 1);
 check('the index is capped at 9', P.kpIndex(600, 3000), 9, 1e-9);
 check('no wind → Kp 0', P.kpIndex(0, 800), 0, 1e-9);
 assert('Kp rises monotonically with density and with speed', (() => {
@@ -368,7 +372,7 @@ checkRel('sheath speed (km/s)', sheath.speed, 900, 0.01);
 const stormState = P.magnetosphereState(sheath.density, sheath.speed);
 checkRel('sheath dynamic pressure (nPa)', stormState.pressureNPa, 75.9, 0.02);
 between('a CME on the quiet wind pushes the nose inside geostationary orbit', stormState.standoff, 5, 6.61);
-between('a CME on the quiet wind reaches G2', stormState.kp, 5.5, 6.5);
+between('a CME on the quiet wind is a severe to extreme storm', stormState.kp, 7.5, 9);
 assert('a CME exposes geostationary orbit', stormState.geosyncExposed);
 assert('the CME brightens the aurora by at least 4×', stormState.auroraIntensity > 4 * P.magnetosphereState(5, 400).auroraIntensity);
 assert('the CME oval is at least 8° further equatorward', P.magnetosphereState(5, 400).aurora.equatorwardLatDeg - stormState.aurora.equatorwardLatDeg > 8);

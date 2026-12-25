@@ -1,0 +1,54 @@
+/* Labels in the scene (labels.js). Everything here is laid out once per text change; moving a label
+   only touches transform and opacity. */
+.lp-labels {
+  position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none;
+  contain: strict;
+  transition: opacity 0.25s ease, visibility 0.25s;
+}
+.lp-labels.is-off { opacity: 0; visibility: hidden; }
+
+.lp-label {
+  position: absolute; left: 0; top: 0; margin: 0; padding: 0;
+  display: block; width: max-content; max-width: 240px;
+  border: 0; background: none; color: var(--lp-text);
+  font: 500 13px/1.25 var(--lp-font); letter-spacing: 0.012em; text-align: left;
+  font-variant-numeric: tabular-nums; font-feature-settings: "tnum", "kern";
+  -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision;
+  /* a soft dark halo instead of a box: tight for the contrast, wide to calm the background */
+  text-shadow: 0 0 1.5px rgba(2, 4, 12, 0.95), 0 0 4px rgba(2, 4, 12, 0.8), 0 0 11px rgba(2, 4, 12, 0.6);
+  white-space: nowrap; user-select: none; -webkit-user-select: none;
+  opacity: 0; visibility: hidden; will-change: transform, opacity;
+}
+.lp-label.is-shown { visibility: visible; }
+.lp-label.is-strong { font-size: 14.5px; font-weight: 600; letter-spacing: 0.005em; }
+.lp-label.is-muted { font-size: 12.5px; font-weight: 450; }
+.lp-label__text, .lp-label__detail { display: block; }
+.lp-label__detail { margin-top: 1px; font-size: 12.5px; font-weight: 450; opacity: 0.8; }
+.lp-label__detail:empty { display: none; }
+.lp-label[data-side="left"] { text-align: right; }
+.lp-label[data-side="middle"] { text-align: center; }
+
+/* clickable: the button, and a round spot on the body it names – both at least a fingertip wide */
+button.lp-label { appearance: none; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+button.lp-label.is-shown { pointer-events: auto; }
+button.lp-label::before {
+  content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: calc(100% + 14px); height: calc(100% + 14px); min-width: 44px; min-height: 44px;
+}
+@media (hover: hover) {
+  button.lp-label:hover .lp-label__text { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+}
+.lp-label-spot {
+  position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%;
+  cursor: pointer; touch-action: none; visibility: hidden; -webkit-tap-highlight-color: transparent;
+}
+.lp-label-spot.is-shown { visibility: visible; pointer-events: auto; }
+
+@media (max-width: 720px), (max-height: 500px) {
+  .lp-label { font-size: 12.5px; }
+  .lp-label.is-strong { font-size: 13.5px; }
+  .lp-label.is-muted, .lp-label__detail { font-size: 12px; }
+}
+
+/* a hidden layer must not leave invisible buttons over the picture */
+.lp-labels.is-off :is(.lp-label, .lp-label-spot) { visibility: hidden; pointer-events: none; transition: visibility 0.25s; }

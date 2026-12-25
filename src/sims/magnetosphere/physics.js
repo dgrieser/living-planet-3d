@@ -283,7 +283,14 @@ export function windCoupling(densityCm3, speedKmS) {
   return Math.sqrt(n / WIND_NOMINAL.density) * Math.pow(v / WIND_NOMINAL.speed, 2);
 }
 
-export const KP_FIT = Object.freeze({ intercept: 1.5, slope: 3.3 });
+/**
+ * Set to four kinds of wind (n in cm⁻³, v in km/s):
+ *   quiet 5, 400 → 1.5 · a fast stream from a coronal hole 5, 800 → 5 · the storm winds of Halloween 2003, at
+ *   ≈ 1900 km/s → 9 · the sheath of May 2024 at 54, 714 (Hajra et al. 2024) → 7.4, although that storm reached 9.
+ * The last one shows what the wind alone cannot tell: how far its magnetic field points south, which decides
+ * how much of it gets in. Such a storm can score up to two steps more, or many less, than this index.
+ */
+export const KP_FIT = Object.freeze({ intercept: 1.5, slope: 5.8 });
 
 /** Kp-style planetary index 0…9 from the wind alone. Schematic – see `windCoupling`. */
 export function kpIndex(densityCm3, speedKmS) {
@@ -446,6 +453,8 @@ export const OCEAN_MASS = 1.35e21; // kg – all of it, ≈ 260 atmospheres' wor
 export const SEA_LEVEL_PRESSURE_HPA = 1013.25;
 export const TRIPLE_POINT_HPA = 6.117; // below this liquid water cannot exist
 export const SCALE_HEIGHT_KM = 7.8; // barometric scale height used for the "like … m altitude" readout
+/** By then the brighter Sun has ended the oceans, whatever the air does. Only the budget of the air is modelled. */
+export const OCEANS_END_YR = 1e9;
 export const SUN_REMAINING_YR = 5e9; // main-sequence life left – the clock keeps running, the caveat appears
 
 export const ESCAPE = Object.freeze({

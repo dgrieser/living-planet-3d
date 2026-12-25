@@ -1,0 +1,7 @@
+/* how long 10 Earth radii are right now, measured at the distance of Earth */
+.lp-ms-ruler { display: flex; align-items: center; gap: 9px; padding-left: 9px; font-size: 0.75rem; line-height: 1.35; color: var(--lp-text-muted); font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px #000; }
+.lp-ms-ruler[hidden] { display: none; }
+.lp-ms-ruler__bar { flex: none; height: 6px; border: solid currentColor; border-width: 0 1.5px 1.5px; opacity: .85; }
+
+/* legend entries show the light of the picture itself, not a line */
+.lp-ms-swatch { height: 8px; border: 0; border-radius: 4px; }

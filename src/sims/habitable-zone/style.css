@@ -1,0 +1,37 @@
+/* Habitable zone: the strip of climates under the distance slider and on the canvas while dragging. */
+.hz-strip {
+  --a: 0.55; --b: 0.7;
+  position: relative; height: 4px; border-radius: 2px;
+  background: linear-gradient(to right,
+    #ff5a1f 0%, #d9793a calc(var(--a) * 45%), #c9a877 calc(var(--a) * 88%), #7fcf9b calc(var(--a) * 100%),
+    #7fcf9b calc(var(--b) * 100%), #a9d4ee calc(var(--b) * 100% + 7%), #dcefff 100%);
+  opacity: 0.85;
+}
+.hz-strip__zone {
+  position: absolute; top: -1px; bottom: -1px; left: calc(var(--a) * 100%); width: calc((var(--b) - var(--a)) * 100%);
+  border-radius: 3px; background: #46e08a; box-shadow: 0 0 10px rgba(70, 224, 138, 0.75);
+}
+
+/* on the canvas, above whatever covers its lower edge */
+.hz-scale {
+  position: absolute; z-index: 3; pointer-events: none;
+  left: calc((100% - var(--covered-right, 0px)) / 2); bottom: calc(var(--covered-bottom, 0px) + 48px);
+  width: min(380px, calc(100% - var(--covered-right, 0px) - 40px)); transform: translate(-50%, 8px);
+  padding: 10px 18px 8px; border-radius: 16px;
+  border: 1px solid var(--lp-border); background: rgba(6, 9, 19, 0.66);
+  opacity: 0; transition: opacity 200ms ease, transform 200ms ease;
+}
+.hz-scale.is-shown { opacity: 1; transform: translate(-50%, 0); }
+.hz-scale__head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 9px; font-variant-numeric: tabular-nums; }
+.hz-scale__value { font-size: 1.05rem; color: var(--lp-text); white-space: nowrap; }
+.hz-scale__note { font-size: 0.85rem; color: var(--lp-text-muted); white-space: nowrap; }
+.hz-scale[data-status="habitable"] .hz-scale__note { color: #8ff0b5; }
+.hz-scale[data-status="frozen"] .hz-scale__note { color: #bfe3ff; }
+.hz-scale[data-status="scorched"] .hz-scale__note { color: #ffb49f; }
+.hz-scale__dot {
+  position: absolute; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+  background: #fff; border: 3px solid rgba(6, 9, 19, 0.9); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9);
+}
+.hz-scale__ticks { position: relative; height: 15px; margin-top: 8px; font-size: 0.7rem; color: var(--lp-text-muted); font-variant-numeric: tabular-nums; }
+.hz-scale__ticks span { position: absolute; transform: translateX(-50%); }
+@media (prefers-reduced-motion: reduce) { .hz-scale { transition: none; } }
