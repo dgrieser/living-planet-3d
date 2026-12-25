@@ -162,7 +162,8 @@ class CascadeShadowNode extends THREE.ShadowNode {
         cam.updateMatrixWorld(true);
         cam.layers.mask = 1 | (1 << SHADOW_LAYER) | (1 << (CASCADE_LAYER + i));
         c.anchor.copy(anchor);
-        const toUv = cam.coordinateSystem === THREE.WebGPUCoordinateSystem ? _bias.clone().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1) : _bias;
+        // a reversed depth runs from 0 to 1 on WebGL2 as well
+        const toUv = cam._reversedDepth || cam.coordinateSystem === THREE.WebGPUCoordinateSystem ? _bias.clone().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1) : _bias;
         c.matrix.copy(toUv).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
         redraw.push(i);
       }

@@ -964,7 +964,7 @@ def part_pack():
 # ---------------------------------------------------------------------------------------------------------------- check
 #: lat, lon, classes that may lie there
 PLACES = (('Fanø Bad beach', 55.4210, 8.3540, ('beach_dry', 'beach_wet', 'mud_flat', 'sea')), ('North Sea', 55.40, 8.31, ('sea',)),
-          ('Pælebjerg', 55.3994, 8.3925, ('dune_white', 'dune_grey', 'dune_bare', 'heath', 'dirt_path')))
+          ('Pælebjerg', 55.3878, 8.4104, ('dune_white', 'dune_grey', 'dune_bare', 'heath', 'dirt_path')))
 
 
 def part_check():

@@ -31,7 +31,9 @@ def write_bundle(path, meta: dict, sections: dict[str, np.ndarray]) -> int:
     data = gzip.compress(b'LPB1' + struct.pack('<I', len(head)) + head + b''.join(body), 9, mtime=0)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    part = path.with_name(path.name + '.part')      # the page may be reading: it sees the old file or the new one, never half of it
+    part.write_bytes(data)
+    part.replace(path)
     return len(data)
 
 

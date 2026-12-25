@@ -831,6 +831,7 @@ def off_the_marsh(a, z):
 
     from PIL import Image
     from pmtiles.reader import MmapSource, Reader
+    from scipy.ndimage import uniform_filter
 
     from lp.geo import lonlat_tile
     path = a.out / 'class.pmtiles'
@@ -852,7 +853,10 @@ def off_the_marsh(a, z):
             if data is None:
                 continue
             cls = np.asarray(Image.open(io.BytesIO(data)).convert('RGBA'))[..., 0]
-            keep[low[m]] = ~np.isin(cls[(ty[m] % 1 * 512).astype(int), (tx[m] % 1 * 512).astype(int)], wet)
+            # on the spot, or open wet ground all around it: what stands there is sea purslane or a shadow
+            around = uniform_filter(np.isin(cls, wet).astype(np.float32), 61)  # 20 m
+            row, col = (ty[m] % 1 * 512).astype(int), (tx[m] % 1 * 512).astype(int)
+            keep[low[m]] = ~np.isin(cls[row, col], wet) & (around[row, col] < 0.4)
     log(f'scrub on open wet ground dropped: {(~keep).sum()} of {len(low)}')
     return z[keep]
 

@@ -1,4 +1,404 @@
-/** Placeholder – replaced by the module. */
-export function create() {
-  return null;
+/**
+ * The furniture of streets and land (tools/earth-pipeline/PRODUCTS.md, props.bin.gz): lamps, signs, benches, fences, hedges, masts, boats …
+ * Everything that stands still is merged by cells into meshes with one material: detailed models in cells of 64 m around the
+ * camera, simple ones in cells of 256 m, tall things in cells of 4 km. Flags, rotors, wires and the glow of the lamps are drawn by
+ * modules of their own (props/).
+ */
+import * as THREE from 'three/webgpu';
+import { loadBundle } from '../core/bundle.js';
+import { LAMP_COLOR } from '../sky/lamps.js';
+import { AFLOAT, Batch, TIER } from './props/shape.js';
+import { createModels, lampHead } from './props/models.js';
+import { createSigns } from './props/signs.js';
+import { createPropMaterial } from './props/materials.js';
+import { JOINT, PIECE, RANGE as LINE_RANGE, buildPiece, joinHedges } from './props/lines.js';
+import { BURN, createGlow } from './props/lights.js';
+import { createWires } from './props/wires.js';
+import { createTurbines } from './props/turbines.js';
+import { CLOTH, createFlags } from './props/flags.js';
+
+const SMALL = 64;
+const LARGE = 256;
+const WIDE = 4096;
+const PER = LARGE / SMALL;
+/** Metres up to which the cells of 256 m are drawn, at quality.props = 1. */
+const REACH = 540;
+const WIDE_REACH = 6400;
+/** Metres up to which the cells of each tier cast shadows. */
+const SHADOW = { near: 90, far: 200, wide: 0 };
+
+/** Milliseconds per frame for building cells. */
+const BUDGET = 2.5;
+
+/** Metres where each kind has faded out. */
+const RANGE = {
+  street_lamp: 540, bench: 190, bin: 170, traffic_sign: 260, traffic_light: 380, bus_shelter: 480, bollard: 160, post_box: 190, info_board: 240, flagpole: 520, statue: 300, fountain: 420,
+  playground: 340, picnic_table: 230, manhole: 45, boulder: 320, beach_marker: 300, table_set: 260, christmas_tree: 520, bicycle_stand: 160, gravestone: 190, gate: 260, hunting_stand: 520, street_cabinet: 200,
+};
+/** Large things: detailed in the cells of 256 m, simple in those of 4 km. */
+const WIDE_RANGE = { mast: 6000, power_tower: 5600, power_pole: 1500, buoy: 1300, boat: 1900 };
+
+/** Same random number for the same place. */
+const chance = (x, z, salt = 0) => {
+  const v = Math.sin(x * 12.9898 + z * 78.233 + salt * 37.719) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+export async function create(ctx) {
+  const { world, env } = ctx;
+  if (!ctx.materials.get('facade') || !ctx.materials.get('leaves')) return null;
+  const bundle = await loadBundle(`${ctx.sources.base}props.bin.gz`).catch(() => null);
+  if (!bundle) return null;
+  const { meta, data } = bundle;
+  const danish = ctx.areaId === 'fanoe';
+  const signs = createSigns(ctx);
+  const models = createModels({ danish });
+  const look = createPropMaterial(ctx, signs);
+  const batch = new Batch();
+  let share = ctx.quality.props;
+
+  // --- what stands where ------------------------------------------------------------------------------------------------------
+  const kindName = (i) => meta.pointKinds[data.kind[i]];
+  const variantName = (kind, v) => meta.variants[kind]?.[v] ?? v;
+  const small = [];
+  const wide = [];
+  const lamps = [];
+  const glows = [];
+  const turbines = [];
+  const poles = [];
+  for (let i = 0; i < meta.count; i++) {
+    const kind = kindName(i);
+    const [x, y, z] = [data.x[i], data.y[i], data.z[i]];
+    const seed = chance(x, z);
+    if (kind === 'wind_turbine') {
+      turbines.push({ x, y, z, hub: data.scale[i], diameter: Math.max(20, data.variant[i]), seed });
+      continue;
+    }
+    if (kind === 'street_lamp') addLamp(i, x, y, z, seed);
+    if (kind === 'flagpole') addFlag(i, x, y, z, seed);
+    if (kind === 'mast' && data.scale[i] > 60) glows.push({ x, y: y + data.scale[i] + 0.5, z, kcd: 0.05, color: [1, 0.05, 0.02], up: 1, burn: BURN.blink });
+    if (kind in WIDE_RANGE) wide.push(i);
+    else if (kind in RANGE) small.push(i);
+  }
+
+  function addLamp(i, x, y, z, seed) {
+    const variant = variantName('street_lamp', data.variant[i]);
+    const h = data.scale[i] || 5;
+    const { y: up, forward } = lampHead(variant, h);
+    const lamp = { x: x + Math.sin(data.rot[i]) * forward, y: y + up, z: z - Math.cos(data.rot[i]) * forward };
+    if (variant === 'floodlight' && !danish) return;
+    const road = variant === 'arm';
+    lamp.color = road ? (seed < 0.28 ? LAMP_COLOR.sodium : LAMP_COLOR.neutral) : LAMP_COLOR.warm;
+    lamp.kcd = variant === 'floodlight' ? 4 : road ? 0.55 + h * 0.03 : variant === 'wall' ? 0.3 : 0.42;
+    // Danish villages put part of their lamps out in the small hours
+    lamp.late = !(danish && !road && variant !== 'floodlight' && chance(x, z, 5) < 0.45);
+    lamps.push(lamp);
+    const color = [[1, 0.7, 0.4], [1, 0.84, 0.66], [1, 0.52, 0.14]][lamp.color];
+    glows.push({ x: lamp.x, y: lamp.y, z: lamp.z, kcd: lamp.kcd, color, up: road || variant === 'floodlight' ? 0.22 : 0.45, burn: lamp.late ? BURN.always : BURN.untilOne });
+  }
+
+  function addFlag(i, x, y, z, seed) {
+    const variant = variantName('flagpole', data.variant[i]);
+    const h = data.scale[i] || 8;
+    if (variant === 'bare') return;
+    const top = { x, y: y + h - 0.14, z, seed };
+    if (variant === 'pennant' || variant === 'signal') poles.push({ ...top, cloth: variant === 'signal' ? CLOTH.signal : CLOTH.pennant, length: h * 0.42, height: Math.min(0.34, h * 0.035) * (variant === 'signal' ? 3 : 1) });
+    else if (variant === 'national_flag') {
+      // the flag is a fifth of the pole high; at sunset it is taken in, a pennant may stay
+      const height = h * (danish ? 0.2 : 0.17);
+      poles.push({ ...top, cloth: danish ? CLOTH.dannebrog : CLOTH.german, length: (height * (danish ? 37 : 5)) / (danish ? 28 : 3), height, lowered: danish });
+    } else poles.push({ ...top, cloth: CLOTH.banner, length: 1.2, height: Math.min(3.4, h * 0.4) });
+  }
+
+  // --- lines: cut into pieces; overhead lines go their own way
+  const pieces = [];
+  const wires = [];
+  for (let l = 0; l < meta.lines; l++) {
+    const kind = meta.lineKinds[data.lKind[l]];
+    const variant = variantName(kind, data.lVariant[l]);
+    const first = data.lFirst[l];
+    const n = data.lCount[l];
+    if (kind === 'power_line') {
+      wires.push({ variant, points: Array.from({ length: n }, (_, k) => [data.lx[first + k], data.ly[first + k], data.lz[first + k]]) });
+      continue;
+    }
+    const seed = chance(data.lx[first], data.lz[first], 2);
+    let run = 0;
+    for (let k = first; k + 1 < first + n; k++) {
+      const [x0, y0, z0, x1, y1, z1] = [data.lx[k], data.ly[k], data.lz[k], data.lx[k + 1], data.ly[k + 1], data.lz[k + 1]];
+      const length = Math.hypot(x1 - x0, z1 - z0);
+      const parts = Math.max(1, Math.ceil(length / (PIECE[kind] ?? PIECE.other)));
+      for (let p = 0; p < parts; p++) {
+        const a = p / parts;
+        const b = (p + 1) / parts;
+        pieces.push({
+          kind, variant, height: data.lHeight[l] || 1, seed, run: run + length * a,
+          from: p > 0 ? JOINT.cut : k > first ? JOINT.bend : JOINT.end, to: p + 1 < parts ? JOINT.cut : k + 2 < first + n ? JOINT.bend : JOINT.end,
+          ax: x0 + (x1 - x0) * a, ay: y0 + (y1 - y0) * a, az: z0 + (z1 - z0) * a, bx: x0 + (x1 - x0) * b, by: y0 + (y1 - y0) * b, bz: z0 + (z1 - z0) * b,
+        });
+      }
+      run += length;
+    }
+  }
+
+  joinHedges(pieces);
+
+  // --- cells --------------------------------------------------------------------------------------------------------------------
+  const cells = new Map(); // key of the 256 m cell → { cx, cz, points[16], pieces[16] }
+  const file = (x, z, name, item) => {
+    const cx = Math.floor(x / LARGE);
+    const cz = Math.floor(z / LARGE);
+    const key = `${cx},${cz}`;
+    let cell = cells.get(key);
+    if (!cell) cells.set(key, (cell = { points: [], pieces: [] }));
+    const sub = Math.floor((x - cx * LARGE) / SMALL) + PER * Math.floor((z - cz * LARGE) / SMALL);
+    (cell[name][sub] ??= []).push(item);
+  };
+  for (const i of [...small, ...wide]) file(data.x[i], data.z[i], 'points', i);
+  for (const p of pieces) file((p.ax + p.bx) / 2, (p.az + p.bz) / 2, 'pieces', p);
+  const wideCells = new Map();
+  for (const i of wide) {
+    const key = `${Math.floor(data.x[i] / WIDE)},${Math.floor(data.z[i] / WIDE)}`;
+    if (!wideCells.has(key)) wideCells.set(key, []);
+    wideCells.get(key).push(i);
+  }
+
+  /** Christmas trees stand from late November to the 6th of January; parasols come out in the warm half of the year. */
+  function season() {
+    const day = env.dayOfYear.value;
+    return (day > 330 || day < 7 ? 1 : 0) + (day > 105 && day < 290 ? 2 : 0);
+  }
+  let seasonWas = season();
+
+  const rangeOf = (kind) => WIDE_RANGE[kind] ?? RANGE[kind] * Math.max(0.6, share);
+
+  function placePoint(i, ox, oz, tier) {
+    const kind = kindName(i);
+    const variant = variantName(kind, data.variant[i]);
+    if (kind === 'christmas_tree' && !(seasonWas & 1)) return;
+    if (kind === 'table_set' && !(seasonWas & 2)) return;
+    const large = kind in WIDE_RANGE;
+    const far = tier === TIER.far && !large;
+    if ((far && kind === 'manhole') || (large && tier === TIER.near)) return;
+    const [x, y, z] = [data.x[i], data.y[i], data.z[i]];
+    const seed = chance(x, z);
+    const size = data.scale[i] || 1;
+    const label = data.label[i] >= 0 ? meta.labels[data.label[i]] : '';
+    let slot = null;
+    if (tier === TIER.near && kind === 'traffic_sign') slot = lettering(variant, label);
+    const detail = tier === TIER.near || (large && tier === TIER.far) ? 1 : 0;
+    const found = models.get(kind, variant, size, seed, detail, slot ?? blank(variant), slot ? `${variant}|${label}` : '');
+    if (!found) return;
+    const { scale } = found;
+    const range = large && tier === TIER.far ? look.detail.value : rangeOf(kind);
+    const dark = kind === 'street_lamp' ? (variant === 'floodlight' && !danish ? 0.3 : danish && variant !== 'arm' && variant !== 'floodlight' && chance(x, z, 5) < 0.45 ? 1 : 0) : 0;
+    const float = (kind === 'boat' && variant !== 'yacht_ashore') || kind === 'buoy' ? AFLOAT : 0;
+    batch.add(found.template, { x: x - ox, y, z: z - oz, rot: data.rot[i], scale, range, seed, tint: 0.9 + chance(x, z, 3) * 0.2, sway: dark, tier: (large && tier === TIER.far ? TIER.all : tier) + (danish ? float : 0) });
+  }
+
+  /** Lettering of a sign close by: function k → cell of the texture. */
+  function lettering(variant, label) {
+    const style = { street_name: 'street', town: 'town', bus_stop: 'stop', speed_limit: 'limit', canal_notice: 'canal' }[variant];
+    if (!style || !label) return null;
+    const rows = label.split('\n');
+    return (k) => signs.slot(style, rows[k] ?? rows[0]);
+  }
+  /** The same signs from afar or without a text: a plain plate in the right colour. */
+  function blank(variant) {
+    const cell = signs.plain(variant);
+    return () => cell;
+  }
+
+  // --- meshes ----------------------------------------------------------------------------------------------------------------------
+  const live = { near: new Map(), far: new Map(), wide: new Map() };
+  const stats = { near: 0, far: 0, wide: 0, triangles: 0, lamps: lamps.length };
+
+  function mesh(ox, oz, size) {
+    if (!batch.count) return null;
+    const n = batch.count;
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(batch.position.slice(0, n * 3), 3));
+    geometry.setAttribute('propUv', new THREE.BufferAttribute(batch.uv.slice(0, n * 2), 2));
+    geometry.setAttribute('normal', new THREE.BufferAttribute(batch.normal.slice(0, n * 4), 4, true));
+    geometry.setAttribute('propColor', new THREE.BufferAttribute(batch.color.slice(0, n * 4), 4, true));
+    geometry.setAttribute('propInfo', new THREE.BufferAttribute(batch.info.slice(0, n * 4), 4, true));
+    const index = batch.index.subarray(0, batch.indices);
+    geometry.setIndex(new THREE.BufferAttribute(n < 65536 ? Uint16Array.from(index) : Uint32Array.from(index), 1));
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(size / 2, (batch.low + batch.high) / 2, size / 2), Math.hypot(size / 2 + 12, size / 2 + 12, (batch.high - batch.low) / 2 + 3));
+    const m = new THREE.Mesh(geometry, look.material);
+    m.name = 'street furniture';
+    m.receiveShadow = true;
+    m.position.set(ox, 0, oz);
+    m.updateMatrix();
+    m.matrixAutoUpdate = false;
+    world.add(m);
+    return m;
+  }
+
+  /** Fill the batch with a cell, pausing after each thing; the last step returns the mesh. */
+  const builders = {
+    * near(cx, cz) {
+      const cell = cells.get(`${Math.floor(cx / PER)},${Math.floor(cz / PER)}`);
+      const sub = (((cx % PER) + PER) % PER) + PER * (((cz % PER) + PER) % PER);
+      const [ox, oz] = [cx * SMALL, cz * SMALL];
+      for (const i of cell?.points[sub] ?? []) yield placePoint(i, ox, oz, TIER.near);
+      for (const p of cell?.pieces[sub] ?? []) yield buildPiece(batch, p, ox, oz, TIER.near);
+      return mesh(ox, oz, SMALL);
+    },
+    * far(cx, cz) {
+      const cell = cells.get(`${cx},${cz}`);
+      const [ox, oz] = [cx * LARGE, cz * LARGE];
+      const things = (cell?.points ?? []).flat().map((i) => [kindName(i) in WIDE_RANGE ? look.detail.value : rangeOf(kindName(i)), i]);
+      for (const p of (cell?.pieces ?? []).flat()) things.push([LINE_RANGE[p.kind], p]);
+      // what is seen from farthest comes first: from there only the beginning of the index is drawn
+      things.sort((a, b) => b[0] - a[0]);
+      const marks = [];
+      for (const [range, thing] of things) {
+        yield typeof thing === 'number' ? placePoint(thing, ox, oz, TIER.far) : buildPiece(batch, thing, ox, oz, TIER.far);
+        if (marks.at(-1)?.[0] === range) marks.at(-1)[1] = batch.indices;
+        else marks.push([range, batch.indices]);
+      }
+      const m = mesh(ox, oz, LARGE);
+      if (m) m.userData.marks = marks;
+      return m;
+    },
+    * wide(cx, cz) {
+      const [ox, oz] = [cx * WIDE, cz * WIDE];
+      for (const i of wideCells.get(`${cx},${cz}`) ?? []) yield placePoint(i, ox, oz, TIER.beyond);
+      return mesh(ox, oz, WIDE);
+    },
+  };
+
+  const away = (eye, cx, cz, size) => Math.hypot(Math.max(0, Math.abs(eye.x - (cx + 0.5) * size) - size / 2), Math.max(0, Math.abs(eye.z - (cz + 0.5) * size) - size / 2));
+  let waiting = false;
+  let work = null; // the cell under construction
+
+  /** Builds the nearest missing cell of a tier (returns true), drops those left behind. */
+  function stream(tier, eye, height, size, reach, keep) {
+    const map = live[tier];
+    const flat = Math.sqrt(Math.max(0, reach * reach - height * height));
+    let best = null;
+    let nearest = Infinity;
+    if (height < reach) {
+      const n = Math.ceil(flat / size);
+      const ex = Math.floor(eye.x / size);
+      const ez = Math.floor(eye.z / size);
+      for (let dz = -n; dz <= n; dz++) {
+        for (let dx = -n; dx <= n; dx++) {
+          const d = away(eye, ex + dx, ez + dz, size);
+          if (d >= flat || d >= nearest) continue;
+          const key = (ex + dx) * 100003 + ez + dz;
+          if (map.has(key)) continue;
+          nearest = d;
+          best = [key, ex + dx, ez + dz];
+        }
+      }
+    }
+    for (const [key, cell] of map) {
+      const d = away(eye, cell.cx, cell.cz, size);
+      if (cell.mesh) {
+        cell.mesh.visible = d < flat;
+        cell.mesh.castShadow = d < SHADOW[tier];
+        const { marks } = cell.mesh.userData;
+        if (marks) cell.mesh.geometry.setDrawRange(0, marks.findLast((mark) => mark[0] > Math.hypot(d, height))?.[1] ?? 0);
+      }
+      if (d > flat + keep || height > reach + keep) drop(map, key);
+    }
+    if (!best) return false;
+    batch.clear();
+    work = { map, key: best[0], cell: { cx: best[1], cz: best[2], mesh: null }, steps: builders[tier](best[1], best[2]) };
+    return true;
+  }
+
+  /** Goes on with the cell under construction until `until` (ms); → false when it is done. */
+  function build(until) {
+    do {
+      const { done, value } = work.steps.next();
+      if (done) {
+        work.cell.mesh = value;
+        work.map.set(work.key, work.cell);
+        work = null;
+        return false;
+      }
+    } while (performance.now() < until);
+    return true;
+  }
+
+  function drop(map, key) {
+    const { mesh: m } = map.get(key);
+    if (m) {
+      world.remove(m);
+      m.geometry.dispose();
+    }
+    map.delete(key);
+  }
+  function clear() {
+    work = null;
+    for (const map of Object.values(live)) for (const key of [...map.keys()]) drop(map, key);
+  }
+
+  // --- things that move or shine
+  const flags = createFlags(ctx, poles);
+  const rotors = createTurbines(ctx, turbines);
+  const lines = createWires(ctx, wires);
+  for (const b of rotors?.beacons ?? []) glows.push({ ...b, kcd: 0.1, color: [1, 0.05, 0.02], up: 1, burn: BURN.blink });
+  const glow = createGlow(ctx);
+  glow.set(glows);
+  let late = null;
+  function lampHours() {
+    const minutes = env.localMinutes.value;
+    const now = minutes > 60 && minutes < 300;
+    if (now === late) return;
+    late = now;
+    ctx.lamps.set('street', now ? lamps.filter((l) => l.late) : lamps);
+  }
+
+  return {
+    stats, material: look.material, lamps,
+    get idle() { return !waiting; },
+    update(tick) {
+      const { eye, anchor, agl } = tick;
+      lampHours();
+      look.update(eye, anchor);
+      const height = Math.max(0, agl);
+      if (!ctx.state.hero) {
+        if (live.wide.size) clear();
+        waiting = false;
+      } else {
+        const now = season();
+        if (now !== seasonWas) {
+          seasonWas = now;
+          clear();
+        }
+        const near = look.near.value + 8;
+        const reach = REACH * Math.max(0.6, share);
+        const until = performance.now() + (ctx.state.fast ? 40 : BUDGET);
+        do {
+          waiting = Boolean(work) || stream('near', eye, height, SMALL, near, SMALL) || stream('far', eye, height, LARGE, reach, LARGE) || stream('wide', eye, height, WIDE, WIDE_REACH, WIDE);
+          if (!waiting || build(until)) break;
+        } while (performance.now() < until);
+      }
+      flags?.update(tick);
+      rotors?.update(tick);
+      lines.update(tick);
+      glow.update(tick);
+      stats.near = live.near.size;
+      stats.far = live.far.size;
+      stats.wide = live.wide.size;
+      stats.triangles = 0;
+      for (const map of Object.values(live)) for (const cell of map.values()) {
+        if (cell.mesh?.visible) stats.triangles += Math.min(cell.mesh.geometry.index.count, cell.mesh.geometry.drawRange.count) / 3;
+      }
+    },
+    setQuality(q) {
+      share = q.props;
+      look.setQuality(q);
+      clear();
+    },
+    dispose() {
+      clear();
+      ctx.lamps.set('street', null);
+      for (const part of [flags, rotors, lines, glow, look, signs]) part?.dispose();
+    },
+  };
 }
