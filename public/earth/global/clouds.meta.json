@@ -1,0 +1,20 @@
+{
+ "product": [
+  "global/clouds.webp"
+ ],
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "NASA Blue Marble: Clouds",
+   "licence": "public domain",
+   "attribution": "NASA Goddard Space Flight Center (Reto Stöckli)",
+   "date": "2002"
+  }
+ ],
+ "stats": {
+  "value": "opacity, linear",
+  "bytes": {
+   "clouds.webp": 1783176
+  }
+ }
+}

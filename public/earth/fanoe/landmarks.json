@@ -1,0 +1,50 @@
+[
+ {
+  "id": "sonderho_mill",
+  "name": {
+   "en": "Sønderho Mill",
+   "de": "Mühle von Sønderho"
+  },
+  "x": 3707.091,
+  "y": 7.911,
+  "z": 5058.978,
+  "rot": 0,
+  "model": "sonderho_mill",
+  "info": {
+   "en": "Dutch gallery mill of 1895 on the dune where a post mill had burnt down a year before.",
+   "de": "Galerieholländer von 1895 auf der Düne, auf der ein Jahr zuvor die Bockwindmühle abgebrannt war."
+  }
+ },
+ {
+  "id": "sonderho",
+  "name": {
+   "en": "Sønderho Church",
+   "de": "Kirche von Sønderho"
+  },
+  "x": 3912.504,
+  "y": 1.963,
+  "z": 5599.081,
+  "rot": 0,
+  "model": "sonderho",
+  "info": {
+   "en": "Whitewashed church of 1782 without a tower. More model ships hang in it than in any other Danish church.",
+   "de": "Weiß gekalkte Kirche von 1782 ohne Turm. In keiner anderen Kirche Dänemarks hängen so viele Schiffsmodelle."
+  }
+ },
+ {
+  "id": "nordby",
+  "name": {
+   "en": "Nordby Church",
+   "de": "Kirche von Nordby"
+  },
+  "x": -479.052,
+  "y": 3.148,
+  "z": -4502.153,
+  "rot": 0,
+  "model": "nordby",
+  "info": {
+   "en": "Brick church of 1786 with a hipped roof and a copper turret, built as a meeting house for 700 people.",
+   "de": "Backsteinkirche von 1786 mit Walmdach und kupfernem Dachreiter, als Saalkirche für 700 Menschen gebaut."
+  }
+ }
+]

@@ -1,0 +1,20 @@
+{
+ "sources": [
+  {
+   "name": "3D-Gebäudemodell LoD2, ALKIS, DOP10 2024, 3D-Mesh",
+   "licence": "dl-de/zero-2.0",
+   "attribution": "© Geobasis NRW",
+   "date": "2024 / 2026-10"
+  },
+  {
+   "name": "OpenStreetMap (names, shops)",
+   "licence": "ODbL 1.0",
+   "attribution": "© OpenStreetMap contributors",
+   "date": "2026-12-24"
+  }
+ ],
+ "buildings": 33197,
+ "surfaces": 284702,
+ "bytes": 6055878,
+ "chunks": 136
+}

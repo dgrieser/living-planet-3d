@@ -1,0 +1,66 @@
+[
+ {
+  "id": "andreas",
+  "name": {
+   "en": "St Andrew’s Church",
+   "de": "St.-Andreas-Kirche"
+  },
+  "x": 2.77,
+  "y": 97.699,
+  "z": 132.328,
+  "rot": 0,
+  "model": "andreas",
+  "info": {
+   "en": "Romanesque church of the 12th century, widened to a Gothic hall about 1350. Its spire is the landmark of Lübbecke.",
+   "de": "Romanische Kirche des 12. Jahrhunderts, um 1350 zur gotischen Halle erweitert. Ihr Turm ist das Wahrzeichen Lübbeckes."
+  }
+ },
+ {
+  "id": "wartturm",
+  "name": {
+   "en": "Watchtower on the Wurzelbrink",
+   "de": "Wartturm auf dem Wurzelbrink"
+  },
+  "x": -215.337,
+  "y": 317.941,
+  "z": 2206.439,
+  "rot": 0,
+  "model": "wartturm",
+  "info": {
+   "en": "Lookout of rubble stone on the 319 m high Wurzelbrink, the summit above the town.",
+   "de": "Aussichtsturm aus Bruchstein auf dem 319 m hohen Wurzelbrink, dem Gipfel über der Stadt."
+  }
+ },
+ {
+  "id": "koenigsmuehle",
+  "name": {
+   "en": "Königsmühle, Eilhausen",
+   "de": "Königsmühle Eilhausen"
+  },
+  "x": 3766.345,
+  "y": 66.792,
+  "z": -796.274,
+  "rot": 0,
+  "model": "koenigsmuehle",
+  "info": {
+   "en": "Tower mill of the 18th century, the oldest of its kind in the mill district of Minden-Lübbecke.",
+   "de": "Turmwindmühle des 18. Jahrhunderts, die älteste ihrer Art im Mühlenkreis Minden-Lübbecke."
+  }
+ },
+ {
+  "id": "struckhof",
+  "name": {
+   "en": "Struckhof windmill",
+   "de": "Windmühle Struckhof"
+  },
+  "x": 8323.113,
+  "y": 142.58,
+  "z": 3595.584,
+  "rot": 0,
+  "model": "struckhof",
+  "info": {
+   "en": "Dutch mill at Schnathorst on the Westphalian Mill Route.",
+   "de": "Holländermühle bei Schnathorst an der Westfälischen Mühlenstraße."
+  }
+ }
+]

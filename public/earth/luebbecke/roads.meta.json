@@ -1,0 +1,41 @@
+{
+ "product": "roads",
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "ALKIS vereinfacht, DGM1, DOM1",
+   "licence": "dl-de/zero-2.0",
+   "attribution": "© Geobasis NRW",
+   "date": "2026-10-12"
+  },
+  {
+   "name": "Landbedeckung NRW",
+   "licence": "dl-de/by-2.0",
+   "attribution": "Enthält modifizierte Copernicus Sentinel-2 Daten [2023], verarbeitet durch Geobasis NRW; dl-de/by-2-0 (www.govdata.de/dl-de/by-2-0); https://www.wms.nrw.de/geobasis/wms_nw_landbedeckung",
+   "date": "2023"
+  },
+  {
+   "name": "OpenStreetMap",
+   "licence": "ODbL 1.0",
+   "attribution": "© OpenStreetMap contributors",
+   "date": "2026-12-24"
+  }
+ ],
+ "stats": {
+  "kilometres": {
+   "road": 687.9,
+   "drive": 27.5,
+   "track": 337.7,
+   "path": 140.5,
+   "rail": 19.6
+  },
+  "bridges": 79,
+  "giveWayLines": 667,
+  "zebraCrossings": 94,
+  "bytes": 22338386,
+  "vertices": 3147600,
+  "triangles": 2850007,
+  "largestTriangles": 107358,
+  "chunks": 171
+ }
+}

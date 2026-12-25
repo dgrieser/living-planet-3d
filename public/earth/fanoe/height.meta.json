@@ -1,0 +1,66 @@
+{
+ "sources": [
+  {
+   "name": "Danmarks Højdemodel (DHM/Terræn, DHM/Overflade)",
+   "licence": "CC BY 4.0",
+   "attribution": "Klimadatastyrelsen",
+   "date": "2025-02-17"
+  },
+  {
+   "name": "GeoDanmark (buildings, lakes, quays) and spring orthophoto (creeks, bars)",
+   "licence": "CC BY 4.0",
+   "attribution": "GeoDanmark / Klimadatastyrelsen",
+   "date": "2026"
+  },
+  {
+   "name": "EMODnet Digital Bathymetry 2024; satellite-derived intertidal DEM, Danish Wadden Sea 2020",
+   "licence": "CC BY 4.0",
+   "attribution": "EMODnet Bathymetry Consortium",
+   "date": "2024"
+  }
+ ],
+ "files": [
+  "height.pmtiles",
+  "height-17.pmtiles"
+ ],
+ "minzoom": 13,
+ "maxzoom": 17,
+ "focus": [
+  [
+   8.385,
+   55.433,
+   8.4105,
+   55.452
+  ],
+  [
+   8.35,
+   55.4265,
+   8.385,
+   55.44
+  ],
+  [
+   8.368,
+   55.417,
+   8.402,
+   55.433
+  ],
+  [
+   8.452,
+   55.344,
+   8.482,
+   55.358
+  ],
+  [
+   8.402,
+   55.3835,
+   8.419,
+   55.392
+  ],
+  [
+   8.455,
+   55.3345,
+   8.4814,
+   55.344
+  ]
+ ]
+}

@@ -1,0 +1,191 @@
+{
+ "product": "props",
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "ALKIS vereinfacht, DGM1, DOM1",
+   "licence": "dl-de/zero-2.0",
+   "attribution": "© Geobasis NRW",
+   "date": "2026-10-12"
+  },
+  {
+   "name": "Landbedeckung NRW",
+   "licence": "dl-de/by-2.0",
+   "attribution": "Enthält modifizierte Copernicus Sentinel-2 Daten [2023], verarbeitet durch Geobasis NRW; dl-de/by-2-0 (www.govdata.de/dl-de/by-2-0); https://www.wms.nrw.de/geobasis/wms_nw_landbedeckung",
+   "date": "2023"
+  },
+  {
+   "name": "Teilschläge (LWK NRW)",
+   "licence": "dl-de/by-2.0",
+   "attribution": "Land NRW, Abrufdatum 24.12.2026",
+   "date": "2026"
+  },
+  {
+   "name": "OpenStreetMap",
+   "licence": "ODbL 1.0",
+   "attribution": "© OpenStreetMap contributors",
+   "date": "2026-12-24"
+  }
+ ],
+ "stats": {
+  "bytes": 1747542,
+  "points": {
+   "street_lamp": {
+    "count": 9818,
+    "mapped": 298
+   },
+   "bench": {
+    "count": 336,
+    "mapped": 267
+   },
+   "bin": {
+    "count": 288,
+    "mapped": 215
+   },
+   "traffic_sign": {
+    "count": 2448,
+    "mapped": 653
+   },
+   "traffic_light": {
+    "count": 267,
+    "mapped": 267
+   },
+   "bus_shelter": {
+    "count": 132,
+    "mapped": 132
+   },
+   "bollard": {
+    "count": 239,
+    "mapped": 75
+   },
+   "post_box": {
+    "count": 30,
+    "mapped": 30
+   },
+   "info_board": {
+    "count": 59,
+    "mapped": 59
+   },
+   "flagpole": {
+    "count": 5,
+    "mapped": 5
+   },
+   "mast": {
+    "count": 12,
+    "mapped": 12
+   },
+   "power_tower": {
+    "count": 62,
+    "mapped": 62
+   },
+   "power_pole": {
+    "count": 13,
+    "mapped": 13
+   },
+   "wind_turbine": {
+    "count": 139,
+    "mapped": 139
+   },
+   "statue": {
+    "count": 18,
+    "mapped": 18
+   },
+   "fountain": {
+    "count": 10,
+    "mapped": 10
+   },
+   "playground": {
+    "count": 170,
+    "mapped": 12
+   },
+   "picnic_table": {
+    "count": 15,
+    "mapped": 10
+   },
+   "manhole": {
+    "count": 17118,
+    "mapped": 32
+   },
+   "boulder": {
+    "count": 1,
+    "mapped": 1
+   },
+   "boat": {
+    "count": 9,
+    "mapped": 0
+   },
+   "table_set": {
+    "count": 67,
+    "mapped": 0
+   },
+   "christmas_tree": {
+    "count": 2,
+    "mapped": 0
+   },
+   "bicycle_stand": {
+    "count": 23,
+    "mapped": 23
+   },
+   "gravestone": {
+    "count": 11751,
+    "mapped": 0
+   },
+   "gate": {
+    "count": 163,
+    "mapped": 163
+   },
+   "hunting_stand": {
+    "count": 41,
+    "mapped": 16
+   },
+   "street_cabinet": {
+    "count": 993,
+    "mapped": 57
+   }
+  },
+  "lines": {
+   "fence_wood": {
+    "count": 7374,
+    "km": 126.0,
+    "mapped": 2
+   },
+   "fence_wire": {
+    "count": 10418,
+    "km": 239.4,
+    "mapped": 3
+   },
+   "fence_metal": {
+    "count": 6083,
+    "km": 74.4,
+    "mapped": 67
+   },
+   "wall_brick": {
+    "count": 1423,
+    "km": 15.2,
+    "mapped": 0
+   },
+   "wall_stone": {
+    "count": 2248,
+    "km": 25.4,
+    "mapped": 55
+   },
+   "hedge": {
+    "count": 31479,
+    "km": 314.2,
+    "mapped": 45
+   },
+   "power_line": {
+    "count": 13,
+    "km": 14.8,
+    "mapped": 13
+   },
+   "guard_rail": {
+    "count": 1,
+    "km": 0.1,
+    "mapped": 1
+   }
+  },
+  "lineVertices": 168507,
+  "labels": 1503
+ }
+}

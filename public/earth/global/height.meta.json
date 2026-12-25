@@ -1,0 +1,79 @@
+{
+ "product": "global/height.pmtiles",
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "GEBCO_2026 Grid (15″)",
+   "licence": "public domain",
+   "attribution": "GEBCO Compilation Group (2026) GEBCO 2026 Grid (doi:10.5285/4f68d5c7-45eb-f999-e063-7086abc036fa). Not for navigation",
+   "date": "2026-04"
+  },
+  {
+   "name": "EMODnet Digital Bathymetry (DTM 2024)",
+   "licence": "CC BY 4.0",
+   "attribution": "EMODnet Bathymetry Consortium (2024), doi:10.12770/cf51df64-56f9-4a99-b1aa-36b8d7b743a1; LAT shifted to mean sea level here",
+   "date": "2024"
+  },
+  {
+   "name": "MODIS water mask (NASA GIBS), sea flag",
+   "licence": "public domain",
+   "attribution": "NASA EOSDIS GIBS",
+   "date": "2000–2015"
+  },
+  {
+   "name": "Mapterhorn (z9)",
+   "licence": "per source, open",
+   "attribution": "Mapterhorn, mapterhorn.com/attribution",
+   "date": "2026"
+  }
+ ],
+ "stats": {
+  "bytes": 28790089,
+  "tiles": {
+   "z0": 1,
+   "z1": 4,
+   "z2": 16,
+   "z3": 64,
+   "z4": 192,
+   "z5": 512,
+   "z6": 9,
+   "z7": 36,
+   "z8": 144,
+   "z9": 420
+  },
+  "regions": [
+   {
+    "minZoom": 6,
+    "maxZoom": 8,
+    "tilesAtMinZoom": {
+     "x0": 32,
+     "x1": 34,
+     "y0": 19,
+     "y1": 21
+    },
+    "bounds": [
+     0.0,
+     48.9225,
+     16.875,
+     58.8137
+    ]
+   },
+   {
+    "minZoom": 9,
+    "maxZoom": 9,
+    "tilesAtMinZoom": {
+     "x0": 256,
+     "x1": 275,
+     "y0": 153,
+     "y1": 173
+    },
+    "bounds": [
+     0.0,
+     49.838,
+     14.0625,
+     58.4477
+    ]
+   }
+  ]
+ }
+}

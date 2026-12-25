@@ -1,0 +1,26 @@
+{
+ "sources": [
+  {
+   "name": "GeoDanmark (footprints), Danmarks Højdemodel (roofs), spring orthophoto (colours)",
+   "licence": "CC BY 4.0",
+   "attribution": "Klimadatastyrelsen",
+   "date": "2025 – 2026"
+  },
+  {
+   "name": "Bygnings- og Boligregistret (use, year, materials)",
+   "licence": "CC BY 4.0",
+   "attribution": "Vurderingsstyrelsen / Klimadatastyrelsen",
+   "date": "2026-12"
+  },
+  {
+   "name": "OpenStreetMap (names, bunkers)",
+   "licence": "ODbL 1.0",
+   "attribution": "© OpenStreetMap contributors",
+   "date": "2026-12-24"
+  }
+ ],
+ "buildings": 31801,
+ "surfaces": 521049,
+ "bytes": 10468876,
+ "chunks": 88
+}

@@ -1,0 +1,20 @@
+{
+ "product": [
+  "global/water.webp"
+ ],
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "MODIS water mask via NASA GIBS",
+   "licence": "public domain",
+   "attribution": "NASA EOSDIS GIBS",
+   "date": "2000–2015"
+  }
+ ],
+ "stats": {
+  "value": "area fraction of water (sea, lakes, rivers), linear",
+  "bytes": {
+   "water.webp": 432126
+  }
+ }
+}

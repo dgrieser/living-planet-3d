@@ -1,0 +1,21 @@
+{
+ "product": [
+  "global/moon.webp"
+ ],
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "CGI Moon Kit, LROC WAC colour",
+   "licence": "public domain",
+   "attribution": "NASA's Scientific Visualization Studio, LRO",
+   "date": "2019"
+  }
+ ],
+ "stats": {
+  "projection": "plate carrée, selenographic 0° E in the middle, east to the right",
+  "colour": "sRGB, relative",
+  "bytes": {
+   "moon.webp": 99644
+  }
+ }
+}

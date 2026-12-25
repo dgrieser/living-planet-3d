@@ -1,0 +1,41 @@
+{
+ "product": "trees",
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "Danmarks Højdemodel, GeoDanmark, spring orthophoto",
+   "licence": "CC BY 4.0",
+   "attribution": "Klimadatastyrelsen",
+   "date": "2025"
+  },
+  {
+   "name": "OpenStreetMap (single trees, hedges)",
+   "licence": "ODbL 1.0",
+   "attribution": "© OpenStreetMap contributors",
+   "date": "2026-12-24"
+  }
+ ],
+ "stats": {
+  "plants": 1157761,
+  "bytes": 8272555,
+  "species": {
+   "oak": 22284,
+   "scots_pine": 29632,
+   "birch": 35460,
+   "ash": 5983,
+   "maple": 11428,
+   "alder": 23836,
+   "lime": 1127,
+   "poplar": 6254,
+   "willow": 32070,
+   "hawthorn": 11542,
+   "mountain_pine": 400466,
+   "sitka_spruce": 60168,
+   "lodgepole_pine": 79102,
+   "broadleaf": 38199,
+   "hedge": 84436,
+   "dune_shrub": 212861,
+   "evergreen_shrub": 102913
+  }
+ }
+}

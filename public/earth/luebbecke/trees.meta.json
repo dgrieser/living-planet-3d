@@ -1,0 +1,43 @@
+{
+ "product": "trees",
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "DGM1 / DOM1, tree species, vitality loss, iDOP",
+   "licence": "dl-de/zero-2.0, dl-de/by-2.0",
+   "attribution": "© Geobasis NRW; Land NRW (Wald und Holz NRW)",
+   "date": "2022–2025"
+  },
+  {
+   "name": "OpenStreetMap (single trees, hedges)",
+   "licence": "ODbL 1.0",
+   "attribution": "© OpenStreetMap contributors",
+   "date": "2026-12-24"
+  }
+ ],
+ "stats": {
+  "plants": 1273292,
+  "bytes": 10248282,
+  "species": {
+   "beech": 132860,
+   "oak": 65637,
+   "spruce": 128154,
+   "scots_pine": 43883,
+   "larch": 44867,
+   "birch": 97419,
+   "ash": 32994,
+   "maple": 44770,
+   "alder": 51745,
+   "lime": 9562,
+   "poplar": 16953,
+   "willow": 26060,
+   "hawthorn": 131289,
+   "fruit_tree": 39854,
+   "broadleaf": 81842,
+   "douglas_fir": 18284,
+   "dead_snag": 8547,
+   "hedge": 204065,
+   "evergreen_shrub": 94507
+  }
+ }
+}

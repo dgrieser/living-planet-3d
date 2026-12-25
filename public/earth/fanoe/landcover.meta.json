@@ -1,0 +1,94 @@
+{
+ "product": "landcover",
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "GeoDanmark (buildings, roads, lakes, streams, land cover)",
+   "licence": "CC BY 4.0",
+   "attribution": "Indeholder data fra Klimadatastyrelsen, GeoDanmark",
+   "date": "2026-12"
+  },
+  {
+   "name": "GeoDanmark spring orthophoto, colour and near infrared",
+   "licence": "CC BY 4.0",
+   "attribution": "Klimadatastyrelsen",
+   "date": "2026"
+  },
+  {
+   "name": "Danmarks Højdemodel",
+   "licence": "CC BY 4.0",
+   "attribution": "Klimadatastyrelsen",
+   "date": "2025-02"
+  },
+  {
+   "name": "Marker 2026 (field parcels)",
+   "licence": "CC0",
+   "attribution": "Styrelsen for Grøn Arealomlægning og Vandmiljø",
+   "date": "2026"
+  },
+  {
+   "name": "Habitat nature types",
+   "licence": "CC BY 4.0",
+   "attribution": "Danmarks Miljøportal",
+   "date": "2026"
+  },
+  {
+   "name": "OpenStreetMap",
+   "licence": "ODbL 1.0",
+   "attribution": "© OpenStreetMap contributors",
+   "date": "2026-12-24"
+  }
+ ],
+ "stats": {
+  "bytes": 46262546,
+  "tiles": 9548,
+  "metresPerPixel": 0.3391,
+  "hectares": {
+   "sea": 8871.1,
+   "mud_flat": 2055.5,
+   "beach_wet": 1992.2,
+   "beach_dry": 921.6,
+   "dune_grey": 910.3,
+   "salt_marsh": 739.0,
+   "heath": 730.9,
+   "lawn": 672.0,
+   "forest_conifer": 671.6,
+   "building": 463.0,
+   "dune_marram": 391.1,
+   "asphalt_yard": 356.4,
+   "forest_deciduous": 299.6,
+   "bog": 273.7,
+   "meadow": 268.9,
+   "rough_grass": 225.5,
+   "asphalt_road": 210.2,
+   "dune_bare": 209.7,
+   "garden_bed": 209.0,
+   "field_grass": 202.6,
+   "lake": 141.7,
+   "scrub": 140.8,
+   "paving": 136.6,
+   "concrete": 113.7,
+   "forest_mixed": 88.4,
+   "gravel_track": 86.4,
+   "other_cereal": 63.5,
+   "stream": 44.2,
+   "reed": 43.0,
+   "dirt_path": 21.8,
+   "sports_turf": 14.2,
+   "cemetery": 13.9,
+   "quay": 10.2,
+   "rail_ballast": 7.7,
+   "other_crop": 2.9,
+   "root_crop": 1.9,
+   "cobble": 1.6,
+   "rock": 0.2
+  },
+  "water": {
+   "bytes": 7571362,
+   "vertices": 577345,
+   "triangles": 673453,
+   "lakeHa": 129.8,
+   "streamKm": 272.4
+  }
+ }
+}
