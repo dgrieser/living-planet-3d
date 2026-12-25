@@ -7,12 +7,12 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, mat4, max, min, mix, mod,
-  normalize, positionWorld, pow, reflect, saturate, select, sign, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, varying, vec2, vec3, vec4, atan,
+  normalize, positionWorld, pow, reflect, saturate, select, sign, sin, smoothstep, sqrt, step, texture, uint, uniform, uniformArray, varying, vec2, vec3, vec4, atan,
 } from 'three/tsl';
-import { CELLS_PER_PAGE, DOORS, FACES_PER_PAGE, FACES_PER_ROW, FACE_TEXELS, FINISH, FRAMES, OPENING, PAGE, SIGNS, SIGN_ROWS, UNIT } from './format.js';
+import { CELLS_PER_PAGE, DOORS, DOOR_PICTURES, FACES_PER_PAGE, FACES_PER_ROW, FACE_TEXELS, FINISH, FRAMES, OPENING, PAGE, SIGNS, SIGN_ROWS, UNIT } from './format.js';
 
 /** Scans with a laying pattern keep it; the others are shifted from place to place so that nothing repeats. */
-const PATTERNED = /brick|tiles|slate|metal|planks|panel/;
+const PATTERNED = /brick|tiles|slate|metal|planks|panel|windows|doors/;
 /** Depth of the frames behind the wall by opening (m). */
 const DEPTH = { window: 0.11, door: 0.14, garage: 0.16, gate: 0.17, shop: 0.16, french: 0.11, strip: 0.07, church: 0.26, roller: 0.14, round: 0.1, glass: 0.02 };
 
@@ -24,6 +24,8 @@ const toLinear = (c) => c.mul(c.mul(c.mul(0.305306011).add(0.682171111)).add(0.0
 const unpack = (v) => toLinear(vec3(mod(v, 256), mod(floor(v.div(256)), 256), floor(v.div(65536))).div(255));
 /** `count` bits of an integer kept in a float, from bit `shift` on. */
 const bits = (v, shift, count) => mod(floor(v.div(2 ** shift)), 2 ** count);
+/** Eight numbers below eight in one. */
+const octal = (list) => uint(list.reduce((sum, v, i) => sum + v * 8 ** i, 0));
 const is = (type, id) => abs(type.sub(id)).lessThan(0.5);
 
 /** The names over the shops, white on black. */
@@ -57,14 +59,17 @@ export function createHouseMaterials(ctx, tables) {
   const scans = ctx.materials.get('facade');
   const signs = signTexture(ctx.areaId);
   const patterned = uniformArray(scans.names.map((n) => (PATTERNED.test(n) ? 1 : 0)), 'float');
-  /** how much of the scan's own light and dark is kept: painted plaster is more even than the scanned one */
-  const smooth = uniformArray(scans.names.map((n) => (n === 'plaster_rough' ? 0.42 : n === 'plaster_smooth' ? 0.7 : 1)), 'float');
+  /** how much of the scan's own light and dark is kept: painted plaster is more even than the scanned one; 2: bricks keep their own colours */
+  const smooth = uniformArray(scans.names.map((n) => (n === 'plaster_rough' ? 0.42 : n === 'plaster_smooth' ? 0.7 : /brick_(red|dark|yellow|old)/.test(n) ? 2 : 1)), 'float');
   const frames = uniformArray(FRAMES.map(linear), 'vec3');
   const leaves = uniformArray(DOORS.map(linear), 'vec3');
   const depths = uniformArray(Array.from({ length: 16 }, (_, i) => DEPTH[Object.keys(OPENING)[i]] ?? 0), 'float');
   const rooms = uniformArray([[0.62, 0.55, 0.43], [0.55, 0.5, 0.42], [0.66, 0.62, 0.55], [0.42, 0.47, 0.4], [0.6, 0.45, 0.33], [0.5, 0.52, 0.56], [0.7, 0.66, 0.6], [0.45, 0.36, 0.3]].map((c) => new THREE.Vector3(...c)), 'vec3');
   /** colours of the lamps behind the windows */
   const bulbs = uniformArray([[1, 0.62, 0.3], [1, 0.72, 0.42], [1, 0.55, 0.24], [1, 0.84, 0.64]].map((c) => new THREE.Vector3(...c)), 'vec3');
+  /** layers with windows and doors cut out of photos of Nordby and Sønderho */
+  const photos = Object.fromEntries(['windows_framed', 'windows_small', 'windows_three', 'doors'].map((n) => [n, scans.index(n)]));
+  const hasPhotos = Object.values(photos).every((i) => i >= 0);
   const hash = (a, b = 0) => fract(sin(a.mul(127.1).add(float(b).mul(311.7))).mul(43758.5453));
 
   /** Minutes since noon … the evening goes on after midnight. */
@@ -115,15 +120,20 @@ export function createHouseMaterials(ctx, tables) {
       const p = uv.add(vec2(seed.mul(53.7), floor(seed.mul(91)).mul(0.36))).toVar();
       const s = kit.sampleScan(scans, layer, vec2(p.x, p.y.negate()), { regular: patterned.element(layer), random: kit.dither(3), dx: vec2(dx.x, dx.y.negate()), dy: vec2(dy.x, dy.y.negate()) });
       const macro = kit.noiseAt(p, 16).toVar();
+      const own = kit.selfShade(s, vec2(dot(env.lightDir, T), dot(env.lightDir, B).negate()), dot(env.lightDir, N)).toVar();
       const streaks = kit.noiseAt(vec2(p.x, p.y.mul(0.08)), 4).toVar();
       const smoothed = smooth.element(layer).toVar();
-      const color = tint.mul(mix(vec3(1), clamp(s.ratio, 0.2, 2.6), smoothed)).toVar();
+      const color = tint.mul(mix(vec3(1), clamp(s.ratio, 0.2, 2.6), min(smoothed, 1))).toVar();
+      // tinting a brick wall as a whole would dye the mortar: it takes the brightness of the tint and little of its hue
+      const grey = vec3(0.3, 0.59, 0.11);
+      const fired = s.color.mul(clamp(dot(tint, grey).div(dot(s.color.div(max(s.ratio, 1e-3)), grey)), 0.65, 1.6));
+      color.assign(mix(color, fired, select(smoothed.greaterThan(1.5), 0.72, 0)));
       const bump = s.normal.toVar();
       const roughness = s.roughness.toVar();
       const ao = s.ao.toVar();
       const height = s.height.toVar();
       const metal = float(0).toVar();
-      const direct = float(1).toVar();
+      const direct = own.toVar();
       const glow = vec3(0).toVar();
       const keepSnow = float(1).toVar();
       const normal = vec3(0).toVar();
@@ -227,13 +237,13 @@ export function createHouseMaterials(ctx, tables) {
       }).Else(() => {
         // --- roof
         const old = hash(seed, 3).toVar();
-        const north = N.z.negate().mul(0.35).add(0.1);
+        const north = N.z.negate().mul(0.2).add(0.08);
         const far = kit.noiseAt(p, 32).toVar();
         color.mulAssign(macro.b.mul(0.24).add(far.r.mul(0.24)).add(0.76));
         const flat = smoothstep(0.96, 0.99, N.y).toVar();
         color.mulAssign(mix(1, streaks.r.mul(0.5).add(0.74), flat.oneMinus().mul(0.7)));
-        const moss = smoothstep(0.62, 0.86, macro.r.mul(0.55).add(macro.b.mul(0.3)).add(north).add(old.mul(0.24)).add(height.oneMinus().mul(0.12))).mul(flat.oneMinus()).toVar();
-        color.assign(mix(color, vec3(0.05, 0.062, 0.022), moss.mul(0.6)));
+        const moss = smoothstep(0.68, 0.92, macro.r.mul(0.55).add(macro.b.mul(0.3)).add(north).add(old.mul(0.24)).add(height.oneMinus().mul(0.12))).mul(flat.oneMinus()).toVar();
+        color.assign(mix(color, vec3(0.05, 0.06, 0.026), moss.mul(0.5)));
         // water stands on flat roofs and leaves its rings
         const pond = smoothstep(0.56, 0.6, far.r).mul(flat);
         color.mulAssign(mix(1, 0.8, pond));
@@ -279,6 +289,28 @@ export function createHouseMaterials(ctx, tables) {
         const r2 = hash(a.y, 1).toVar();
         const r3 = hash(a.y, 2).toVar();
         const glassy = float(0).toVar(); // 1: the pixel is a pane
+        const behind = vec4(0).toVar(); // what a photo shows behind the pane, 1 if there is one
+        /** One of columns × rows pictures of a layer, stretched over the opening; every other one is mirrored. */
+        const picture = (index, number, columns, rows) => {
+          const mirrored = step(0.5, hash(a.y, 31)).toVar();
+          const size = half.mul(2).toVar();
+          const cells = vec2(columns, rows);
+          const u = q.x.div(size.x).add(0.5).toVar();
+          // half a pixel away from the picture next to it
+          const rim = foot.div(size).mul(0.5).min(0.5).toVar();
+          const at = clamp(vec2(mix(u, u.oneMinus(), mirrored), float(0.5).sub(q.y.div(size.y))), rim, rim.oneMinus());
+          const corner = vec2(mod(number, columns), floor(number.div(columns)));
+          const slope = (d) => vec2(d.x, d.y.negate()).div(size).div(cells);
+          const shot = scans.sample(index, at.add(corner).div(cells), [slope(dx), slope(dy)]);
+          n.assign(normalize(T.mul(shot.normal.x.mul(mirrored.mul(-2).add(1))).add(B.mul(shot.normal.y)).add(N.mul(shot.normal.z))));
+          rough.assign(shot.roughness);
+          glassy.assign(shot.height);
+          shadeAo.assign(0.95);
+          behind.assign(vec4(shot.color, 1));
+          return shot.color;
+        };
+        /** The blue paint of the photo in another colour. */
+        const repaint = (shot, paint) => mix(shot, paint.mul(clamp(shot.b.div(0.17), 0.12, 1.5)), saturate(shot.b.sub(shot.r.mul(1.7)).sub(0.004).mul(40)).mul(glassy.oneMinus()));
         const pane = vec2(0).toVar(); // which one
 
         If(reveal, () => {
@@ -343,6 +375,13 @@ export function createHouseMaterials(ctx, tables) {
           c.assign(mix(c, frame.mul(0.92), casing));
           glassy.mulAssign(casing.oneMinus().mul(handle.oneMinus()));
           shadeAo.assign(0.88);
+          if (hasPhotos) {
+            If(is(kind, 1), () => {
+              const table = select(two.or(hash(a.y, 33).greaterThan(0.72)), octal(DOOR_PICTURES.double), octal(DOOR_PICTURES.single));
+              shine.assign(0);
+              c.assign(picture(photos.doors, float(table.shiftRight(uint(bits(b.w, 5, 3).add(0.1)).mul(uint(3))).bitAnd(uint(7))), 4, 2));
+            });
+          }
         }).ElseIf(is(type, OPENING.solar), () => {
           const g = vec2(mod(q.x.add(hw), 1.05), mod(q.y.add(hh), 1.74)).toVar();
           const rim = min(min(g.x, float(1.05).sub(g.x)), min(g.y, float(1.74).sub(g.y))).toVar();
@@ -386,6 +425,16 @@ export function createHouseMaterials(ctx, tables) {
           shadeAo.assign(smoothstep(0, 0.09, outer).mul(0.25).add(0.75));
           glassy.assign(bars.oneMinus());
           pane.assign(vec2(k, isTop));
+          if (hasPhotos) {
+            // casements with bars: the old houses
+            If(is(type, OPENING.window).and(isWall).and(is(count, 2)).and(withTop.add(cross0).greaterThan(0.5)), () => {
+              const white = bits(b.w, 0, 3).lessThan(0.5).toVar();
+              const framed = white.not().or(hash(seed, 21).lessThan(0.35)).toVar();
+              const index = select(withTop.greaterThan(0.5), photos.windows_three, select(framed, photos.windows_framed, photos.windows_small));
+              const shot = picture(index, floor(hash(a.y, 32).mul(3.99)), 2, 2).toVar();
+              c.assign(repaint(shot, frame));
+            });
+          }
 
           // --- roller shutter
           const shutterOn = bits(variant, 5, 1).mul(select(is(type, OPENING.window).or(is(type, OPENING.french)), 1, 0));
@@ -448,8 +497,9 @@ export function createHouseMaterials(ctx, tables) {
           const inside = mix(mix(room.mul(depthFade), cloth.mul(0.42), net), mix(vec3(0.02, 0.045, 0.012), vec3(0.2, 0.08, 0.04), step(at.y, 0.11)), plant).toVar();
           inside.assign(select(isRoof, mix(vec3(0.03, 0.035, 0.04), vec3(0.4), step(1.5, hang).mul(0.8)), inside));
           inside.assign(select(is(type, OPENING.glass), vec3(0.16, 0.19, 0.16), inside));
+          inside.assign(mix(inside, behind.rgb, behind.a));
           // reflectance of double glazing, and how to split it between the diffuse and the mirror term
-          const spec = float(0.12);
+          const spec = mix(0.12, 0.05, behind.a).toVar(); // photos have some of the mirror image in them
           const dull = inside.g;
           const share = dull.div(dull.add(spec)).toVar();
           const base = inside.div(max(share, 0.02)).toVar();
@@ -507,7 +557,7 @@ export function createHouseMaterials(ctx, tables) {
         normal.assign(normalize(mix(normal, n, cover)));
         ao.assign(mix(ao, shadeAo, cover));
         glow.assign(light.mul(cover));
-        direct.assign(mix(1, lit, cover));
+        direct.assign(mix(own, lit, cover));
         keepSnow.assign(select(isWall, 1, mix(1, 0.15, cover)));
       });
 

@@ -29,6 +29,12 @@ export const FACE_FLAG = Object.freeze({ timber: 1, quoins: 2, belt: 4 });
 export const FRAMES = ['#e9e9e4', '#5b3a24', '#33373a', '#2f5a3c', '#2d4f77', '#8c2f26', '#9a9d9c', '#ded6bd'];
 export const DOORS = ['#e4e4df', '#4a2d1c', '#2e3234', '#23503a', '#27466b', '#7d2620', '#8b8f90', '#8a5a33'];
 
+/**
+ * Pictures in the layer 'doors' (four columns, two rows) by the paint of the leaf (index into DOORS): one leaf, two leaves.
+ * 0 blue · 1 brown · 2 blue, two leaves · 3 white, glazed · 4 black, two leaves · 5 oak, glazed · 6 green · 7 green, two leaves
+ */
+export const DOOR_PICTURES = Object.freeze({ single: [3, 1, 4, 6, 0, 1, 4, 5], double: [3, 4, 4, 7, 2, 4, 4, 4] });
+
 /** Surfaces of the details besides the scanned layers (which count from 0). */
 export const FINISH = Object.freeze({ matt: 40, metal: 41, glass: 42, gloss: 43, cloth: 44, lamp: 45, sign: 46, text: 47 });
 

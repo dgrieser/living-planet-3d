@@ -261,7 +261,7 @@ export function createDetails(layers) {
       if (own.layer === 'thatch') {
         capped.push(e);
         // the ridge of turf or heather, held by crossed oak sticks
-        paint(mesh, look.fanoe ? [66, 63, 44] : [104, 92, 70], 'thatch');
+        paint(mesh, look.fanoe ? [74, 68, 46] : [104, 92, 70], look.fanoe ? 'thatch_moss' : 'thatch');
         // fall of the roof on both sides, measured where the cap ends, beyond such a strip
         const drop = [1, -1].map((down) => {
           const planes = [roof, e.other].map((r) => (dot(r.n, side) * down) / Math.max(0.1, r.n[1]));

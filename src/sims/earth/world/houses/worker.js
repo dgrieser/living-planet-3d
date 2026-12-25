@@ -3,6 +3,7 @@ import { loadBundle } from '../../core/bundle.js';
 import { CHUNK, DETAIL_CELL, OPENING } from './format.js';
 import { STYLE, createFootprints, estimateGround, insideRing, randomOf, readBuildings } from './parse.js';
 import { mend } from './mend.js';
+import { known } from './known.js';
 import { lookOf, roofLook } from './look.js';
 import { planFacades, writeCell } from './facade.js';
 import { buildArch, planArch } from './arch.js';
@@ -57,14 +58,17 @@ async function planChunk({ key, base, area, skip }) {
   const [bundle, toRoad] = await Promise.all([loadBundle(`${base}buildings/${key}.bin.gz`), loadRoads(`${base}roads/${key}.bin.gz`)]);
   if (!bundle) return null;
   const buildings = readBuildings(bundle);
+  const [cx, cz] = key.split('_').map(Number);
   const footprints = createFootprints(buildings);
   estimateGround(buildings);
   for (const b of buildings) mend(b, footprints);
   for (const b of buildings) {
-    b.hidden = (b.flags & 16) !== 0 && skip.includes(b.name);
+    const own = known(area, b.x + cx * CHUNK, b.z + cz * CHUNK);
+    b.hidden = own?.hidden || ((b.flags & 16) !== 0 && skip.includes(b.name));
     if (b.hidden) continue;
     const rnd = randomOf(b.seed * 977 + b.id);
-    const look = lookOf(b, rnd, area === 'fanoe');
+    if (own) b.style = own.style;
+    const look = lookOf(b, rnd, area === 'fanoe', own);
     b.look = look;
     analyseRoofs(b, look, footprints);
     planFacades(b, look, rnd, footprints, toRoad);
@@ -128,14 +132,22 @@ function buildShell({ buildings, footprints }) {
     for (const i of triangulate([f.ring])) mesh.index.push(first + i);
   };
 
-  /** Lets shapes in the coordinates of a building be drawn into the shell; `paint` sets the face they belong to. */
+  /** Lets shapes in the coordinates of a building be drawn into the shell; `paint` sets the face they belong to, with an opening in a bay of `width`. */
   const inside = (b) => ({
     id: 0,
     index: mesh.index,
     get count() { return mesh.count; },
     vertex(x, y, z, u, v, n) { return mesh.vertex(x + b.x, y + b.y, z + b.z, u, v, n, this.id); },
     quad: Mesh.prototype.quad,
-    paint: (target, tint, layer) => { target.id = face({ layer, tint, seed: b.seed & 255 }); },
+    paint: (target, tint, layer, opening = null, width = 0) => {
+      let grid = null;
+      if (opening) {
+        const cellsOf = new Uint8Array(8);
+        writeCell(cellsOf, 0, b.seed & 255, opening);
+        grid = { bw: width, fh: 60, u0: 0, v0: 0, h0: 60, bays: 1, rows: 1, cells: cellsOf };
+      }
+      target.id = face({ layer, tint, seed: b.seed & 255, grid });
+    },
   });
 
   for (const b of buildings) {
@@ -161,7 +173,7 @@ function buildShell({ buildings, footprints }) {
     }
     for (const roof of b.roofs) {
       const own = roofLook(b, roof);
-      const id = face({ ...own, seed: b.seed & 255, grid: roof.grid, width: 0 });
+      const id = face({ ...own, layer: own.scan ?? own.layer, seed: b.seed & 255, grid: roof.grid, width: 0 });
       if (roof.pieces) {
         // the holes go with the piece they lie in
         const free = new Set(roof.holes);
@@ -188,7 +200,10 @@ function buildShell({ buildings, footprints }) {
         grid = { bw: w, fh: 60, u0: 0, v0: 0, h0: 60, bays: 1, rows: 1, cells: cellsOf };
       }
       if (part.wall) flat(b, part.points, { ...part.face, grid });
-      else flat(b, part.points, part.lid ? { layer: 'bitumen', tint: [92, 92, 92] } : roofLook(b, part.roof));
+      else {
+        const own = part.lid ? { layer: 'bitumen', tint: [92, 92, 92] } : roofLook(b, part.roof);
+        flat(b, part.points, { ...own, layer: own.scan ?? own.layer });
+      }
     }
   }
   const geometry = mesh.finish();

@@ -71,7 +71,7 @@ export function planFacades(b, look, rnd, footprints, toRoad) {
   const s = b.style;
   const tall = s === STYLE.hall || s === STYLE.church || s === STYLE.barn;
   const front = findFront(b, footprints, toRoad);
-  const shopFront = s === STYLE.shop || ((s === STYLE.oldTown || s === STYLE.timber || (b.use === 1100 && b.floors > 1)) && b.use !== 1000 && (b.use !== 9998 || front?.street) && rnd() < 0.72);
+  const shopFront = look.shops && (s === STYLE.shop || ((s === STYLE.oldTown || s === STYLE.timber || (b.use === 1100 && b.floors > 1)) && b.use !== 1000 && (b.use !== 9998 || front?.street) && rnd() < 0.72));
   const foot = front?.point(front.width / 2, 0) ?? [0, 0, 0];
   const base = clamp(b.ground(foot[0], foot[2]) + (shopFront ? 0.08 : look.base), 0.05, 2.6);
   const height = Math.max(2, b.eave - base);

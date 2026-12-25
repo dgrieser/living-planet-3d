@@ -46,7 +46,8 @@ function paintOf(c, rnd) {
 
 const WALLS = ['plaster_rough', 'brick_red', 'brick_yellow', 'plaster_smooth', 'wood_planks', 'concrete_panel', 'metal_corrugated', 'stone_wall', 'plaster_smooth', 'brick_white'];
 
-export function lookOf(b, rnd, fanoe) {
+/** @param {object} [known] what is known about this very house (known.js) */
+export function lookOf(b, rnd, fanoe, known = null) {
   const main = b.roofs.reduce((best, r) => (r.area > (best?.area ?? 0) ? r : best), null);
   const pitch = main ? (Math.acos(Math.min(1, main.n[1])) * 180) / Math.PI : 0;
   const year = guessYear(b, rnd, pitch);
@@ -76,7 +77,12 @@ export function lookOf(b, rnd, fanoe) {
     } else {
       const l = luma(tint);
       tint = scale(mix([l * 1.32, l * 0.9, l * 0.78], tint, 0.45), 0.86 + rnd() * 0.24);
+      if (layer === 'brick_red' && rnd() < 0.65) layer = 'brick_old';
     }
+  }
+  if (known) {
+    ({ layer, tint } = known);
+    brick = layer.startsWith('brick');
   }
   let flags = 0;
   const timbered = b.wallMat === 3 || s === STYLE.timber || (!fanoe && !brick && (s === STYLE.oldTown || s === STYLE.farm) && rnd() < 0.09);
@@ -97,6 +103,10 @@ export function lookOf(b, rnd, fanoe) {
     if (rnd() < 0.3) flags |= FACE_FLAG.belt;
     if (rnd() < 0.14) flags |= FACE_FLAG.quoins;
     tint2 = mix(tint, luma(tint) > 170 ? [150, 143, 132] : [232, 228, 218], 0.75);
+  }
+  if (known?.belt) {
+    flags = FACE_FLAG.belt;
+    tint2 = known.belt;
   }
   if (s === STYLE.skipper) tint2 = [58, 54, 50];
   if (s === STYLE.summer) tint2 = [70, 66, 62];
@@ -165,6 +175,7 @@ export function lookOf(b, rnd, fanoe) {
     w.shutter = false;
     if (house && s !== STYLE.skipper) w.lintel = layer === 'brick_white' ? LINTEL.none : soldier;
   }
+  Object.assign(w, known?.window);
 
   // --- roof
   const roof = { overhang: 0.42, verge: 0.18, thickness: 0.2, gutter: true, board: [232, 224, 212] };
@@ -180,23 +191,32 @@ export function lookOf(b, rnd, fanoe) {
   if (b.roofMat === 4) Object.assign(roof, { overhang: 0.4, verge: 0.22, thickness: 0.34, gutter: false });
   if (rnd() < 0.35) roof.board = pick(rnd, [[[92, 62, 42], 1], [[62, 58, 55], 1], [[120, 88, 60], 1]]);
 
+  if (known?.board) roof.board = known.board;
+  roof.tint = known?.roof ?? null;
+
   // indices into DOORS (format.js)
   const doors = fanoe ? [[0, 3], [3, 4], [4, 3], [5, 1.4], [7, 1.5], [1, 1]] : [[0, 4], [1, 2.4], [2, 2], [3, 0.8], [5, 0.5], [7, 1.8], [6, 1]];
   return {
-    year, pitch, main, brick, old, house, timbered, fanoe, layer, tint, tint2, flags, gable, window: w, base, roof,
-    door: pick(rnd, doors), doorKind: old ? 1 : rnd() < 0.7 ? 0 : 1, garage: pick(rnd, [[0, 7], [6, 1.5], [2, 1.2], [1, 1.6], [7, 1]]), wood: pick(rnd, [[3, 3], [1, 3], [7, 2], [5, 1.4]]),
+    shops: known?.shops !== false, year, pitch, main, brick, old, house, timbered, fanoe, layer, tint, tint2, flags, gable, window: w, base, roof,
+    door: pick(rnd, doors), doorKind: old || rnd() < (fanoe ? 0.7 : 0.3) ? 1 : 0, garage: pick(rnd, [[0, 7], [6, 1.5], [2, 1.2], [1, 1.6], [7, 1]]), wood: pick(rnd, [[3, 3], [1, 3], [7, 2], [5, 1.4]]),
     plinth: s === STYLE.garage || s === STYLE.hall || s === STYLE.summer || s === STYLE.barn ? 0.1 : base * 0.9,
-    chimney: !b.chimneys && (b.flags & 8) !== 0 && pitch > 12,
+    chimney: known?.chimney !== false && !b.chimneys && (b.flags & 8) !== 0 && pitch > 12,
   };
 }
 
 const ROOFS = ['roof_tiles', 'slate', 'bitumen', 'metal_corrugated', 'thatch', 'bitumen', 'bitumen', 'bitumen'];
 
-/** Material layer and colour of a roof surface. */
+/** Clay tiles by the redness of the aerial photo: weathered ones to new ones. */
+const CLAY = [[146, 80, 58], [198, 98, 58]];
+
+/**
+ * Material layer and colour of a roof surface; `scan` is the picture to draw it with where a layer has several.
+ */
 export function roofLook(b, face) {
-  const c = face.color ?? [96, 84, 78];
+  const c = b.look?.roof?.tint ?? face.color ?? [96, 84, 78];
   const red = c[0] / Math.max(1, c[2]);
-  const layer = ROOFS[b.roofMat] ?? ROOFS[0];
+  // the register calls many a red roof slate; there is no red slate here
+  const layer = b.roofMat === 1 && red > 1.6 ? 'roof_tiles' : ROOFS[b.roofMat] ?? ROOFS[0];
   // haze and the shade between the tiles take the saturation out of the photo
   const l = luma(c);
   const cold = Math.max(c[1], c[2]) > c[0] * 1.2;
@@ -209,8 +229,13 @@ export function roofLook(b, face) {
   if (red > 1.9) tint[1] = Math.max(tint[1], tint[0] * 0.43);
   // reed weathers to a warm grey-brown; the photos show it in the bluish light of the sky
   if (layer === 'thatch') {
-    const k = Math.min(1, 84 / l);
-    return { layer, tint: mix(tint, [l * 1.07, l * 0.97, l * 0.83], 0.7).map((v) => v * k) };
+    const k = Math.min(1.15, 104 / l);
+    return { layer, scan: b.seed % 5 < 3 ? 'thatch_moss' : 'thatch_grey', tint: mix(tint, [l * 1.07, l * 0.97, l * 0.83], 0.7).map((v) => v * k) };
+  }
+  // the photo mixes the tiles with the shadows between them and with the haze: at arm's length clay is far more orange
+  if (layer === 'roof_tiles' && red >= 1.28) {
+    const clay = mix(CLAY[0], CLAY[1], Math.min(1, Math.max(0, (red - 1.35) / 0.75))).map((v) => v * Math.min(1.12, Math.max(0.8, l / 100)));
+    return { layer, tint: mix(tint, clay, b.look?.fanoe ? 0.8 : 0.5) };
   }
   return { layer: layer === 'roof_tiles' && red < 1.28 ? 'roof_tiles_dark' : layer, tint };
 }

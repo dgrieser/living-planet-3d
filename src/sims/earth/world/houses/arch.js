@@ -10,9 +10,8 @@ import { DOORS, FINISH, OPENING } from './format.js';
 import { STYLE, randomOf } from './parse.js';
 import { roofLook } from './look.js';
 import { roofAt } from './roofs.js';
-import { add, box, distance, dot, sub, triangulate, tube, unit } from './mesh.js';
+import { add, box, distance, dot, sub, triangulate, unit } from './mesh.js';
 
-const UP = [0, 1, 0];
 const HALF = 1.22; // of the round gable
 const SWELL = 2.25; // half the width of the swelling in the reed
 const REED = 0.37; // its thickness
@@ -156,16 +155,15 @@ export function planArch(b, look, footprints) {
       band: pale || rnd() < 0.75 ? WHITE : look.tint,
       field: pale || (look.brick && rnd() < 0.5) ? WHITE : look.tint,
       trim: rnd() < 0.6 ? WHITE : shade(leaf, 0.9),
-      glazed: rnd() < 0.7,
       hatch: tall > 0.45 ? { from, tall, wide: 0.84, window: rnd() < 0.35 } : null,
     };
   }
   return null;
 }
 
-/** @param {(mesh, color, layer: string) => void} paint sets colour and scanned layer of the next shapes */
+/** @param {(mesh, color, layer: string, opening?, width?) => void} paint sets colour, scanned layer and door or window of the next shapes */
 export function buildArch(mesh, b, look, paint) {
-  const { wall, roof, point, floor, height, slope, reach, spring, crown, rise, depth, band, field, leaf, hatch } = b.arch;
+  const { wall, roof, point, floor, height, slope, reach, spring, crown, rise, depth, band, field, leaf, trim, hatch } = b.arch;
   const { along, n } = wall;
   const inward = n.map((v) => -v);
   const own = roofLook(b, roof);
@@ -183,7 +181,7 @@ export function buildArch(mesh, b, look, paint) {
   // --- the reed
   const X = 24;
   const S = 8;
-  paint(mesh, shade(own.tint, 0.97), 'thatch');
+  paint(mesh, shade(own.tint, 0.97), own.scan ?? 'thatch');
   const first = mesh.count;
   for (let i = 0; i <= X; i++) {
     const x = (i / X - 0.5) * 2 * SWELL;
@@ -262,55 +260,36 @@ export function buildArch(mesh, b, look, paint) {
 
   // --- door and hatch without their fittings
   const board = (w, y, h, s) => mesh.quad(point(-w / 2, y, s), point(w / 2, y, s), point(w / 2, y + h, s), point(-w / 2, y + h, s));
-  paint(mesh, leaf, 'plaster_smooth');
+  paint(mesh, trim, 'plaster_smooth', { type: OPENING.door, w: DOOR.w, h: DOOR.h, sill: 0, muntins: 1, leaf: look.door }, DOOR.w + 0.14);
   board(DOOR.w + 0.14, floor, DOOR.h + 0.07, -0.012);
   if (hatch) {
-    paint(mesh, hatch.window ? [58, 66, 72] : leaf, 'plaster_smooth');
+    if (hatch.window) paint(mesh, trim, 'plaster_smooth', { type: OPENING.window, w: hatch.wide, h: hatch.tall, sill: 0, sashes: 2, muntins: 1, frame: look.window.frame }, hatch.wide);
+    else paint(mesh, leaf, 'plaster_smooth');
     board(hatch.wide, hatch.from, hatch.tall, -0.078);
   }
 }
 
 /** @param {(mesh, color, finish) => void} paint of details.js */
 export function fitArch(mesh, b, paint) {
-  const { wall, point, floor, leaf, trim, glazed, hatch } = b.arch;
+  const { wall, point, floor, leaf, trim, hatch } = b.arch;
   const { along, n } = wall;
-  const dark = shade(leaf, 0.82);
   const block = (x, y, s, w, h, d, options) => box(mesh, point(x, y, s), along, n, w, h, d, options);
-  paint(mesh, leaf, FINISH.gloss);
-  block(0, floor, 0, DOOR.w, DOOR.h, 0.02, { skip: 'back' });
   paint(mesh, trim, FINISH.gloss);
   for (const side of [-1, 1]) block(side * (DOOR.w / 2 + 0.035), floor - 0.02, 0, 0.09, DOOR.h + 0.09, 0.075, { skip: 'back' });
   block(0, floor + DOOR.h, 0, DOOR.w + 0.16, 0.09, 0.075, { skip: 'back' });
-  for (const side of [-1, 1]) {
-    for (const [from, to] of glazed ? [[0.12, 0.62], [0.72, 1.32]] : [[0.12, 0.62], [0.72, 1.22], [1.32, 1.86]]) {
-      paint(mesh, dark, FINISH.gloss);
-      block(side * 0.235, floor + from, -0.02, 0.36, to - from, 0.008, { skip: 'back' });
-      paint(mesh, shade(leaf, 1.12), FINISH.gloss);
-      block(side * 0.235, floor + from + 0.045, -0.028, 0.27, to - from - 0.09, 0.012, { skip: 'back' });
-    }
-    if (glazed) {
-      paint(mesh, [58, 66, 72], FINISH.glass);
-      block(side * 0.235, floor + 1.42, -0.02, 0.34, 0.42, 0.006, { skip: 'back' });
-      paint(mesh, trim, FINISH.gloss);
-      block(side * 0.235, floor + 1.62, -0.024, 0.34, 0.025, 0.014, { skip: 'back' });
-    }
-  }
-  paint(mesh, [168, 140, 74], FINISH.metal);
-  tube(mesh, point(0.41, floor + 1.02, -0.03), point(0.3, floor + 1.02, -0.09), UP, n, 0.013, { sides: 5 });
   if (hatch) {
     const { from, tall, wide, window } = hatch;
     paint(mesh, trim, FINISH.gloss);
-    block(0, from - 0.06, -0.04, wide + 0.12, tall + 0.12, 0.05, { skip: 'back' });
-    for (const side of [-1, 1]) {
-      paint(mesh, window ? [58, 66, 72] : leaf, window ? FINISH.glass : FINISH.gloss);
-      block(side * (wide / 4 + 0.006), from, -0.09, wide / 2 - (window ? 0.05 : 0.012), tall, 0.012, { skip: 'back' });
-      if (window) {
-        paint(mesh, WHITE, FINISH.gloss);
-        block(side * (wide / 4), from + tall * 0.5, -0.1, wide / 2 - 0.05, 0.028, 0.012, { skip: 'back' });
-      } else {
-        paint(mesh, [44, 42, 40], FINISH.metal);
-        for (const k of [0.16, 0.8]) block(side * (wide / 4 + 0.04), from + tall * k, -0.102, wide / 2 - 0.12, 0.035, 0.008, { skip: 'back' });
-      }
+    // the window has its casements in the shell: a frame around them; shutters lie on a board
+    if (window) {
+      for (const side of [-1, 1]) block(side * (wide / 2 + 0.03), from, -0.04, 0.06, tall, 0.05, { skip: 'back' });
+      for (const y of [from - 0.06, from + tall]) block(0, y, -0.04, wide + 0.12, 0.06, 0.05, { skip: 'back' });
+    } else block(0, from - 0.06, -0.04, wide + 0.12, tall + 0.12, 0.05, { skip: 'back' });
+    for (const side of window ? [] : [-1, 1]) {
+      paint(mesh, leaf, FINISH.gloss);
+      block(side * (wide / 4 + 0.006), from, -0.09, wide / 2 - 0.012, tall, 0.012, { skip: 'back' });
+      paint(mesh, [44, 42, 40], FINISH.metal);
+      for (const k of [0.16, 0.8]) block(side * (wide / 4 + 0.04), from + tall * k, -0.102, wide / 2 - 0.12, 0.035, 0.008, { skip: 'back' });
     }
   }
   paint(mesh, [152, 148, 138], 'concrete_panel');
