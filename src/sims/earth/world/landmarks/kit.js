@@ -6,8 +6,8 @@ import * as THREE from 'three/webgpu';
 
 const { ShapeUtils, Vector2 } = THREE;
 
-/** What a face shows; `aLook.w` */
-export const KIND = Object.freeze({ scan: 0, paint: 1, glass: 2, lamp: 3, metal: 4 });
+/** What a face shows; `aLook.w`. sheet, rail = a place in a painted picture of the whole model, the second with see-through gaps */
+export const KIND = Object.freeze({ scan: 0, paint: 1, glass: 2, lamp: 3, metal: 4, sheet: 5, rail: 6 });
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

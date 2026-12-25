@@ -1,12 +1,16 @@
-/** One material for all landmarks: scanned stone, brick, slate and felt, paint, metal, leaded glass that glows in the evening, floodlight. */
+/**
+ * The material of the landmarks: scanned stone, brick, slate and felt, paint, metal, leaded glass that glows in the evening, floodlight.
+ * With a `sheet` (texture) also painted steel: RGB = albedo, alpha = glass (on railings: solid).
+ */
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, int, length, mat4, max, mix, modelWorldMatrix,
-  normalLocal, normalize, positionLocal, positionWorld, saturate, select, sin, smoothstep, step, uniform, varying, vec2, vec3, vec4,
+  Discard, Fn, If, attribute, bool, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, int, length, mat4, max, mix, modelWorldMatrix,
+  normalLocal, normalize, positionLocal, positionWorld, saturate, select, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { temporalNoise } from '../../core/noise.js';
 import { KIND } from './kit.js';
 
-export function createLandmarkMaterial(ctx) {
+export function createLandmarkMaterial(ctx, sheet = null) {
   const { env, surfaces } = ctx;
   const scans = ctx.materials.get('facade');
   const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
@@ -17,6 +21,9 @@ export function createLandmarkMaterial(ctx) {
   const uvl = varying(attribute('aUv', 'vec3'));
   const look = varying(attribute('aLook', 'vec4'));
   const local = varying(normalLocal);
+
+  /** m – size of a pixel of the sheet */
+  const SHEET_PIXEL = 1 / 80;
 
   const shade = Fn(() => {
     const n = normalize(local).toVar();
@@ -39,6 +46,7 @@ export function createLandmarkMaterial(ctx) {
     const height = float(0.5).toVar();
     const bump = vec3(0, 0, 1).toVar();
     const glow = vec3(0).toVar();
+    const own = float(1).toVar();
     const porosity = float(0.15).toVar();
     // broad stains and the streaks that rain leaves on walls
     const stains = surfaces.noiseAt(uv.add(p.mul(0.13)), 16).toVar();
@@ -47,7 +55,10 @@ export function createLandmarkMaterial(ctx) {
     If(kind.equal(KIND.scan), () => {
       const layer = int(uvl.z.add(0.5)).toVar();
       const tile = scans.tile.element(layer).toVar();
-      const s = scans.sample(layer, uv.div(tile), [dx.div(tile), dy.div(tile)]);
+      const grad = [dx.div(tile), dy.div(tile)];
+      const s = scans.sample(layer, uv.div(tile), grad);
+      const toWorld = (v) => modelWorldMatrix.mul(vec4(v, 0)).xyz;
+      own.assign(surfaces.selfShade({ ...s, lookup: { set: scans, index: layer, at: uv.div(tile), grad, tile } }, vec2(dot(env.lightDir, toWorld(right)), dot(env.lightDir, toWorld(up))), dot(env.lightDir, toWorld(n))));
       const ratio = s.color.div(max(scans.mean.element(layer), vec3(0.004)));
       color.assign(select(look.r.lessThan(0), s.color, look.rgb.mul(ratio)));
       color.mulAssign(stains.r.mul(0.3).add(streaks.g.mul(0.2)).add(0.76));
@@ -78,6 +89,21 @@ export function createLandmarkMaterial(ctx) {
       bump.assign(normalize(vec3(h.xy.sub(0.5).mul(0.06).mul(leaded), 1)));
       const evening = smoothstep(1395, 1365, env.localMinutes).mul(step(720, env.localMinutes)).add(smoothstep(330, 345, env.localMinutes).mul(step(env.localMinutes, 720)));
       glow.assign(tint.mul(vec3(1, 0.7, 0.42)).mul(look.b).mul(env.night).mul(evening).mul(float(1).sub(lead.mul(0.9))).mul(h.y.mul(0.5).add(0.7)));
+    }).ElseIf(sheet ? kind.greaterThanEqual(KIND.sheet) : bool(false), () => {
+      if (!sheet) return;
+      const s = texture(sheet, uv).grad(dx, dy).toVar();
+      const isRail = kind.equal(KIND.rail).toVar();
+      Discard(isRail.and(s.a.lessThan(temporalNoise(env, 3).mul(0.86).add(0.07))));
+      const glass = select(isRail, float(0), s.a).toVar();
+      color.assign(s.rgb.mul(float(1).sub(glass.mul(0.25))));
+      rough.assign(mix(stains.b.mul(0.22).add(streaks.g.mul(0.12)).add(0.26), float(0.04), glass));
+      // plates between the frames are never quite flat
+      const at = uv.mul(vec2(4096, 2048)).mul(SHEET_PIXEL).toVar();
+      const plate = sin(at.mul(vec2(Math.PI * 2 / 0.75, Math.PI * 2 / 1.1))).mul(stains.rg.mul(1.4).sub(0.2)).mul(0.012);
+      bump.assign(normalize(vec3(plate.add(stains.gb.sub(0.5).mul(0.02)).mul(float(1).sub(glass.mul(0.8))), 1)));
+      porosity.assign(0.02);
+      const inside = smoothstep(0.5, 0.95, glass);
+      glow.assign(s.rgb.mul(vec3(1, 0.84, 0.62)).mul(inside).mul(env.night).mul(0.16));
     }).Else(() => {
       // lamps: colour × radiance (kcd/m²)
       glow.assign(look.rgb.mul(env.night));
@@ -87,11 +113,11 @@ export function createLandmarkMaterial(ctx) {
     const strength = saturate(float(1.6).sub(distance.div(400)));
     const bent = normalize(right.mul(bump.x.mul(strength)).add(up.mul(bump.y.mul(strength))).add(n.mul(bump.z))).toVar();
     const normal = normalize(modelWorldMatrix.mul(vec4(bent, 0)).xyz).toVar();
-    const out = surfaces.weather({ color, normal, roughness: rough, ao }, { p, height, porosity, keepSnow: select(kind.equal(KIND.glass), 0, 1), distance });
+    const out = surfaces.weather({ color, normal, roughness: rough, ao }, { p, height, porosity, keepSnow: select(kind.equal(KIND.glass).or(kind.equal(KIND.rail)), 0, 1), distance });
     // floodlights at the foot shine up the walls
     const lit = flood.mul(env.night).mul(exp(positionLocal.y.negate().div(26))).mul(clamp(float(0.85).sub(normal.y.mul(0.8)), 0, 1)).mul(smoothstep(1410, 1380, env.localMinutes).mul(step(720, env.localMinutes)).add(step(env.localMinutes, 720).mul(smoothstep(300, 330, env.localMinutes))));
     glow.addAssign(out.color.mul(vec3(1, 0.76, 0.5)).mul(lit).mul(0.318));
-    return mat4(vec4(out.color, clamp(out.roughness, 0.04, 1)), vec4(out.normal, out.ao), vec4(glow.mul(env.exposure), metal), vec4(0));
+    return mat4(vec4(out.color, clamp(out.roughness, 0.04, 1)), vec4(out.normal, out.ao), vec4(glow.mul(env.exposure), metal), vec4(own, 0, 0, 0));
   })().toVar();
 
   material.colorNode = shade.element(0).xyz;
@@ -99,6 +125,10 @@ export function createLandmarkMaterial(ctx) {
   material.roughnessNode = shade.element(0).w;
   material.aoNode = shade.element(1).w;
   material.metalnessNode = shade.element(2).w;
+  material.receivedShadowNode = (shadow) => shadow.mul(shade.element(3).x);
   material.emissiveNode = shade.element(2).xyz;
+  if (sheet) {
+    material.maskShadowNode = Fn(() => look.w.lessThan(KIND.rail - 0.5).or(texture(sheet, uvl.xy).a.greaterThan(temporalNoise(env, 3).mul(0.86).add(0.07))))();
+  }
   return material;
 }
