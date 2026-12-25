@@ -11,7 +11,7 @@ Contract between the pipeline (Python, `tools/earth-pipeline/`) and the client (
   bundle (`lp.bundle`, JS `core/bundle.js`). An object belongs to the chunk of its anchor point. Coordinates inside a file
   are **relative to the chunk corner** `(cx·1024, 0, cz·1024)`. Empty chunks have no file; `<kind>/index.json` lists the
   existing ones: `{"chunks": ["-1_0", …], "count": N}`.
-- **Size budget** (committed to git, served by GitHub Pages): everything together ≤ 480 MB (as baked in December 2026: 474 MB; GitHub Pages allows 1 GB for a site), no single file > 48 MB. Visitors only
+- **Size budget** (committed to git, served by GitHub Pages): everything together ≤ 500 MB (as baked in December 2026: 480 MB; GitHub Pages allows 1 GB for a site), no single file > 48 MB. Visitors only
   load the tiles and chunks they look at.
 - Every step writes `public/earth/<area>/<kind>.meta.json`: `{ "product", "created", "sources": [{ "name", "licence",
   "attribution", "date" }], "stats": {…} }`. No key, no user name, no local path in any output.
@@ -23,6 +23,7 @@ Contract between the pipeline (Python, `tools/earth-pipeline/`) and the client (
 | `height.pmtiles` (13–16), `height-17.pmtiles` | 13–16 everywhere in the box, 17 in the focus zones | 259² lossless WebP: H (land *and* sea floor, bare earth), B = vegetation height |
 | `class.pmtiles` | 13–17 (17 = 0.37 m px in the whole box; sea-only tiles may stop at 14) | 512² lossless WebP: class id, field id (0 = none; also on slivers along field edges, < 0.2 % of the crops), row direction. Lower zooms by majority |
 | `ortho.pmtiles` (split into `ortho-<n>.pmtiles` if > 48 MB, listed in `ortho.json`) | 13–17 everywhere on land, 18 focus zones, 19 village / town cores; open water ≤ 15 | 512² WebP photo, colour-calibrated |
+| `around.pmtiles` (Fanø) | 10–12, x10 534–536, y10 319–322 | heights around the box, encoded as in `height.pmtiles`, but B = share of sea floor (0–255). `height.meta.json` lists it under `around` |
 
 Focus zones – Lübbecke: old town and its surroundings, the Reineberg–Wurzelbrink–Kniebrink ridge, Gehlenbeck, the canal
 port, the Großes Torfmoor. Fanø: Nordby, Rindby, Fanø Bad with the beach, Sønderho, Pælebjerg, the south tip Hønen.
@@ -57,6 +58,12 @@ Per surface `s…`: `sKind` u8 (0 wall · 1 pitched roof · 2 flat roof · 3 par
 `v` i16×3 in **2 cm** relative to the building origin `(bx, by, bz)`. Rings are planar and **counter-clockwise seen from
 outside** (outward normal by the right-hand rule in the x-east / y-up / z-south frame). Walls reach down to `by` − 0.5 m.
 Optional (Fanø, seen by the laser scanner): chimneys with `cOwner` u32 (building) and `cTop` f32×3 (middle of the top, relative to the building origin).
+
+## `satellite.webp`
+
+256 × 33 px, lossless. What the colours of the live satellite mosaic mean around the area; the exact layout is in the header of
+`steps/satellite_match.py`. Rows 0–31: a cube of 16³ satellite colours → colour on the aerial photo and share of open land, woods, heath.
+Row 32: difference that is left along the four sides of the box (128 = none).
 
 ## `photo-means.json`
 

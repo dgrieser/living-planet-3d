@@ -24,10 +24,12 @@ Every step runs from this directory, resumes where it stopped, and ends with a c
 |---|---|---|
 | Raw data | `steps/fetch.py <area>` | cache only |
 | Terrain and sea floor | `steps/terrain.py <area>` | `height*.pmtiles` |
+| Land and tidal flats around Fanø | `steps/terrain_around.py fanoe` (after the terrain) | `around.pmtiles` |
 | Buildings | `steps/buildings_luebbecke.py`, `steps/buildings_fanoe.py` | `buildings/` |
 | Land cover and inland water | `steps/landcover_luebbecke.py`, `steps/landcover_fanoe.py fanoe` | `class.pmtiles`, `water.bin.gz` |
 | Aerial photos | `steps/ortho.py <area>` | `ortho-<n>.pmtiles`, `ortho.json` |
 | Mean photo colours | `steps/photo_means.py <area>` (after land cover and photos) | `photo-means.json` |
+| Colours of the satellite's picture around the area | `steps/satellite_match.py <area>` (after land cover and photos) | `satellite.webp` |
 | Trees and hedges | `steps/trees.py <area>` | `trees/` |
 | Roads, ferry route | `steps/roads.py <area>` (after land cover) | `roads/`, `ferry-route.json` |
 | Street furniture, fences | `steps/props.py <area>` (after roads) | `props.bin.gz` |

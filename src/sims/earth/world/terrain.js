@@ -400,16 +400,18 @@ export function createTerrain(ctx, sources) {
       /** 0 … 1 across the tile, v south; usable in both stages */
       uv,
       /** vertex stage: drawing-frame position at height 0, its up vector, terrain height, 1 on skirt vertices */
-      base: basePosition, up: upAt(basePosition), height: sampleHeight(b.x, uvOf(b, local2.xy), d.xy), skirt: local2.z, skirtDepth: d.z, heroVertex: e.y,
+      base: basePosition, up: upAt(basePosition), height: sampleHeight(b.x, uvOf(b, local2.xy), d.xy), skirt: local2.z, skirtDepth: d.z, heroVertex: e.y, seaFloorVertex: e.w,
       surfaceVertex: sampleSurface(b.x, uvOf(b, local2.xy)),
       /** fragment stage */
       size: vd.w, zoom: ve.x, hero: ve.y,
+      /** 1 where the heights outside the baked area know the sea floor; `surface().z` is its share there, not vegetation */
+      seaFloor: ve.w,
       /** zoom of the photo that is drawn: an ancestor's until the tile's own has arrived; −1 none */
       photoZoom: select(vc.x.lessThan(-0.5), float(-1), ve.z),
       heightAt: (at = uv) => sampleHeight(vb.x, uvOf(vb, at), vd.xy),
       surface: (at = uv) => sampleSurface(vb.x, uvOf(vb, at)),
-      /** photo (linear albedo); a neutral green while there is none */
-      photo: (at = uv) => mix(vec4(0.055, 0.07, 0.035, 1), texture(pools.photo.texture, uvOf(vc, at)).depth(int(max(vc.x, 0))), step(-0.5, vc.x)),
+      /** photo (linear albedo), `softer` mip levels coarser than needed; a neutral green while there is none */
+      photo: (at = uv, softer = float(0)) => mix(vec4(0.055, 0.07, 0.035, 1), texture(pools.photo.texture, uvOf(vc, at)).depth(int(max(vc.x, 0))).bias(softer), step(-0.5, vc.x)),
       photoLayer: vc,
       orient, unpackNormal, upAt,
     };
@@ -652,7 +654,7 @@ export function createTerrain(ctx, sources) {
           out[o + 16] = node.z;
           out[o + 17] = sources.isHero(node.z, node.x, node.y) ? 1 : 0;
           out[o + 18] = photo?.z ?? 0;
-          out[o + 19] = geo?.z ?? 0;
+          out[o + 19] = geo && sources.hasSeaFloor(geo.z, geo.x, geo.y) ? 1 : 0;
           filled = out.slice(o, o + STRIDE);
         }
         s.count++;

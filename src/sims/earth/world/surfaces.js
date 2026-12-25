@@ -165,7 +165,13 @@ export function createSurfaces(ctx) {
       const fine = noiseAt(p, 2).b;
       const depth = env.snow.mul(keepSnow).toVar();
       // thin snow lies in the hollows first, disappears on steep faces
-      const amount = depth.mul(26).add(n.r.sub(0.5).mul(0.9)).sub(height.mul(float(1).sub(saturate(depth.mul(14)))).mul(0.8)).add(0.12);
+      // (from afar in patches of all sizes, bent by the largest: repeated as they are they would look like a wallpaper. All sizes divide the
+      // 8192 m after which p starts again)
+      const bent = p.add(noiseAt(p, 8192).level(4).rg.sub(0.5).mul(700)).toVar();
+      const wide = noiseAt(bent, 128).r.mul(0.7).add(noiseAt(bent, 1024).g.mul(0.8)).add(noiseAt(bent.yx, 4096).b.mul(1.2)).sub(1.35);
+      // (from kilometres above the patches run together)
+      const patches = mix(n.r, wide.mul(mix(float(1.1), float(0.3), smoothstep(3500, 14000, distance))).add(0.5), smoothstep(40, 260, distance));
+      const amount = depth.mul(26).add(patches.sub(0.5).mul(0.9)).sub(height.mul(float(1).sub(saturate(depth.mul(14)))).mul(0.8)).add(0.12);
       const cover = saturate(amount.mul(2.2)).mul(smoothstep(0.42, 0.72, normal.y)).mul(step(0.0005, depth)).toVar();
       color.assign(mix(color, vec3(0.8, 0.83, 0.87).mul(n.b.mul(0.06).add(0.95)), cover));
       roughness.assign(mix(roughness, mix(0.62, 0.8, fine), cover));

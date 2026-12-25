@@ -9,6 +9,7 @@ import { createFrame, lonLatToTile } from '../../core/frame.js';
 const G = 9.81;
 /** a wave breaks when it is higher than this share of the depth */
 const BREAK = 0.55;
+const SHELTERED = 0.12; // m, waves that enter the area from the side of the mainland
 const ZOOM = 13;
 /** longest travel time that is kept (s): half floats still resolve 1/16 s there */
 const REACH = 127;
@@ -150,7 +151,8 @@ function march(depth, height, dx, dz) {
   const main = alongX ? dx : dz;
   const shift = (alongX ? dz : dx) / Math.abs(main);
   const index = alongX ? (s, c) => c * w + s : (s, c) => s * w + c;
-  let before = new Float32Array(m).fill(height);
+  // from the east and the north the waves only have the tidal flats to grow on
+  let before = new Float32Array(m).fill((alongX ? main < 0 : main > 0) ? Math.min(height, SHELTERED) : height);
   let now = new Float32Array(m);
   for (let k = 0; k < n; k++) {
     const s = main > 0 ? k : n - 1 - k;

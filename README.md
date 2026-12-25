@@ -839,7 +839,9 @@ These things in the tree are **not** covered by that grant and keep their own te
   - `luebbecke/`: height, photos and buildings from © Geobasis NRW (**dl-de/zero-2.0**), forest data of Land NRW (Wald und
     Holz NRW, **dl-de/by-2.0**), modified Copernicus Sentinel-2 data 2023 processed by Geobasis NRW (**dl-de/by-2.0**).
   - `fanoe/`: height, photos, buildings and GeoDanmark objects from Klimadatastyrelsen (**CC BY 4.0**), sea floor from the
-    EMODnet Bathymetry Consortium (**CC BY 4.0**).
+    EMODnet Bathymetry Consortium (**CC BY 4.0**), land around the area (`around.pmtiles`) from [Mapterhorn](https://mapterhorn.com/attribution).
+  - `satellite.webp` in both: a table of colours measured by comparing the aerial photos with Sentinel-2 cloudless by EOX
+    (modified Copernicus Sentinel data 2025, **CC BY-NC-SA 4.0**); it holds no part of the mosaic.
   - Both contain features of OpenStreetMap (© OpenStreetMap contributors): the vector products (buildings, trees, roads,
     water, street furniture) and the land cover are derived databases under the **ODbL 1.0**.
   - `global/`: NASA (Earth Observatory, GIBS, Scientific Visualization Studio), GEBCO 2026 Grid (public domain, not for

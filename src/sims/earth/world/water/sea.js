@@ -44,7 +44,7 @@ export function createSea(ctx, { waves, shore, foam, optics }) {
         const n = kit.noiseAt(p.add(vec2(wave.mul(137.7), wave.mul(91.3))), 512).level(level);
         return f.y.mul(clamp(n.g.mul(2.3).sub(0.3), 0.15, 1.25)).mul(share);
       };
-      const breaking = (h) => smoothstep(0.27, 0.43, h.div(max(f.z, 0.06))).mul(smoothstep(0.03, 0.1, h));
+      const breaking = (h) => smoothstep(0.27, 0.43, h.div(max(f.z, 0.06))).mul(smoothstep(0.06, 0.2, h));
       // before the crest the water already rises to the next wave
       const last = heightOf(count).toVar();
       const next = heightOf(count.add(1)).toVar();
@@ -105,7 +105,7 @@ export function createSea(ctx, { waves, shore, foam, optics }) {
     const vHeight = varying(lift.y, 'vWaterHeight');
     const vBase = varying(tile.base, 'vWaterBase');
     // Outside the baked area the terrain knows the sea only as a plain at height 0: the water stays above it at low tide.
-    const plain = tile.height.lessThan(0.05).and(tile.heroVertex.lessThan(0.5)).and(env.seaLevel.greaterThan(-6));
+    const plain = tile.height.lessThan(0.05).and(tile.heroVertex.add(tile.seaFloorVertex).lessThan(0.5)).and(env.seaLevel.greaterThan(-6));
     const level = select(plain, max(env.seaLevel, tile.height.add(0.06)), env.seaLevel);
     const surface = tile.base.add(tile.up.mul(level.add(lift.y))).add(vec3(lift.x, 0, lift.z));
     const vSurface = varying(surface, 'vWaterSurface');
@@ -142,8 +142,18 @@ export function createSea(ctx, { waves, shore, foam, optics }) {
       const own = env.seaLevel.add(vHeight).sub(ground).toVar();
       // … and the depth at the edge of the area continues for some kilometres
       const guess = mix(max(f.z, 0.1), mix(max(env.seaLevel, 0).add(0.3), float(12), blue), smoothstep(200, 4000, shore.outside(xz)));
-      const depth = select(tile.hero.greaterThan(0.5), own, guess).toVar();
-      const there = select(tile.hero.greaterThan(0.5), step(0, own), step(random, outside)).mul(step(random, smoothstep(REACH[1], REACH[0], distance).mul(fade)));
+      // around Fanø the heights know the flats and creeks; polders behind their dikes stay dry
+      const floor = tile.seaFloor.mul(near ? 0 : 1).toVar();
+      const open = max(smoothstep(0.3, 0.6, tile.surface().z), smoothstep(1.2, 1.8, env.seaLevel));
+      photo.assign(mix(photo, vec3(0.15, 0.133, 0.1), floor));
+      const depth = select(tile.hero.add(floor).greaterThan(0.5), own, guess).toVar();
+      // nor its last wave heights and depths, which would draw stripes: out there the depth says how high the waves can be
+      if (!near) {
+        const beyond = smoothstep(0, 900, shore.outside(xz)).toVar();
+        f.y.assign(mix(f.y, min(env.waveHeight, depth.max(0).mul(0.25)), beyond));
+        f.z.assign(mix(f.z, max(depth, 0.1), beyond));
+      }
+      const there = select(tile.hero.greaterThan(0.5), step(0, own), select(floor.greaterThan(0.5), step(0, own).mul(step(random, open)), step(random, outside))).mul(step(random, smoothstep(REACH[1], REACH[0], distance).mul(fade)));
       Discard(there.lessThan(0.5));
 
       // --- slopes: gusts roughen some patches and leave others smooth
@@ -205,9 +215,9 @@ export function createSea(ctx, { waves, shore, foam, optics }) {
       const pattern = mix(lace.r, lace2.r, 0.45).toVar();
       const roller = s.broken.mul(max(smoothstep(s.front.mul(1.05).oneMinus(), s.front.mul(0.45).oneMinus(), s.age), float(1).sub(smoothstep(0.01, 0.07, s.age)))).toVar();
       const trail = s.broken.mul(exp(s.age.mul(-3.2))).mul(0.78);
-      const thin = float(1).sub(smoothstep(0.004, 0.05, depth)).mul(tile.hero);
+      const thin = float(1).sub(smoothstep(0.004, 0.05, depth)).mul(max(tile.hero, floor));
       const rushing = float(1).sub(smoothstep(0.25, 0.5, s.turn));
-      const sheet = s.wash.mul(smoothstep(0.02, 0.12, f.w)).mul(max(thin.mul(rushing).mul(1.1), float(0.66).sub(s.turn.mul(0.36))));
+      const sheet = s.wash.mul(smoothstep(0.05, 0.25, f.w)).mul(max(thin.mul(rushing).mul(1.1), float(0.66).sub(s.turn.mul(0.36))));
       const streaks = smoothstep(9, 24, length(env.wind)).mul(gust2.b).mul(carried);
       // bubbles gather in patches
       const patchy = near ? float(1) : kit.noiseAt(p, 64).b.mul(1.1).add(0.35);

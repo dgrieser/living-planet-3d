@@ -17,6 +17,12 @@
    "licence": "CC BY 4.0",
    "attribution": "EMODnet Bathymetry Consortium",
    "date": "2024"
+  },
+  {
+   "name": "Mapterhorn z12 (land around the box)",
+   "licence": "per source, open",
+   "attribution": "Mapterhorn, mapterhorn.com/attribution",
+   "date": "2026"
   }
  ],
  "files": [
@@ -62,5 +68,20 @@
    8.4814,
    55.344
   ]
- ]
+ ],
+ "around": {
+  "file": "around.pmtiles",
+  "zoom": [
+   10,
+   12
+  ],
+  "x10": [
+   534,
+   536
+  ],
+  "y10": [
+   319,
+   322
+  ]
+ }
 }

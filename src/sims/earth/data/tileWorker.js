@@ -82,6 +82,52 @@ function packHeights(h, veg, z, y) {
   return { packed, surface, min, max, scale, vegMax: vegMax / 4 };
 }
 
+const RIM = 26; // m
+/**
+ * The baked sea floor is wrong in the last metres of the area, where its photo ended: they repeat the ones before. Land is right up to there.
+ * @param {number} size samples per side, `border` of them outside the tile on each side
+ * @param {(to: number, from: number) => void} mend repeats a sample, if it is sea floor
+ */
+function mendRim(size, border, box, z, x, y, mend) {
+  const s = 2 ** (z - 13);
+  const k = border + Math.ceil(RIM / (tileSize(y, z) / (size - 2 * border)));
+  const last = size - 1 - k;
+  const [west, east, north, south] = [x === box.x0 * s, x === (box.x1 + 1) * s - 1, y === box.y0 * s, y === (box.y1 + 1) * s - 1];
+  for (let i = 0; i < size && (west || east); i++) {
+    for (let o = 0; o < k; o++) {
+      if (west) mend(i * size + o, i * size + k);
+      if (east) mend(i * size + size - 1 - o, i * size + last);
+    }
+  }
+  for (let i = 0; i < size && (north || south); i++) {
+    for (let o = 0; o < k; o++) {
+      if (north) mend(o * size + i, k * size + i);
+      if (south) mend((size - 1 - o) * size + i, last * size + i);
+    }
+  }
+}
+
+/** Puts the ground of a place right (`MENDED` in sources.js). */
+function mendPlace(h, { corners, atMost = Infinity, atLeast = -Infinity }, z, x, y) {
+  const n = 2 ** z;
+  // corners in samples of the tile
+  const p = corners.map(([lon, lat]) => {
+    const s = Math.sin((lat * Math.PI) / 180);
+    return [(((lon + 180) / 360) * n - x) * 256 + 1, ((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n - y) * 256 + 1];
+  });
+  const range = (k) => [Math.max(0, Math.ceil(Math.min(...p.map((q) => q[k])))), Math.min(N - 1, Math.floor(Math.max(...p.map((q) => q[k]))))];
+  const [[i0, i1], [j0, j1]] = [range(0), range(1)];
+  for (let j = j0; j <= j1; j++) {
+    for (let i = i0; i <= i1; i++) {
+      const sides = p.map(([ax, ay], k) => {
+        const [bx, by] = p[(k + 1) % p.length];
+        return (bx - ax) * (j - ay) - (by - ay) * (i - ax);
+      });
+      if (sides.every((v) => v >= 0) || sides.every((v) => v <= 0)) h[j * N + i] = Math.max(Math.min(h[j * N + i], atMost), atLeast);
+    }
+  }
+}
+
 const JOBS = {
   async height({ source, z, x, y }, signal) {
     const blob = await fetchTile(source, z, x, y, signal);
@@ -95,6 +141,8 @@ const JOBS = {
         h[i] = (data[i * 4] * 256 + data[i * 4 + 1]) / 32 - 100;
         veg[i] = data[i * 4 + 2];
       }
+      for (const place of source.mended ?? []) mendPlace(h, place, z, x, y);
+      if (source.box) mendRim(N, 1, source.box, z, x, y, (to, from) => { if (h[to] < 1 && h[from] < 1) h[to] = h[from]; });
     } else if (size === N) {
       for (let i = 0; i < N * N; i++) h[i] = data[i * 4] * 256 + data[i * 4 + 1] + data[i * 4 + 2] / 256 - 32768;
     } else {
@@ -158,6 +206,9 @@ const JOBS = {
     const { data } = await pixels(blob);
     const bytes = new Uint8Array(512 * 512 * 4);
     bytes.set(data.subarray(0, bytes.length));
+    // beach, flats and sea
+    const wet = (id) => (id >= 44 && id <= 46) || id === 53;
+    if (source.box) mendRim(512, 0, source.box, z, x, y, (to, from) => { if (wet(bytes[to * 4]) && wet(bytes[from * 4])) bytes.copyWithin(to * 4, from * 4, from * 4 + 4); });
     return { result: { bytes }, transfer: [bytes.buffer] };
   },
 };

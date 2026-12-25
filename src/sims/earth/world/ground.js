@@ -4,13 +4,14 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, int, ivec2, length, luminance, mat4, max, mix, normalize,
+  Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, int, ivec2, length, luminance, mat4, max, mix, normalize,
   positionWorld, pow, select, sin, smoothstep, step, texture, uniform, uniformArray, varying, vec2, vec3, vec4, renderGroup,
 } from 'three/tsl';
 import classInfo from '../shared/classes.json';
 import { landColor } from '../model/landColors.js';
 import { DATA_URL } from '../data/sources.js';
 import { createGlobe } from './globe.js';
+import { SATELLITE_ROWS, createSatelliteMatch } from './satellite.js';
 
 const IDS = 64;
 const VARIANTS = 16;
@@ -60,14 +61,16 @@ export async function create(ctx) {
   /** what the photo shows on average for a class (linear), measured by the pipeline; the season's colour is applied relative to it */
   const reference = ids.map((id) => new THREE.Vector3(...landColor(id, 105, 0.5, ctx.areaId).slice(0, 3)));
   const photoMean = uniformArray(reference, 'vec3');
+  let seasonKey = '';
   fetch(`${DATA_URL}${ctx.areaId}/photo-means.json`).then((r) => (r.ok ? r.json() : null)).then((means) => {
     for (const [id, m] of Object.entries(means?.classes ?? {})) reference[id].set(...m);
+    seasonKey = '';
   }).catch(() => {});
 
-  const seasonData = new Float32Array(IDS * VARIANTS * 4);
-  const seasons = new THREE.DataTexture(seasonData, VARIANTS, IDS, THREE.RGBAFormat, THREE.FloatType);
+  const seasonData = new Float32Array((IDS + SATELLITE_ROWS) * VARIANTS * 4);
+  const seasons = new THREE.DataTexture(seasonData, VARIANTS, IDS + SATELLITE_ROWS, THREE.RGBAFormat, THREE.FloatType);
   seasons.name = 'land colours';
-  let seasonKey = '';
+  const satellite = createSatelliteMatch(ctx, seasons, IDS, () => { seasonKey = ''; });
   function refreshSeasons(day) {
     const key = `${Math.round(day * 2)}`;
     if (key === seasonKey) return;
@@ -76,6 +79,7 @@ export async function create(ctx) {
     for (let id = 0; id < IDS; id++) {
       for (let v = 0; v < VARIANTS; v++) seasonData.set(landColor(id, day, (v + 0.5) / VARIANTS, ctx.areaId, c), (id * VARIANTS + v) * 4);
     }
+    satellite.refresh(day, reference);
     seasons.needsUpdate = true;
   }
   refreshSeasons(180);
@@ -104,7 +108,8 @@ export async function create(ctx) {
     const canopy = Fn(() => {
       const d = length(tile.base.sub(cameraPosition));
       const veg = tile.surfaceVertex.z.mul(63.75);
-      return veg.mul(smoothstep(treeRange.mul(0.86), treeRange, d)).mul(tile.heroVertex);
+      // (while a tile waits for its own heights it may borrow those from around the area: their third byte is no vegetation)
+      return veg.mul(smoothstep(treeRange.mul(0.86), treeRange, d)).mul(tile.heroVertex).mul(tile.seaFloorVertex.oneMinus());
     })();
     material.positionNode = tile.base.add(tile.up.mul(tile.height.add(canopy.mul(0.85)).sub(tile.skirt.mul(tile.skirtDepth))));
 
@@ -118,8 +123,10 @@ export async function create(ctx) {
       const dy = dFdy(p).toVar();
       const surface = tile.surface().toVar();
       const base = tile.orient(tile.unpackNormal(surface), world).toVar();
-      const photo = tile.photo().rgb.toVar();
+      const inArea = world.xz.add(env.anchor.xz).toVar();
+      const photo = tile.photo(tile.uv, satellite.softer(inArea, distance).mul(tile.hero)).rgb.toVar();
 
+      const raw = photo.toVar();
       const color = photo.toVar();
       const normal = base.toVar();
       const roughness = float(0.92).toVar();
@@ -139,24 +146,24 @@ export async function create(ctx) {
       // around the survey the satellite's colours are richer and darker than those of the aerial photos
       // (from high above the open sea is only a picture: calm and blue instead of the brownish squares of the compressed photo; not in the
       // polders of Holland, which lie as low)
-      const around = smoothstep(170000, 100000, length(world.xz.add(env.anchor.xz)));
+      const around = smoothstep(170000, 100000, length(inArea));
       const pictured = float(1).sub(env.seaShown).mul(around).mul(smoothstep(0.6, 0.1, vHeight)).mul(smoothstep(0.2, 0.09, luminance(photo))).mul(smoothstep(0.02, 0.006, photo.g.sub(max(photo.r, photo.b)))).toVar();
       photo.assign(mix(photo, vec3(0.013, 0.03, 0.043).add(photo.mul(0.12)), pictured.mul(0.85)));
       const tame = float(1).sub(known).mul(tile.hero).mul(smoothstep(60000, 9000, distance)).mul(float(1).sub(pictured)).toVar();
       photo.assign(mix(photo, mix(vec3(luminance(photo)), photo, 0.62).mul(1.22).add(vec3(0.006, 0.005, 0.002)), tame));
+      // the satellite's picture around the area: its colours are looked up among those of the area itself
+      const pale = smoothstep(-0.006, 0.008, raw.b.sub(raw.r)).mul(smoothstep(0.12, 0.07, luminance(raw)));
+      const matched = max(float(1).sub(tile.hero), step(tile.photoZoom, 12.5)).mul(step(-0.5, tile.photoZoom)).mul(around).mul(satellite.ready).mul(float(1).sub(pale)).toVar();
+      If(matched.greaterThan(0.003), () => { photo.assign(mix(photo, satellite.colorOf(raw, inArea, max(length(dx), length(dy))).mul(satellite.correction(inArea)), matched)); });
       color.assign(photo);
-      // the tidal flats go on beyond the survey, where the satellite only saw water over them
-      // – only landward of the islands (a line along the west coasts of Fanø and Mandø), and up close: from high above the satellite's picture is better
-      const flats = float(0).toVar();
-      If(known.lessThan(0.5).and(tile.hero.greaterThan(0.5)).and(distance.lessThan(16000)).and(abs(vHeight.add(1.2)).lessThan(2.7)), () => {
-        const place = globe.coordinate(world).sub(0.5).mul(vec2(360, -180)).toVar();
-        const landward = smoothstep(-0.004, 0.006, place.x.sub(8.34).sub(float(55.45).sub(place.y).mul(0.833))).mul(step(55.1, place.y)).mul(step(place.y, 55.6));
-        const near = smoothstep(16000, 7000, distance);
-        flats.assign(step(abs(vHeight.add(1.2).add(patches.g.sub(0.5))), 2.2).mul(step(photo.g, photo.b.mul(1.25))).mul(step(random, landward.mul(near).sub(0.001))));
-      });
+      // the tidal flats go on beyond the survey: the height tiles there know the sea floor (their third byte is its share), the satellite
+      // only saw water over them. In the last metres of the survey the measured sand and mud already mix with them.
+      const measured = ctx.areaId === 'fanoe' ? step(44.5, cover.x).mul(step(cover.x, 46.5).add(step(52.5, cover.x).mul(step(cover.x, 53.5)))).mul(known).mul(satellite.rim(inArea, 420)) : float(0);
+      const flats = step(random.mul(0.98).add(0.01), max(smoothstep(0.35, 0.65, surface.z).mul(tile.seaFloor), measured).mul(smoothstep(60000, 25000, distance)).mul(step(vHeight, 3)));
       If(flats.greaterThan(0.5), () => {
-        const wide = kit.noiseAt(p.add(kit.noiseAt(p, 1700).rg.mul(500)), 5300).toVar();
-        const muddy = step(0.5, wide.r.mul(0.7).add(wide.b.mul(0.3)));
+        const wide = kit.noiseAt(inArea.add(kit.noiseAt(inArea, 1700).rg.mul(500)), 5300).toVar();
+        // the banks are of sand, sheltered and low places of mud
+        const muddy = step(kit.dither(7), smoothstep(0.25, 0.65, wide.r.mul(0.7).add(wide.b.mul(0.3)).sub(vHeight.add(0.45).mul(0.35))));
         cover.assign(vec4(float(45).add(muddy), 0, 0.2, 0));
         photo.assign(photoMean.element(int(cover.x)).mul(mix(patches.r, wide.g, smoothstep(250, 1300, distance)).mul(0.5).add(0.75)));
         color.assign(photo);
@@ -250,7 +257,7 @@ export async function create(ctx) {
         const coarse = smoothstep(2.5, 4, tile.zoom.sub(tile.photoZoom)).mul(smoothstep(60, 300, footprint));
         const wide = max(smoothstep(1500, 6000, footprint), coarse).mul(globe.ready).toVar();
         // open water on the photo: dark, bluish and at sea level
-        const blue = smoothstep(0.0, 0.012, photo.b.sub(photo.r)).mul(smoothstep(0.09, 0.05, luminance(photo))).mul(smoothstep(3, 0.5, vHeight));
+        const blue = smoothstep(0.0, 0.012, raw.b.sub(raw.r)).mul(smoothstep(0.09, 0.05, luminance(raw))).mul(smoothstep(3, 0.5, vHeight));
         const water = blue.toVar();
         If(globe.ready.greaterThan(0.5), () => {
           const uv = globe.coordinate(world).toVar();
@@ -270,15 +277,15 @@ export async function create(ctx) {
       // shores: the photo shows the sea where the tide or the water control has laid the floor bare – sand and mud instead
       const top = max(photo.g, photo.b);
       // (outside the baked area the terrain has the sea as a plain at height 0; some of it stays wet at low tide)
-      const plain = ctx.areaId === 'fanoe' ? tile.hero.oneMinus().mul(step(vHeight.abs(), 0.03)).mul(smoothstep(70000, 40000, distance)) : float(0);
+      const plain = ctx.areaId === 'fanoe' ? tile.hero.add(tile.seaFloor).oneMinus().mul(step(vHeight.abs(), 0.03)).mul(smoothstep(70000, 40000, distance)) : float(0);
       const above = vHeight.sub(env.seaLevel).mul(mix(1, 0.25, plain)).toVar();
-      const bare = max(tile.hero.mul(smoothstep(1.3, 0.5, vHeight)), plain).toVar();
+      const bare = max(max(tile.hero, flats).mul(smoothstep(1.3, 0.5, vHeight)), plain).toVar();
       // water: at least as blue as red, but not green like plants; the land cover, where known, has the last word
       const notPlants = mix(float(1), step(42.5, cover.x).mul(step(cover.x, 53.5)).mul(step(cover.x, 46.5).add(step(49.5, cover.x))), step(0.5, known));
       const watery = bare.mul(smoothstep(-0.28, -0.04, photo.b.sub(photo.r).div(max(top, 0.01)))).mul(smoothstep(0.5, 0.3, photo.g.sub(photo.b).div(max(top, 0.01)))).max(smoothstep(-0.3, -0.9, vHeight).mul(max(tile.hero, smoothstep(70000, 40000, distance)))).mul(notPlants).max(plain).mul(env.seaShown).toVar();
       // seen from afar small patches would repeat like a wallpaper
       const afar = smoothstep(250, 1300, distance).toVar();
-      const broad = mix(patches, kit.noiseAt(p.add(kit.noiseAt(p, 1700).rg.mul(500)), 5300), afar).toVar();
+      const broad = mix(patches, kit.noiseAt(inArea.add(kit.noiseAt(inArea, 1700).rg.mul(500)), 5300), afar).toVar();
       const bed = mix(vec3(0.255, 0.222, 0.158), vec3(0.17, 0.153, 0.112), smoothstep(0.3, 0.9, broad.b.mul(0.55).add(mix(warp.b, broad.r, afar).mul(0.45)))).mul(mix(clamp(luminance(photo).mul(5).add(0.65), 0.75, 1.15), 0.85, plain));
       color.assign(mix(color, bed.mul(mix(1, height.add(0.5), 0.5)), watery));
       // the tide leaves the sand dark and shining, with a film of water in the hollows
@@ -292,7 +299,7 @@ export async function create(ctx) {
 
       // no snow stays where the tide comes and goes
       const tidal = tile.hero.mul(step(44.5, cover.x)).mul(step(cover.x, 46.5).add(step(52.5, cover.x).mul(step(cover.x, 53.5)))).mul(known).mul(smoothstep(1.25, 0.85, vHeight)).toVar();
-      const out = kit.weather({ color, normal, roughness, ao }, { p, height, porosity: look.y, puddles: look.z, keepSnow: look.w.mul(float(1).sub(tidal)).mul(float(1).sub(smoothstep(60000, 200000, distance))), distance });
+      const out = kit.weather({ color, normal, roughness, ao }, { p, height, porosity: look.y, puddles: look.z, keepSnow: look.w.mul(float(1).sub(max(tidal, flats))).mul(float(1).sub(smoothstep(60000, 200000, distance))), distance });
       return mat4(vec4(out.color, out.roughness), vec4(out.normal, out.ao), vec4(glow, 0), vec4(0));
     })().toVar();
 

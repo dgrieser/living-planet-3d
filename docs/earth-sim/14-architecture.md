@@ -83,6 +83,14 @@ are functions that build with it. One material serves all. `landmarks.json` plac
 survey to leave out. Sails turn with the wind of the simulation. The ferries follow `ferry-route.json` by a timetable that is a pure function
 of the local time, so replay and time lapse show them where they belong. Their place and speed are in `env.ships` for the wakes in the sea.
 
+### Around the area (`world/satellite.js`, `around.pmtiles`)
+
+Outside the baked box the ground shows the live satellite mosaic. `satellite.webp` translates its colours into those of the aerial photo and
+says how much open land, wood and heath a colour stands for, so that seasons and crops go on outside; what is left along the border is
+measured there and fades out over 3.5 km. Towns get a pattern of roofs and gardens, because the houses end at the border. Around Fanø
+`around.pmtiles` knows the sea floor: `tile.seaFloor` is 1 there, `tile.surface().z` is the share of sea floor, and the tide floods and
+bares the flats as it does inside. The land colours, the cube and the border share one table: the ground uses all 16 textures a shader may.
+
 ### Water (`world/water.js`, `world/water/`)
 
 `waves.js` draws four sets of directional waves into small textures, steered by the wind. `shoreWorker.js` works out when and how high they reach
