@@ -129,12 +129,15 @@ export function createSea(ctx, { waves, shore, foam, optics }) {
 
       const ground = tile.heightAt().toVar();
       const f = (near ? shore.smooth(xz) : shore.at(xz)).toVar();
+      // beyond the field no shore is known: its last row must not go on for ever
+      if (!near) f.x.assign(mix(f.x, float(127), smoothstep(0, 60, shore.outside(xz))));
       // the fine tiles are all in the baked area; only the others, and devices that cannot look through the water, need the photo
       const photo = (near && quality.reflections ? vec3(0.1) : tile.photo().rgb).toVar();
       const s = surfAt(f, p, footprint.mul(1.5).div(sqrt(max(f.z, 0.2).mul(9.81)).mul(surfPeriod)), log2(max(footprint.mul(0.5), 1)));
       // outside the baked area the photo tells where the sea is
       const blue = smoothstep(0, 0.012, photo.b.sub(photo.r)).mul(smoothstep(0.09, 0.05, luminance(photo))).mul(smoothstep(3, 0.5, ground));
-      const flooded = max(step(ground, env.seaLevel).mul(smoothstep(1.2, 1.8, env.seaLevel)), step(ground, 0.03).mul(smoothstep(-1.1, -0.35, env.seaLevel)));
+      const flats = smoothstep(0.075, 0.1, luminance(photo)).mul(smoothstep(-0.35, -0.7, env.seaLevel)); // pale there: sand that falls dry
+      const flooded = max(step(ground, env.seaLevel).mul(smoothstep(1.2, 1.8, env.seaLevel)), step(ground, 0.03).mul(flats.oneMinus()));
       const outside = max(blue, flooded).mul(smoothstep(-6, -2, env.seaLevel));
       const own = env.seaLevel.add(vHeight).sub(ground).toVar();
       // … and the depth at the edge of the area continues for some kilometres
@@ -209,11 +212,11 @@ export function createSea(ctx, { waves, shore, foam, optics }) {
       const foamLight = mix(lace.g.mul(0.35).add(0.72), float(0.9), smoothstep(0.02, 0.4, footprint));
 
       // --- water: green-brown and turbid near the coast, clearer outside
-      const shallow = float(1).sub(smoothstep(1.5, 9, f.z)).toVar();
+      const shallow = float(1).sub(smoothstep(1, 7, f.z)).toVar();
       const stirred = saturate(shallow.mul(0.7).add(s.share).add(gust.a.sub(0.5).mul(0.5))).toVar();
-      const body = mix(vec3(0.0085, 0.026, 0.03), vec3(0.06, 0.064, 0.046), stirred).toVar();
+      const body = mix(vec3(0.006, 0.026, 0.034), vec3(0.04, 0.052, 0.042), stirred).toVar();
       if (wake) body.assign(mix(body, vec3(0.16, 0.21, 0.18), wake.churned.mul(0.55)));
-      const extinction = mix(vec3(0.62, 0.26, 0.34), vec3(1.1, 0.9, 1.3), stirred);
+      const extinction = mix(vec3(0.7, 0.3, 0.36), vec3(1.7, 1.25, 1.6), stirred);
       // light through the crests that stand against the Sun
       const against = pow(saturate(dot(eye, env.lightDir.negate()).mul(0.5).add(0.5)), 3);
       const crest = saturate(squeeze.mul(1.1).add(s.size.mul(s.broken.oneMinus()).mul(pow(max(s.age.mul(2).sub(1), 0), 2)).mul(1.4)));

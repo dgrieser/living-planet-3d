@@ -13,6 +13,8 @@ const SUN_KLUX = 128;
 const FULL_MOON_KLUX = 0.00027;
 /** airglow, starlight and the skyglow of the towns on open ground (klux) */
 const NIGHT_KLUX = { luebbecke: 0.000016, fanoe: 0.000007 };
+/** share of the lamps' light that reaches places they do not shine on */
+const STRAY = 0.035;
 /** no camera opens further than this */
 const MAX_EXPOSURE = 5000;
 const SUN_COLOR = [1.03, 1, 0.96];
@@ -118,8 +120,10 @@ export function createLight(ctx) {
       const exposure = Math.exp(adapted);
 
       env.exposure.value = exposure;
-      const glow = (night / Math.PI) * exposure * (1 - spaceBlend) * smooth(4, -8, sun.altitude) * (1 + overcast * 1.5);
-      env.nightSky.value.setRGB(glow * 0.62, glow * 0.78, glow * 1.15);
+      const glow = (exposure / Math.PI) * (1 - spaceBlend) * smooth(4, -8, sun.altitude) * (1 + overcast * 1.5);
+      // in a town the light that streets, walls and air throw back fills the shadows
+      const stray = STRAY * (ctx.lamps?.level ?? 0);
+      env.nightSky.value.setRGB(glow * (night * 0.62 + stray * 0.98), glow * (night * 0.78 + stray * 0.82), glow * (night * 1.15 + stray * 0.78));
       env.sunDir.value.copy(sun.dir);
       env.moonDir.value.copy(moon.dir);
       env.sunE0.value = SUN_KLUX * exposure;

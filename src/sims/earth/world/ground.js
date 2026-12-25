@@ -223,8 +223,8 @@ export async function create(ctx) {
       const bare = max(tile.hero.mul(smoothstep(1.3, 0.5, vHeight)), plain).toVar();
       // water: at least as blue as red, but not green like plants; the land cover, where known, has the last word
       const notPlants = mix(float(1), step(42.5, cover.x).mul(step(cover.x, 53.5)).mul(step(cover.x, 46.5).add(step(49.5, cover.x))), step(0.5, known));
-      const watery = bare.mul(smoothstep(-0.28, -0.04, photo.b.sub(photo.r).div(max(top, 0.01)))).mul(smoothstep(0.5, 0.3, photo.g.sub(photo.b).div(max(top, 0.01)))).max(smoothstep(-0.3, -0.9, vHeight)).mul(notPlants).max(plain).toVar();
-      const bed = mix(vec3(0.29, 0.232, 0.152), vec3(0.2, 0.165, 0.112), smoothstep(0.3, 0.9, patches.b.mul(0.55).add(warp.b.mul(0.45)))).mul(mix(clamp(luminance(photo).mul(5).add(0.65), 0.75, 1.15), 0.85, plain));
+      const watery = bare.mul(smoothstep(-0.28, -0.04, photo.b.sub(photo.r).div(max(top, 0.01)))).mul(smoothstep(0.5, 0.3, photo.g.sub(photo.b).div(max(top, 0.01)))).max(smoothstep(-0.3, -0.9, vHeight).mul(max(tile.hero, smoothstep(70000, 40000, distance)))).mul(notPlants).max(plain).toVar();
+      const bed = mix(vec3(0.255, 0.222, 0.158), vec3(0.17, 0.153, 0.112), smoothstep(0.3, 0.9, patches.b.mul(0.55).add(warp.b.mul(0.45)))).mul(mix(clamp(luminance(photo).mul(5).add(0.65), 0.75, 1.15), 0.85, plain));
       color.assign(mix(color, bed.mul(mix(1, height.add(0.5), 0.5)), watery));
       // the tide leaves the sand dark and shining, with a film of water in the hollows
       shore.assign(max(shore, watery));

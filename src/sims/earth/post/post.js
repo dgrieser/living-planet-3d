@@ -151,12 +151,12 @@ export function createPost(ctx) {
         through.assign(air.through);
         color.assign(select(isSky, vec3(0), color));
       });
-      // Seen from space the blue veil is held back where the view falls steeply: photographs from orbit are corrected
-      // for it, and without that the land looks flat and milky. The bright rim stays.
+      // Seen from high up the blue veil is held back where the view falls steeply: photographs from aircraft and orbit are
+      // corrected for it, and without that the land looks flat and milky. The bright rim stays.
       const steep = float(0).toVar();
-      If(inSpace.and(isSky.not()), () => {
+      If(sky.greaterThan(1.5).and(isSky.not()), () => {
         const n = normalize(dir.mul(distance).add(cameraPosition).sub(env.earthCenter));
-        steep.assign(smoothstep(0.05, 0.6, dot(n, dir).negate()).mul(smoothstep(40, 400, sky)));
+        steep.assign(smoothstep(0.05, 0.6, dot(n, dir).negate()).mul(smoothstep(0.6, 5.5, log2(sky))));
         light.mulAssign(mix(float(1), float(0.3), steep));
         through.assign(mix(through, sqrt(through), steep));
       });

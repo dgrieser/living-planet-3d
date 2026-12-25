@@ -181,7 +181,7 @@ export function roofLook(b, face) {
   const l = luma(c);
   const cold = Math.max(c[1], c[2]) > c[0] * 1.2;
   // … but new red tiles keep a strong colour in it, which must not grow further
-  const vivid = cold ? 0.4 : red <= 1.2 ? 1.05 : Math.max(0.74, 1.3 - Math.max(0, c[0] - c[2] - 25) * 0.0075);
+  const vivid = cold ? 0.2 : red <= 1.2 ? 1.05 : Math.max(0.74, 1.3 - Math.max(0, c[0] - c[2] - 25) * 0.0075);
   const dim = red > 1.2 ? Math.min(0.9, 96 / l) : 1;
   const tint = c.map((v) => Math.max(8, Math.min(235, l + (v - l) * vivid) * dim));
   if (red > 1.5) tint[2] = Math.min(tint[2], tint[1] * 0.84);

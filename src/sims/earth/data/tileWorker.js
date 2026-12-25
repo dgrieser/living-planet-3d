@@ -124,12 +124,13 @@ const JOBS = {
     const split = source.tileSize === 256 ? 2 : 1;
     const parts = await Promise.all(Array.from({ length: split * split }, (_, k) => fetchTile(source, z + split - 1, x * split + (k % split), y * split + Math.floor(k / split), signal)));
     if (parts.every((p) => !p)) return null;
+    const images = await Promise.all(parts.map((p) => (p ? bitmap(p) : null)));
+    // several tiles are in work at the same time: no waiting between here and reading the pixels
     const ctx = context(size);
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, size, size);
     ctx.imageSmoothingQuality = 'high';
     if (source.filter) ctx.filter = source.filter;
-    const images = await Promise.all(parts.map((p) => (p ? bitmap(p) : null)));
     images.forEach((image, k) => image && ctx.drawImage(image, (k % split) * (size / split), Math.floor(k / split) * (size / split), size / split, size / split));
     ctx.filter = 'none';
     const levels = [];
