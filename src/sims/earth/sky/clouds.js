@@ -2,8 +2,9 @@
  * Clouds: a ray-marched low deck (cumulus … stratus, by env.cloudType), two thin layers above it (altocumulus / altostratus,
  * cirrus) and, seen from space, the clouds of the whole globe.
  *
- * One quarter-size frame of rays is traced per picture; a resolve pass spreads it over four frames into a half-size history
- * that follows the camera and the wind. The history does not know the scene: it holds the light and transmittance of the whole
+ * The clouds are kept at the full size of the picture. Every frame traces one ray for each block of 2 × 2 … 4 × 4 pixels
+ * (`cloudBlock` of the quality tier), another pixel of the block each time; a resolve pass puts the rays where they belong in a
+ * history that follows the camera and the wind. The history does not know the scene: it holds the light and transmittance of the whole
  * ray together with the distances at which the cloud begins and has its centre of mass, and the composite pass lets the
  * part in front of the scene through – so houses and hills cut clouds with sharp edges and nothing has to be repaired when
  * they move.
@@ -37,8 +38,9 @@ const SPACE = [32000, 70000];
 /** side of the shadow map on the ground (m) near the ground; doubled as the camera rises. Divides WRAP. */
 const SHADOW_EXTENT = WRAP / 12;
 const SUN_COLOR = [1.03, 1, 0.96];
-/** brightness of the air in the shadow of the clouds */
+/** brightness of the air in the shadow of the clouds: of single ones, and what a closed thin deck adds because it glows all over */
 const AIR_SHADE = 0.36;
+const AIR_GLOW = 1.15;
 const LUMA = [0.2126, 0.7152, 0.0722];
 /** camera heights (m) between which the clouds of the globe join in */
 const GLOBE_FROM = [7200, 11000];
@@ -49,6 +51,14 @@ const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const mixed = (a, b, t) => a + (b - a) * t;
 const hg = (c, g) => float((1 - g * g) / (4 * Math.PI)).div(pow(max(float(1 + g * g).sub(c.mul(2 * g)), 1e-4), 1.5));
+
+/** The pixels of a block, each as far from the ones before it as possible (Bayer's order, and a knight's move for 3 × 3). */
+const blockOrder = (n) => {
+  if (n === 3) return [0, 4, 8, 1, 5, 6, 2, 3, 7].map((i) => [i % 3, Math.floor(i / 3)]);
+  let cells = [[0, 0]];
+  for (let size = 1; size < n; size *= 2) cells = [[0, 0], [1, 1], [1, 0], [0, 1]].flatMap(([x, y]) => cells.map((c) => [c[0] * 2 + x, c[1] * 2 + y]));
+  return cells;
+};
 
 /** Where a view starts from; the pictures and the sky panorama use one each. */
 const createObserver = () => ({
@@ -98,6 +108,8 @@ export async function create(ctx) {
     globe: shared(0),
     /** 0 … 1 the clouds' shadow in the air near the ground */
     shade: shared(0),
+    /** brightness of the air in that shadow */
+    airShade: shared(AIR_SHADE),
   };
   /** light through the clouds, from above */
   const shadowMap = {
@@ -137,32 +149,38 @@ export async function create(ctx) {
     const thickness = u.top.sub(u.base);
     const y = h.sub(u.base).div(thickness).toVar();
     const inside = c.x.mul(1.25).toVar();
-    // a heap grows as high as it is wide; a layer has one height with gentle swells
-    const heap = sqrt(saturate(inside.mul(2.1))).mul(c.y.mul(0.62).add(0.42));
-    const sheet = c.y.mul(0.35).add(0.62);
-    const roof = mix(sheet, heap, u.type);
-    const lid = roof.sub(y).mul(mix(float(2.2), float(1.5), u.type));
+    // A heap is a dome: as high as it is wide, and the narrower the higher up. A layer has one height with gentle swells.
+    const grow = c.y.mul(0.72).add(0.36).toVar();
+    const rise = y.div(grow).toVar();
+    const dome = inside.sub(rise.mul(rise).mul(0.5)).add(rise.mul(rise.oneMinus()).max(0).mul(0.1));
+    const sheet = min(inside, c.y.mul(0.35).add(0.62).sub(y).mul(2.2));
     const p = vec3(q.x, h.sub(u.evolve), q.y).toVar();
     const s = shapeTex.sample(p.div(SHAPE_TILE)).level(0).rg.toVar();
-    const swell = s.r.mul(0.72).add(s.g.mul(0.28)).sub(0.5).toVar();
+    const swell = s.r.mul(0.66).add(s.g.mul(0.34)).sub(0.5).toVar();
     // Heaps share one level where the vapour condenses, a little higher towards the rim. A layer hangs in shallow pouches.
     const lift = mix(c.y.sub(0.5).mul(0.2).add(swell.mul(0.5)).add(0.09).mul(min(float(900).div(thickness), 1)), max(float(0.3).sub(inside), 0).mul(0.14).add(s.g.mul(0.04)), u.type);
     const floorEdge = y.sub(max(lift, 0)).mul(mix(float(4), float(9), u.type)).toVar();
-    const result = min(inside, lid).add(swell.mul(mix(float(0.5), float(0.95), u.type))).toVar();
+    // the sides boil more than the foot, and never so much that holes open in the body
+    const boil = mix(float(0.5), smoothstep(0, 0.25, y).mul(0.28).add(0.5), u.type);
+    const result = mix(sheet, dome, u.type).add(swell.mul(boil)).toVar();
     const crest = float(0.6).toVar();
     if (fine) {
       const surface = min(result, floorEdge);
       If(surface.greaterThan(-0.2).and(surface.lessThan(0.36)).and(fine.greaterThan(0.01)), () => {
         const d = detailTex.sample(p.div(DETAIL_TILE)).level(0).rg.toVar();
         const e = detailTex.sample(p.yzx.div(DETAIL_TILE / 4)).level(0).rg.toVar();
+        // the smallest billows only show close by
+        const f = detailTex.sample(p.zxy.div(DETAIL_TILE / 15)).level(0).rg.toVar();
+        const close = saturate(fine.mul(2.4).sub(1.4)).toVar();
         // wisps where dry air mixes in from below, cauliflower on top
         const round = saturate(y.mul(5)).toVar();
         const coarse = mix(d.g.oneMinus(), d.r, round).toVar();
         const small = mix(e.g.oneMinus(), e.r, round).toVar();
-        const bump = coarse.sub(0.6).mul(0.34).add(small.sub(0.6).mul(0.15).mul(saturate(fine.mul(2).sub(1)))).mul(fine).toVar();
+        const tiny = mix(f.g.oneMinus(), f.r, round).toVar();
+        const bump = coarse.sub(0.6).mul(0.32).add(small.sub(0.6).mul(0.17).mul(saturate(fine.mul(2).sub(0.6)))).add(tiny.sub(0.6).mul(0.075).mul(close)).mul(fine).toVar();
         result.addAssign(bump);
         floorEdge.addAssign(bump.mul(0.9));
-        crest.assign(mix(float(0.6), saturate(coarse.mul(0.62).add(small.mul(0.5))), fine));
+        crest.assign(mix(float(0.6), saturate(coarse.mul(0.58).add(small.mul(0.42)).add(tiny.sub(0.5).mul(0.3).mul(close))), fine));
       });
     }
     // the flat base joins the body in a soft edge
@@ -180,10 +198,18 @@ export async function create(ctx) {
     const broad = highTex.sample(q.div(WRAP / 2)).level(0).b;
     const bias = broad.sub(1).add(c.mul(1.08).add(smoothstep(0.55, 1, c).mul(0.3))).toVar();
     // broken cells at the edge of a field grow together towards its middle
-    return (p) => {
+    return (p, fine = null) => {
       const cells = highTex.sample(p.div(CELL_TILE)).level(lod).g;
       const larger = highTex.sample(p.div(CELL_TILE * 3).add(0.4)).level(lod).g;
-      return saturate(cells.mul(0.62).add(larger.mul(0.5)).sub(0.74).add(bias.mul(1.35)).mul(1.15)).toVar();
+      const body = cells.mul(0.62).add(larger.mul(0.5)).sub(0.74).add(bias.mul(1.35)).mul(1.15).toVar();
+      if (fine) {
+        // each flake is made of smaller ones and frays at its rim
+        const flakes = highTex.sample(p.div(CELL_TILE / 5).add(vec2(0.13, 0.57))).level(lod.add(Math.log2(5))).g;
+        const frays = detailTex.sample(vec3(p, 90).div(640)).level(0).g;
+        const threads = detailTex.sample(vec3(p.yx, 30).div(160)).level(0).g;
+        body.addAssign(mix(float(0), flakes.sub(0.62).mul(0.34).add(frays.sub(0.5).mul(0.2)).add(threads.sub(0.5).mul(0.1)), fine.mul(saturate(float(1.35).sub(body)))));
+      }
+      return saturate(body).toVar();
     };
   };
   /** … and its optical depth: thin at the rim, thick in the middle of a cell */
@@ -272,7 +298,7 @@ export async function create(ctx) {
     return mix(float(1).div(shadowMap.gain), s.x, s.y);
   };
   /** Light scattered in the air when only `lit` of it lies in direct light: what is left comes from the grey clouds. */
-  const shadeAir = (light, lit) => mix(vec3(0.94, 1, 1.1).mul(dot(light, vec3(...LUMA)).mul(AIR_SHADE)), light, lit);
+  const shadeAir = (light, lit) => mix(vec3(0.94, 1, 1.1).mul(dot(light, vec3(...LUMA)).mul(u.airShade)), light, lit);
 
   // --- all layers along a ray ----------------------------------------------------------------------------------------------
 
@@ -399,7 +425,12 @@ export async function create(ctx) {
           const light = lightAt(mix(u.base, u.top, 0.55), muLightAt(mean)).toVar();
           // light that has wandered through a thick deck is the mean of sun and sky: white
           const white = mix(light, vec3(0.95, 1, 1.08).mul(dot(light, vec3(...LUMA))), u.cover.x.mul(u.cover.x).mul(0.55).add(0.4));
-          const lit = light.mul(sum.x).add(white.mul(sum.y)).add(env.skyIrradiance.div(Math.PI).mul(sum.z).mul(0.9)).add(u.bounce.mul(sum.w));
+          // a closed deck is not the same thickness everywhere: brighter and darker fields, drawn out in streaks
+          const under = view.origin.xz.add(flat.mul(mean)).toVar();
+          const tone = weatherTex.sample(under.div(WEATHER_TILE / 5)).level(log2(max(mean.div(9000), 1))).g.mul(0.62)
+            .add(weatherTex.sample(under.yx.div(vec2(WEATHER_TILE / 22, WEATHER_TILE / 14))).level(log2(max(mean.div(3000), 1))).g.mul(0.38)).toVar();
+          const through2 = mix(float(1), tone.mul(0.95).add(0.5), u.closed);
+          const lit = light.mul(sum.x).add(white.mul(sum.y).mul(through2)).add(env.skyIrradiance.div(Math.PI).mul(sum.z).mul(through2).mul(0.9)).add(u.bounce.mul(sum.w));
           color.addAssign(lit.mul(through));
           weighted.addAssign(mean.mul(opacity).mul(through));
           near.assign(min(near, max(first, 0)));
@@ -422,7 +453,7 @@ export async function create(ctx) {
         const q = view.upper.xy.add(flat.mul(t)).toVar();
         const lod = log2(max(t.div(sqrt(max(abs(mu), 0.002))).mul(0.0016).div(CELL_TILE / 1024), 1)).toVar();
         const field = midField(q, lod);
-        const body = field(q).toVar();
+        const body = field(q, smoothstep(60000, 12000, t)).toVar();
         const toLight = lightFlat.div(max(abs(muLight0), 0.18)).mul(170);
         const shade = field(q.add(toLight)).add(field(q.add(toLight.mul(2.2)))).mul(0.5).toVar();
         const depth = midDepth(body).toVar();
@@ -494,17 +525,19 @@ export async function create(ctx) {
       near.assign(20000);
       mean.assign(20000);
     });
-    through.mulAssign(float(1).sub(lit.oneMinus().mul(depth).mul(1 - AIR_SHADE)));
+    through.mulAssign(float(1).sub(lit.oneMinus().mul(depth).mul(saturate(u.airShade.oneMinus()))));
     return { light: color, through, near: near.div(scale), mean: mean.div(scale) };
   }
 
   // --- what the ground sees: a panorama of the sky for the ambient light and for reflections ------------------------------------
-  const panorama = createTarget('cloud panorama', 128, 48, { wrapS: THREE.RepeatWrapping });
+  const PANORAMA = quality.cloudPanorama;
+  const rich = PANORAMA[0] > 200;
+  const panorama = createTarget('cloud panorama', PANORAMA[0], PANORAMA[1], { wrapS: THREE.RepeatWrapping });
   const panoramaPass = createPass('cloud panorama', Fn(() => {
     const azimuth = screenUV.x.mul(2 * Math.PI);
     const elevation = screenUV.y.mul(screenUV.y).mul(Math.PI / 2);
     const dir = u.east.mul(cos(azimuth).mul(cos(elevation))).add(u.south.mul(sin(azimuth).mul(cos(elevation)))).add(u.vertical.mul(sin(elevation)));
-    const r = trace(groundObserver, normalize(dir).toVar(), float(0.5), { steps: int(28), lightSteps: int(4), airSteps: int(4), fine: false });
+    const r = trace(groundObserver, normalize(dir).toVar(), float(0.5), { steps: int(rich ? 40 : 28), lightSteps: int(4), airSteps: int(4), fine: rich });
     return vec4(min(r.light, vec3(6e3)), r.through);
   })());
   /** Clouds towards a unit direction above the horizon, seen from the ground: rgb light, a transmittance. */
@@ -512,7 +545,7 @@ export async function create(ctx) {
     const up = dot(dir, u.vertical);
     const azimuth = atan(dot(dir, u.south), dot(dir, u.east)).div(2 * Math.PI);
     const elevation = asin(clamp(up, 0, 1)).div(Math.PI / 2);
-    return texture(panorama.texture, vec2(azimuth, clamp(sqrt(elevation), 0.5 / 48, 1 - 0.5 / 48))).level(0);
+    return texture(panorama.texture, vec2(azimuth, clamp(sqrt(elevation), 0.5 / PANORAMA[1], 1 - 0.5 / PANORAMA[1]))).level(0);
   };
   ctx.environment.addLayer((dir, color) => {
     const c = skyAt(dir).toVar();
@@ -524,7 +557,7 @@ export async function create(ctx) {
     right: shared(new THREE.Vector3(1, 0, 0)), up: shared(new THREE.Vector3(0, 1, 0)), forward: shared(new THREE.Vector3(0, 0, -1)),
     /** tangents of the half field of view, shift of the image centre */
     lens: shared(new THREE.Vector4(1, 1, 0, 0)),
-    /** offset of this frame's rays within a trace pixel (history pixels, 0 or 1) */
+    /** offset of this frame's rays within a block (history pixels, 0 … block − 1) */
     offset: shared(new THREE.Vector2()),
     traceSize: shared(new THREE.Vector2(1, 1)), historySize: shared(new THREE.Vector2(1, 1)),
     previous: shared(new THREE.Matrix4()), move: shared(new THREE.Vector3()), valid: shared(0),
@@ -535,6 +568,9 @@ export async function create(ctx) {
     .add(view.right.mul(uv.x.mul(2).sub(1).add(view.lens.z).mul(view.lens.x)))
     .add(view.up.mul(float(1).sub(uv.y.mul(2)).add(view.lens.w).mul(view.lens.y)));
 
+  /** side of the block of pixels that share a ray per frame, and the order in which they get theirs */
+  const block = quality.cloudBlock;
+  const order = blockOrder(block);
   const pair = (name) => {
     const target = new THREE.RenderTarget(1, 1, { count: 2, type: THREE.HalfFloatType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false });
     target.textures[0].name = `${name} light`;
@@ -558,7 +594,7 @@ export async function create(ctx) {
   };
   const tracePass = pairPass('clouds', () => {
     const pixel = floor(screenUV.mul(view.traceSize));
-    const uv = pixel.mul(2).add(view.offset).add(0.5).div(view.historySize);
+    const uv = pixel.mul(block).add(view.offset).add(0.5).div(view.historySize);
     const dir = normalize(rayOf(uv)).toVar();
     const r = trace(observer, dir, temporalNoise(env, 3).toVar(), u);
     // distances in kilometres, weighted by the opacity: that is how they are averaged
@@ -575,8 +611,8 @@ export async function create(ctx) {
   const resolvePass = pairPass('cloud history', () => {
     const uv = screenUV;
     const pixel = floor(uv.mul(view.historySize)).toVar();
-    // this frame's rays sit at `offset` inside each trace pixel
-    const at = uv.add(vec2(0.5).sub(view.offset).div(view.historySize)).toVar();
+    // this frame's rays sit at `offset` inside each block
+    const at = pixel.sub(view.offset).div(block).add(0.5).div(view.traceSize).toVar();
     const texel = vec2(1).div(view.traceSize).toVar();
     const now = squash(traceLight.sample(at)).toVar();
     const distance = traceDistance.sample(at).toVar();
@@ -597,7 +633,7 @@ export async function create(ctx) {
     const clip = view.previous.mul(vec4(dir.mul(far).add(view.move), 1)).toVar();
     const from = clip.xy.div(clip.w).mul(vec2(0.5, -0.5)).add(0.5).toVar();
     const motion = length(from.sub(uv).mul(view.historySize)).toVar();
-    const inside = from.greaterThan(0).all().and(from.lessThan(1).all()).and(clip.w.greaterThan(0));
+    const inside = from.greaterThan(0).all().and(from.lessThan(1).all()).and(clip.w.greaterThan(0)).and(view.valid.greaterThan(0.5));
 
     // Catmull–Rom in five taps keeps the history sharp
     const pos = from.mul(view.historySize);
@@ -618,13 +654,20 @@ export async function create(ctx) {
       weights.addAssign(w);
     }
     const old = sum.div(weights).toVar();
-    const spread = sigma.mul(mix(float(1.7), float(1), saturate(motion.div(12)))).add(0.004);
+    const oldFar = oldDistance.sample(from).toVar();
+    // A pixel that gets its own ray learns from that ray; in between it only drifts towards what the rays around it say, so that
+    // the detail it has gathered stays. `age` counts its own rays: the first ones weigh most.
+    const fresh = pixel.sub(floor(pixel.div(block)).mul(block)).sub(view.offset).abs().lessThan(vec2(0.5)).all();
+    const age = select(inside, oldFar.w, float(0)).toVar();
+    const moving = saturate(motion.div(24)).toVar();
+    const spread = sigma.mul(mix(float(2.4), float(1.25), moving)).add(0.004);
     old.assign(clamp(old, mean.sub(spread), mean.add(spread)));
-    // the pixel that got its own ray this frame learns more from it than its neighbours
-    const fresh = pixel.sub(floor(pixel.div(2)).mul(2)).sub(view.offset).abs().lessThan(vec2(0.5)).all();
-    const weight = select(inside.and(view.valid.greaterThan(0.5)), select(fresh, float(0.2), float(0.045)).add(saturate(motion.div(40)).mul(0.1)), float(1)).toVar();
+    const own = max(float(1).div(age.add(1)), mix(float(0.16), float(0.3), moving));
+    const drift = select(age.lessThan(0.5), float(0.5), float(0.012 * (3 / (block * block - 1))).add(moving.mul(0.05)));
+    const weight = select(inside, select(fresh, own, drift), float(1)).toVar();
     const light = expand(mix(old, now, weight));
-    return [vec4(light.rgb, saturate(light.a)), mix(oldDistance.sample(from), distance, max(weight, 0.12))];
+    const seen = min(select(fresh, age.add(1), age.sub(moving.mul(0.25))), 8);
+    return [vec4(light.rgb, saturate(light.a)), vec4(mix(oldFar.xyz, distance.xyz, max(weight, 0.08)), max(seen, 0))];
   });
 
   // --- the clouds of the globe, from above ------------------------------------------------------------------------------------
@@ -730,6 +773,34 @@ export async function create(ctx) {
     }).catch(() => {}).finally(() => { measuring = false; });
   }
 
+  let probing = false;
+  let probeAge = 1e9;
+  /** How much of the direct light comes through the clouds where the camera stands: the exposure follows it. */
+  function probeShade(light) {
+    if (probing) return;
+    const extent = shadowMap.extent.value;
+    const texel = extent / shadowSize;
+    const at = (origin, slope) => origin + slope * (u.base.value - observer.height.value);
+    const cell = (v) => Math.min(shadowSize - 2, Math.floor(wrap(v, extent) / texel));
+    const px = at(observer.origin.value.x, shadowMap.slope.value.x);
+    const pz = at(observer.origin.value.z, shadowMap.slope.value.y);
+    // as in shadowLookup: towards the rim of the map, and beyond it, the mean counts
+    const away = (v, centre) => Math.abs((v - centre) / WRAP - Math.floor((v - centre) / WRAP + 0.5)) * (WRAP / extent);
+    const known = shadowMap.on.value * (1 - THREE.MathUtils.smoothstep(Math.max(away(px, shadowMap.center.value.x), away(pz, shadowMap.center.value.y)), 0.4, 0.5));
+    if (known < 0.01) {
+      light.shade(null);
+      return;
+    }
+    probing = true;
+    const [x, y] = [cell(px), cell(pz)];
+    const flip = renderer.backend.isWebGLBackend === true; // its rows start at the bottom
+    renderer.readRenderTargetPixelsAsync(shadowTarget, x, flip ? shadowSize - 2 - y : y, 2, 2).then((pixels) => {
+      const read = pixels instanceof Uint16Array ? THREE.DataUtils.fromHalfFloat : (v) => v;
+      const share = THREE.MathUtils.lerp(1 / shadowMap.gain.value, read(pixels[0]), known);
+      if (Number.isFinite(share)) light.shade(share);
+    }).catch(() => {}).finally(() => { probing = false; });
+  }
+
   const size = { width: 0, height: 0 };
   const lastEye = new THREE.Vector3();
   const lastViewProjection = new THREE.Matrix4();
@@ -743,14 +814,14 @@ export async function create(ctx) {
     if (u.volume.value <= 0) { first = true; return; }
     const { camera } = ctx;
     const full = post.size;
-    const tw = Math.max(2, Math.ceil(full.width / 4));
-    const th = Math.max(2, Math.ceil(full.height / 4));
-    if (size.width !== tw || size.height !== th) {
-      Object.assign(size, { width: tw, height: th });
+    const tw = Math.max(2, Math.ceil(full.width / block));
+    const th = Math.max(2, Math.ceil(full.height / block));
+    if (size.width !== full.width || size.height !== full.height) {
+      Object.assign(size, full);
       traceTarget.setSize(tw, th);
-      for (const h of history) h.setSize(tw * 2, th * 2);
+      for (const h of history) h.setSize(full.width, full.height);
       view.traceSize.value.set(tw, th);
-      view.historySize.value.set(tw * 2, th * 2);
+      view.historySize.value.set(full.width, full.height);
       first = true;
     }
     const e = camera.matrixWorld.elements;
@@ -761,8 +832,7 @@ export async function create(ctx) {
     view.lens.value.set(1 / p[0], 1 / p[5], p[8], p[9]);
     const jitter = post.cam.u.jitter.value;
     view.shift.value.set((jitter.x - p[8]) / 2, (p[9] - jitter.y) / 2);
-    const k = frame % 4; // the four pixels of a block in a diagonal order
-    view.offset.value.set(k === 1 || k === 3 ? 1 : 0, k === 1 || k === 2 ? 1 : 0);
+    view.offset.value.set(...order[frame % order.length]);
     viewProjection.copy(camera.matrixWorldInverse).setPosition(0, 0, 0).premultiply(camera.projectionMatrix);
     const eye = ctx.view.position;
     if (first) { lastViewProjection.copy(viewProjection); lastEye.copy(eye); }
@@ -856,6 +926,7 @@ export async function create(ctx) {
       const shade = 1 - 0.6 * cover.x;
       u.closed.value = 0.94 * smooth(0.6, 0.97, 1 - (1 - cover.x) * (1 - cover.y * 0.9) * (1 - cover.z * 0.2));
       // inside the cloud the green of the fields mixes with the light of the sky
+      u.airShade.value = AIR_SHADE + AIR_GLOW * u.closed.value * Math.exp((u.base.value - u.top.value) / 2400);
       const grey = (g.r + g.g + g.b) / 3;
       const back = (k, i) => mixed(k, grey, 0.6) * (l[i] * down * shade + s[i]);
       u.bounce.value.setRGB((back(g.r, 'r') + lamps) / Math.PI, (back(g.g, 'g') + lamps * 0.62) / Math.PI, (back(g.b, 'b') + lamps * 0.32) / Math.PI);
@@ -864,6 +935,12 @@ export async function create(ctx) {
       shadowMap.gain.value = 1 / tick.light.direct;
       shadowMap.mid.value.set(drift.low.x - drift.mid.x, drift.low.y - drift.mid.y);
       renderShadow({ height, agl: tick.agl }, env.lightDir.value, tick.cut);
+      probeAge += tick.dt;
+      if (tick.cut || probeAge > 0.3) {
+        probeAge = 0;
+        if (shadowMap.on.value > 0.5 && cover.x > 0.01 && height < u.base.value) probeShade(ctx.light);
+        else ctx.light.shade(null);
+      }
       panoramaAge += tick.dt;
       // its light is pre-exposed: a new exposure needs a new picture, and so does a change of the weather
       const closed = env.cloudCover.value;

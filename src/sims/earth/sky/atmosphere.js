@@ -45,7 +45,7 @@ export function createAtmosphere({ renderer, env, quality }) {
 
   const transmittanceTarget = createTarget('atmosphere transmittance', ...TRANSMITTANCE_SIZE);
   const multiTarget = createTarget('atmosphere multiple scattering', MULTI_SIZE, MULTI_SIZE);
-  const skySize = quality.id === 'low' ? [192, 96] : [320, 160];
+  const { skySize } = quality;
   const skyTarget = createTarget('sky view', ...skySize);
   skyTarget.texture.wrapS = THREE.RepeatWrapping;
 

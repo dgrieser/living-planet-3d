@@ -48,17 +48,22 @@ export function createLight(ctx) {
   let gain = 1;
   const measured = { ratio: 1, at: 0 };
   const state = { clear: 0, eSky: 0 };
+  /** direct light at the camera, relative to the mean below the clouds */
+  let local = null;
+  let shade = 1;
   const night = NIGHT_KLUX[ctx.areaId] ?? 0.000005;
 
   function exposureFor(klux) {
     // full adaptation would give π / E; the eye and the camera keep part of the darkness
     const day = 100;
     const keep = klux < day ? (klux / day) ** 0.17 : 1;
-    return (Math.PI / Math.max(klux, 1e-7)) * 1.8 * keep;
+    return (Math.PI / Math.max(klux, 1e-7)) * 2.25 * keep;
   }
 
   return {
     sun, moon, starMatrix, state,
+    /** Share of the direct light that comes through the clouds at the camera; null: not known, their mean counts. */
+    shade(share) { local = share; },
     /** The sky as drawn is `ratio` times as bright as the formula below has it, which said `at`. */
     correct(ratio, at) { Object.assign(measured, { ratio: Math.min(6, Math.max(0.25, ratio)), at }); },
     /**
@@ -111,7 +116,10 @@ export function createLight(ctx) {
       const eSky = estimate * mix(1, gain, smooth(-6, -3, sun.altitude) * (1 - spaceBlend));
       const eMoon = moonE0 * moon.transmittance[1] * Math.max(0, muMoon) * direct;
       env.night.value = 1 - smooth(-5, 0.5, sun.altitude - overcast * 2);
-      const total = eSun + eSky + eMoon + night + (ctx.lamps?.level ?? 0) * env.night.value;
+      // in the shadow of a cloud the camera opens a little, as a photographer's does
+      const wanted = local === null || direct < 0.02 ? 1 : local / direct;
+      shade = dt < 1 ? shade + (wanted - shade) * (1 - Math.exp(-dt / 0.9)) : wanted;
+      const total = eSun * mix(1, Math.min(shade, 1.6), 0.62) + eSky + eMoon + night + (ctx.lamps?.level ?? 0) * env.night.value;
       // from space the picture is exposed for the daylit side
       // a low Sun lights the sky around it and everything upright far more than the level ground measured here
       const lowSun = smooth(-7, -1, sun.altitude) * (1 - smooth(8, 26, sun.altitude)) * (1 - smooth(0.6, 1, overcast));
@@ -143,7 +151,7 @@ export function createLight(ctx) {
       // clouds throw the towns' light back
       const ek = (eSky + night * (1 + overcast * 2.5)) * exposure;
       env.skyIrradiance.value.setRGB(ek * mix(0.72 + low * 0.1, 0.96, grey), ek * mix(0.98 - low * 0.02, 1, grey), ek * mix(1.5, 1.08, grey));
-      return { eSun, eSky, eMoon, total, /** the clouds' mean dimming contained in lightColor */ direct };
+      return { eSun, eSky, eMoon, total: eSun + eSky + eMoon + night, /** the clouds' mean dimming contained in lightColor */ direct };
     },
   };
 }

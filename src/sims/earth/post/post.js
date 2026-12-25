@@ -235,7 +235,7 @@ export function createPost(ctx) {
 
   // --- picture --------------------------------------------------------------------------------------------------------
   const grade = {
-    bloom: uniform(0.045), contrast: uniform(1.16), saturation: uniform(1.2), vignette: uniform(0.16), sharpen: uniform(0.35),
+    bloom: uniform(0.045), contrast: uniform(1.32), saturation: uniform(1.26), vignette: uniform(0.16), sharpen: uniform(0.35),
     fade: uniform(1), // 0 black … 1 picture, for cuts
     balance: uniform(new THREE.Vector3(1, 1, 1)), // white balance, set in render()
   };
@@ -338,6 +338,8 @@ export function createPost(ctx) {
       const { x: low, y: mid } = env.cloudCover.value;
       const closed = THREE.MathUtils.smoothstep(1 - (1 - low) * (1 - mid * 0.85), 0.55, 0.95);
       const open = 1 - closed;
+      // strong contrast suits daylight; at night it would swallow what the lamps leave in the dark
+      grade.contrast.value = 1.32 - 0.2 * env.night.value;
       grade.balance.value.set(1 - (0.07 * dusk + 0.13 * deep) * open - 0.05 * deep * closed, 1 + (0.1 * dusk + 0.045 * deep) * open, 1 + (0.04 * deep - 0.07 * dusk) * open + 0.09 * deep * closed);
       compositePass ??= createPass('composite', buildComposite());
       steps.value = quality.aerialSteps;
