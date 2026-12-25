@@ -95,6 +95,9 @@ edge lines · 4 zebra crossing · 5 parking bays · 6 cycle lane · 7 give-way l
 lies beyond the left and right edge of the strip: open left, open right, kerb left, kerb right, 0–255; areas with `pw` = 0: x = 255 on a
 free sloping rim). Roads lie 3 cm above the terrain, kerbs are 10 cm high with a visible vertical face, free edges slope
 down over 22 cm, every outer edge has a skirt 35 cm down so nothing shows under it.
+Yards, squares and parking areas take the height of the roads where they touch them, so there is no step between a street and the yard
+beside it. The square in front of the ferry in Nordby is in no register: its slabs and cobbles are the polygons `HARBOUR` in
+`steps/roads.py`, drawn after the aerial photo.
 Where the coordinates mean something else: give-way lines `pv` = 0 … 0.55 m from the line's front edge, `pu` from the left kerb seen
 towards the junction; parking `pu` = distance from the aisle, `pv` along it, `pw` = 5; pavements and kerbs `pu` = distance from the
 kerb, `pv` along the road.
@@ -132,7 +135,7 @@ The meta holds the tables: `pointKinds`, `lineKinds`, `variants` (names per kind
 
 ## `materials/`
 
-`materials.json` (steps `materials.py`, `materials_foliage.py`) lists the sets `ground`, `facade` (walls and roofs), `bark`, `leaves` (twig cards
+`materials.json` (steps `materials.py`, `materials_foliage.py`, `materials_photos.py`) lists the sets `ground`, `facade` (walls and roofs), `bark`, `leaves` (twig cards
 per tree species), `plants` (ground cover, crops, flowers) and `litter`: layer order, files, tile size in metres, mean albedo, sources; `use` maps
 the material codes of roads, walls and roofs to layers, `leaves.species` the tree species to leaf, bark and winter-twig layers.
 Every layer is a pair of 1024² WebPs, `<set>/<name>_a.webp` and `<set>/<name>_n.webp`. Alpha always holds data: decode with `premultiplyAlpha: 'none'`.
@@ -142,8 +145,18 @@ Every layer is a pair of 1024² WebPs, `<set>/<name>_a.webp` and `<set>/<name>_n
 | ground, facade, bark | albedo RGB sRGB, A = height | RG = tangent normal x, y (OpenGL, y up), B = roughness, A = ambient occlusion |
 | leaves, plants, litter | albedo RGB sRGB, A = coverage | RG = card normal x, y, B = light transmission, A = ambient occlusion |
 
+Windows, doors and reed roofs of Fanø (`materials_photos.py`) are cut from photos on Wikimedia Commons under CC BY-SA 4.0: the results keep that
+licence, `source` names photo and author. In the
+pictures of windows and doors the height channel holds the share of glass (1 = pane, 0 = frame) instead of a height.
+
 Cards: every layer has `cells` – `rect` (x, y, width, height as fractions **from the top left** of the image), `size` in metres, `pivot` (attachment
 point from the left / bottom of the cell).
+
+## `models/`
+
+`ferry.webp` (step `ferry_paint.py`, drawn from nothing but the measurements in the script): the painted sides, front, tower, deck, seats and
+railings of the ferry on one sheet of 4096 × 2048. RGB albedo sRGB; alpha 1 = glass, 0 = paint, on the railings 1 = solid, 0 = air. The table `REGIONS` with
+the place and size of every part is the same in the step and in `world/landmarks/ferry.js`.
 
 ## `global/` – the planet away from the hero areas
 

@@ -846,6 +846,12 @@ These things in the tree are **not** covered by that grant and keep their own te
     water, street furniture) and the land cover are derived databases under the **ODbL 1.0**.
   - `global/`: NASA (Earth Observatory, GIBS, Scientific Visualization Studio), GEBCO 2026 Grid (public domain, not for
     navigation), EMODnet (**CC BY 4.0**), ESA Ocean Colour CCI, NSIDC sea ice, the Bright Star Catalogue, Mapterhorn relief.
-  - `materials/`: scanned surfaces and plants under **CC0**, listed one by one in `materials.json`.
+  - `materials/`: scanned surfaces and plants under **CC0**, listed one by one in `materials.json` – except `facade/windows_*`, `facade/doors*`,
+    `facade/thatch_moss*` and `facade/thatch_grey*`. These are cut from photos of houses on Fanø, straightened and evened out, and stay under
+    [**CC BY-SA 4.0**](https://creativecommons.org/licenses/by-sa/4.0/): Fanø – Sønderho [(1)](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%281%29.jpg),
+    [(13)](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2813%29.jpg) and [(19)](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2819%29.jpg)
+    by Ragnar1904, [Konsulen](https://commons.wikimedia.org/wiki/File:Konsulen%2C_Hovedgaden_25A%2C_Nordby%2C_Fan%C3%B8.jpg) by Thomas Dahlstrøm Nielsen,
+    [Fanø Navigationsskole](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_Navigationsskole.jpg) by Mojnsen.
+  - `models/`: the paint of the ferry, drawn by `tools/earth-pipeline/steps/ferry_paint.py`.
 - `three` and the other npm dependencies, which ship under their own licences
   (Three.js is MIT).

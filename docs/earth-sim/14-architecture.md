@@ -75,12 +75,24 @@ show now. Every pixel knows its age, so new parts of the sky fill up quickly aft
 texture must divide it. Three times a second the shadow map is read at the camera: in the shadow of a cloud the exposure opens a little
 (`ctx.light.shade`).
 
+### Light on surfaces
+
+- `ctx.surfaces.selfShade` follows the height map of a scanned surface a few steps towards the sun (`quality.reliefSteps`, 0 on `low`): joints, tiles,
+  reed and cobbles throw shadows on themselves without a single triangle more. Materials multiply it into `receivedShadowNode`, so it takes away
+  sunlight only. It is skipped under closed clouds and where a pixel covers more than the relief.
+- `ctx.environment.look` mixes the albedo of the land around the camera into the light from below: a beach lights the eaves, a lawn hardly does.
+- Ambient occlusion reaches 3 m. In corners it takes on the colour of the surface, as light does that bounces between walls.
+- By day the picture is graded like that of a camera (`grade.daylight` in `post/post.js`): steeper contrast, a lift, and a local exposure that
+  opens shaded places from the blurred picture of the bloom. None of it applies at night or from space.
+
 ### Houses (`world/houses/`)
 
 A worker plans every house of a chunk from the surveyed volume: `parse` → `mend` (cut walls, missing walls, cheeks of dormers) → `look` (materials
 and colours) → `analyseRoofs` → `planFacades` → `planArch` → `planDormers`. The shell is one mesh and visible for kilometres; whatever closes the
 volume belongs there. Two levels of detail add the rest near by. `arch.js` builds the round gable over the door of the old thatched houses of
 Fanø: it takes the openings behind it out of the wall and cuts the eave (`pieces` of a roof surface), so its structure is part of the shell.
+Windows and doors of old houses on Fanø are photographed ones (`windows_*`, `doors`), chosen by the size of the opening. `known.js` lists the houses
+at the ferry with the colours they really have.
 
 ### Ground cover (`world/grass.js`, `world/cover/`)
 
@@ -96,7 +108,8 @@ fade into the ground they stand on. Four rings: blades (≈ 8 m), cards (24 m), 
 `kit.js` is a small modelling kit (walls with real openings, towers, turned parts, slabs, beams); churches, mills, the watchtower and the ferry
 are functions that build with it. One material serves all. `landmarks.json` places them; `draws(name)` tells `buildings.js` which houses of the
 survey to leave out. Sails turn with the wind of the simulation. The ferries follow `ferry-route.json` by a timetable that is a pure function
-of the local time, so replay and time lapse show them where they belong. Their place and speed are in `env.ships` for the wakes in the sea.
+of the local time, so replay and time lapse show them where they belong. The ferry has a painted sheet of its own (`models/ferry.webp`), a second
+material from the same function. `harbour.js` furnishes the square in front of it. Their place and speed are in `env.ships` for the wakes in the sea.
 
 ### Around the area (`world/satellite.js`, `around.pmtiles`)
 
