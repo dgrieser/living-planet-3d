@@ -40,7 +40,9 @@ terrain, materials, surfaces, lamps, post, modules, stats, cut(), add()`.
 - **Light is pre-exposed**: 1 klux · `env.exposure` = buffer irradiance. An emitter of `L` kcd/m² writes `L × env.exposure`
   (a lit window ≈ 0.05–0.3 kcd/m², a street lamp head ≈ 5–20 kcd/m²). Materials with `lights` just work: Sun or Moon is one
   DirectionalLight, the sky is `scene.environment`. The exposure follows the light computed in `sky/light.js`, corrected by the sky as it was
-  really drawn: `clouds.js` reads its small panorama back every few seconds and adds up the light it sends to the ground.
+  really drawn: `clouds.js` reads its small panorama back every few seconds and adds up the light it sends to the ground. The panorama is
+  drawn again after a jump in time or weather. Light that comes through a closed cloud cover loses its colour (`u.closed` in `clouds.js`), and
+  the colour balance of dusk in `post.js` differs for an open and a closed sky.
 - `ctx.quality` – tier figures (`core/quality.js`); react in `setQuality(q)` where it is cheap, else read them at creation.
 - `ctx.terrain` – `heightAt(x, z)`, `heightAtLonLat(lon, lat)`, `coverAt(x, z)` on the CPU (area frame, finest loaded tile);
   `terrain.window.cover / height / normal / photo(positionWorld.xz)` in shaders: land cover (class id, field id, row direction), ground
@@ -103,7 +105,8 @@ x, z lies `(x² + z²) / (2 · 6 371 000)` m below the tangent plane of the area
 - Temporal noise: `temporalNoise(env, salt)` (`core/noise.js`) – the temporal antialiasing averages it, so
   dithered fades (`alphaTest`/`discard` against noise) and few-sample effects are cheap and smooth. Cross-fade levels of detail that way.
 - Few materials and draw calls: every draw costs CPU time (≈ 0.03 ms) in this renderer, also once per shadow cascade. Budget for a whole
-  street view: ≤ 250 draws without shadows, ≤ 2.5 M triangles (desktop, `high`), a third of it on phones (`medium`).
+  street view: ≤ 250 draws without shadows, ≤ 2.5 M triangles (desktop, `high`), a third of it on phones (`medium`). As built, streets and gardens
+  exceed this: 2.0–2.4 M triangles with shadows on `medium`, 3–5 M on `high`; from the air and on the beach it is 0.7–1.7 M on `medium`.
 - Allocate nothing per frame; build geometry in workers or in slices of ≤ 4 ms.
 
 ## Data loading
