@@ -3,7 +3,7 @@
  * bloom → tone mapping and grading. Everything before the tone mapping is pre-exposed linear light.
  */
 import * as THREE from 'three/webgpu';
-import { Fn, If, sqrt, cameraPosition, float, floor, int, vec2, vec3, vec4, uniform, texture, screenUV, select, max, min, mix, exp, dot, abs, normalize, length, renderGroup, saturate, smoothstep, pow, log2, cos, sin, clamp, acos, cross, sign } from 'three/tsl';
+import { Fn, exp2, luminance, If, sqrt, cameraPosition, float, floor, int, vec2, vec3, vec4, uniform, texture, screenUV, select, max, min, mix, exp, dot, abs, normalize, length, renderGroup, saturate, smoothstep, pow, log2, cos, sin, clamp, acos, cross, sign } from 'three/tsl';
 import { temporalNoise } from '../core/noise.js';
 import { createPass, createTarget } from '../core/pass.js';
 import { createTaa } from './taa.js';
@@ -47,7 +47,7 @@ export function createPost(ctx) {
   const aoOn = uniform(1).setGroup(renderGroup);
 
   // --- ambient occlusion: horizon search in two directions, resolved by the temporal pass -------------------------
-  const AO_RADIUS = 1.6; // m
+  const aoRadius = uniform(3).setGroup(renderGroup); // m
   const aoPass = createPass('ambient occlusion', Fn(() => {
     // Half-size pixels are centred between the depth buffer's: always read, and place, a full-size pixel's own centre.
     const centre = (p) => floor(p.div(texel).add(1e-3)).add(0.5).mul(texel);
@@ -71,7 +71,7 @@ export function createPost(ctx) {
       const n = normalize(cross(ddy, ddx)).toVar();
       const view = normalize(p).negate().toVar();
       // the radius grows with the distance so that houses and hedges ground themselves in wide views
-      const radius = max(float(AO_RADIUS), z.mul(0.035)).toVar();
+      const radius = max(aoRadius, z.mul(0.035)).toVar();
       const pixels = radius.div(z).div(cam.u.tan.y.mul(2)).toVar();
       const noise = temporalNoise(env);
       const noise2 = temporalNoise(env, 5);
@@ -134,7 +134,10 @@ export function createPost(ctx) {
         const h = texel.mul(1);
         const a = texture(aoTarget.texture);
         ao.assign(a.sample(uv).r.add(a.sample(uv.add(h)).r).add(a.sample(uv.sub(h)).r).add(a.sample(uv.add(vec2(h.x, h.y.negate()))).r).add(a.sample(uv.add(vec2(h.x.negate(), h.y))).r).div(5));
-        color.mulAssign(mix(float(1), mix(ao, float(1), saturate(dot(color, vec3(0.3, 0.6, 0.1)).sub(0.4)).mul(0.5)), aoOn));
+        // in corners the light bounces from wall to wall and takes on their colour: red bricks shade to red, not to grey
+        const luma = dot(color, vec3(0.3, 0.6, 0.1)).toVar();
+        const tinted = pow(vec3(max(ao, 0.02)), clamp(vec3(1.4).sub(color.div(max(luma, 1e-5)).mul(0.4)), 0.55, 1.35));
+        color.mulAssign(mix(vec3(1), mix(tinted, vec3(1), saturate(luma.sub(0.4)).mul(0.5)), aoOn));
       });
 
       const sky = atmosphere.uniforms.height;
@@ -236,11 +239,18 @@ export function createPost(ctx) {
   // --- picture --------------------------------------------------------------------------------------------------------
   const grade = {
     bloom: uniform(0.045), contrast: uniform(1.32), saturation: uniform(1.26), vignette: uniform(0.16), sharpen: uniform(0.35),
+    /** how far bright and dark parts of the picture are brought together (local exposure), and the lift of the whole (EV) */
+    local: uniform(0), lift: uniform(0),
     fade: uniform(1), // 0 black … 1 picture, for cuts
     balance: uniform(new THREE.Vector3(1, 1, 1)), // white balance, set in render()
+    /** what sunlight adds: deep shadows and bright walls, like the picture of a camera */
+    daylight: { contrast: 0.55, saturation: -0.14, local: 0.14, lift: 0.82 },
   };
   const picture = texture(composite.texture);
   const bloomNode = texture(upTargets[0].texture);
+  /** the picture without its details, for the local exposure */
+  const broadNode = texture(upTargets[2].texture);
+  const BROAD = 1 + 0.85 + 0.85 ** 2 + 0.85 ** 3;
   const pictureTexel = uniform(new THREE.Vector2()).setGroup(renderGroup);
   // rows written out: matrix constructors differ in their element order between the shading languages
   const rows = (m, c) => vec3(dot(vec3(...m[0]), c), dot(vec3(...m[1]), c), dot(vec3(...m[2]), c));
@@ -272,6 +282,8 @@ export function createPost(ctx) {
     const hi = max(c, max(max(n, w), max(e, t)));
     c.assign(clamp(c.add(c.mul(4).sub(n).sub(w).sub(e).sub(t).mul(grade.sharpen.mul(0.5))), lo, hi));
     c.assign(mix(c, bloomNode.sample(uv).rgb.div(LEVELS * 0.62), grade.bloom));
+    const around = log2(max(luminance(broadNode.sample(uv).rgb).div(BROAD), 1e-4)).toVar();
+    c.mulAssign(exp2(clamp(float(-2.2).sub(around).mul(grade.local), -1.1, 1.1).add(grade.lift)));
     const q = uv.sub(0.5);
     c.mulAssign(float(1).sub(dot(q, q).mul(grade.vignette).mul(2)));
     const display = toSrgb(saturate(agx(c.mul(grade.balance)))).toVar();
@@ -283,7 +295,7 @@ export function createPost(ctx) {
   let width = 1;
   let height = 1;
   return {
-    cam, grade, scene, taa, depthNode, colorNode, aoTarget,
+    cam, grade, aoRadius, scene, taa, depthNode, colorNode, aoTarget,
     /** what a transparent object may read: the opaque scene is copied by viewportSharedTexture() / viewportDepthTexture() */
     get size() { return { width, height }; },
     /**
@@ -339,7 +351,12 @@ export function createPost(ctx) {
       const closed = THREE.MathUtils.smoothstep(1 - (1 - low) * (1 - mid * 0.85), 0.55, 0.95);
       const open = 1 - closed;
       // strong contrast suits daylight; at night it would swallow what the lamps leave in the dark
-      grade.contrast.value = 1.32 - 0.2 * env.night.value;
+      const lit = THREE.MathUtils.smoothstep(sun, 0, 0.2) * (1 - THREE.MathUtils.smoothstep(env.cameraHeight.value, 60000, 400000));
+      const d = grade.daylight;
+      grade.contrast.value = 1.32 - 0.2 * env.night.value + d.contrast * lit;
+      grade.saturation.value = 1.26 + d.saturation * lit;
+      grade.local.value = d.local * lit;
+      grade.lift.value = d.lift * lit;
       grade.balance.value.set(1 - (0.07 * dusk + 0.13 * deep) * open - 0.05 * deep * closed, 1 + (0.1 * dusk + 0.045 * deep) * open, 1 + (0.04 * deep - 0.07 * dusk) * open + 0.09 * deep * closed);
       compositePass ??= createPass('composite', buildComposite());
       steps.value = quality.aerialSteps;

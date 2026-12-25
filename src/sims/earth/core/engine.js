@@ -193,6 +193,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
 
     up.copy(eye).sub(center);
     ctx.atmosphere.update({ cameraFromCenter: up, height, groundRadius: up.length() - height });
+    ctx.environment.look({ x: eye.x, z: eye.z, agl: tick.agl, date: state.date, dt: cut ? 10 : dt });
     ctx.environment.update(cut);
 
     const focal = size.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
