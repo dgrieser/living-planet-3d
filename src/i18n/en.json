@@ -129,7 +129,7 @@
       "controls": {
         "tilt": "Axial tilt",
         "rotationPeriod": "Rotation period",
-        "dayOfYear": "Date (position on the orbit)",
+        "dayOfYear": "Date",
         "speed": "Speed of the annual cycle",
         "play": "Play annual cycle",
         "pause": "Pause annual cycle",
@@ -608,7 +608,7 @@
         "play": "Play",
         "pause": "Pause",
         "sun": "Sun contribution (spring & neap tides)",
-        "elongation": "Moon position (angle from the Sun)",
+        "elongation": "Moon–Sun angle",
         "phases": "Moon phase presets",
         "removeMoon": "Remove Moon",
         "restoreMoon": "Bring the Moon back",

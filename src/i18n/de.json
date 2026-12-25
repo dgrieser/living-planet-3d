@@ -129,7 +129,7 @@
       "controls": {
         "tilt": "Achsneigung",
         "rotationPeriod": "Rotationsperiode",
-        "dayOfYear": "Datum (Position auf der Bahn)",
+        "dayOfYear": "Datum",
         "speed": "Geschwindigkeit des Jahreslaufs",
         "play": "Jahreslauf abspielen",
         "pause": "Jahreslauf pausieren",
@@ -608,7 +608,7 @@
         "play": "Abspielen",
         "pause": "Pausieren",
         "sun": "Sonnenanteil (Spring- & Nipptiden)",
-        "elongation": "Mondposition (Winkel zur Sonne)",
+        "elongation": "Winkel Mond–Sonne",
         "phases": "Mondphasen-Vorgaben",
         "removeMoon": "Mond entfernen",
         "restoreMoon": "Mond zurückholen",
