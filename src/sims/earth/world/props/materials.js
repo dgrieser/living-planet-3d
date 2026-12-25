@@ -203,7 +203,7 @@ export function createPropMaterial(ctx, signs) {
         const n = texture(leaves.normal, q).depth(layerNo).grad(dx, dy).toVar();
         const lift = select(spruce(), float(0.8), tint.y.sub(0.35).mul(1.7)).toVar();
         color.assign(t.rgb.mul(tone).mul(lift.mul(0.55).add(0.6)));
-        ao.assign(n.a.mul(0.6).add(0.4).mul(lift.mul(0.4).add(0.6)));
+        ao.assign(n.a.mul(0.4).add(0.6).mul(lift.mul(0.25).add(0.75)));
         normal.assign(normalize(normal.add(flat.mul(0.35)).add(vec3(n.r.sub(0.5), 0, n.g.sub(0.5)).mul(0.7))));
       }).Else(() => {
         const one = sheet(q, dx, dy, layerNo, 0.5, 0.42);
@@ -211,10 +211,10 @@ export function createPropMaterial(ctx, signs) {
         const top = smoothstep(0.35, 0.65, one.leaf.a).toVar();
         const under = smoothstep(0.35, 0.65, two.leaf.a);
         // the leaves inside the hedge are dark, those outside are drawn one by one close by
-        const inner = mix(leaves.mean.element(layerNo).mul(0.2), two.leaf.rgb.mul(two.ao).mul(0.5), under);
-        const deep = mix(float(0.78), float(0.95), smoothstep(14, 60, distance));
+        const inner = mix(leaves.mean.element(layerNo).mul(0.36), two.leaf.rgb.mul(two.ao).mul(0.68), under);
+        const deep = mix(float(0.86), float(1), smoothstep(14, 60, distance));
         color.assign(mix(inner, one.leaf.rgb.mul(one.ao.mul(0.75).add(0.25)), top).mul(tone).mul(deep));
-        ao.assign(mix(float(0.4), one.ao.mul(0.5).add(0.5), top));
+        ao.assign(mix(float(0.6), one.ao.mul(0.35).add(0.65), top));
         const slope = mix(two.slope, one.slope, top).toVar();
         normal.assign(normalize(normal.add(vec3(slope.x, slope.y.negate(), slope.x.negate()).mul(0.9)).add(patchy.rgb.sub(0.5).mul(0.5))));
       });
@@ -222,11 +222,12 @@ export function createPropMaterial(ctx, signs) {
       const toEye = normalize(eye.sub(positionWorld)).toVar();
       normal.assign(normalize(normal.add(toEye.mul(max(0, float(0.42).sub(dot(normal, toEye)))))));
       roughness.assign(0.85);
-      color.mulAssign(patchy.r.mul(0.6).add(patchy.b.mul(0.4)).add(0.5));
+      // (brighter than the scanned leaves: in the shade a hedge also lives on the light that comes through them)
+      color.mulAssign(patchy.r.mul(0.6).add(patchy.b.mul(0.4)).add(0.5).mul(1.42));
       // bare and dark at the foot
       const foot = smoothstep(0, 0.45, select(kind.equal(M.hedge), min(q.y, 1), float(1)));
-      color.mulAssign(foot.mul(0.6).add(0.4));
-      ao.mulAssign(foot.mul(0.5).add(0.5));
+      color.mulAssign(foot.mul(0.45).add(0.55));
+      ao.mulAssign(foot.mul(0.35).add(0.65));
     });
 
     // --- lights
