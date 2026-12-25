@@ -46,7 +46,7 @@ export function createLight(ctx) {
   let adapted = 0;
   /** measured sky light / the formula's (clouds.js), and the light it was measured for */
   let gain = 1;
-  let measured = 1;
+  const measured = { ratio: 1, at: 0 };
   const state = { clear: 0, eSky: 0 };
   const night = NIGHT_KLUX[ctx.areaId] ?? 0.000005;
 
@@ -59,8 +59,8 @@ export function createLight(ctx) {
 
   return {
     sun, moon, starMatrix, state,
-    /** The sky as drawn is `ratio` times as bright as the formula below has it. */
-    correct(ratio) { measured = Math.min(6, Math.max(0.25, ratio)); },
+    /** The sky as drawn is `ratio` times as bright as the formula below has it, which said `at`. */
+    correct(ratio, at) { Object.assign(measured, { ratio: Math.min(6, Math.max(0.25, ratio)), at }); },
     /**
      * @param {{ date: Date, eye: THREE.Vector3 (area frame), height: number, spaceBlend: number, dt: number }} s
      */
@@ -105,7 +105,9 @@ export function createLight(ctx) {
       const estimate = mix(skyKlux(sun.altitude) * (1 + 0.8 * smooth(0.2, 0.7, overcast)), eClouds, smooth(0.6, 1, overcast));
       state.clear = skyKlux(sun.altitude);
       state.eSky = estimate;
-      gain += (measured - gain) * (1 - Math.exp(-dt / 0.7));
+      // what was measured under another sky says little about this one
+      const same = measured.at > 0 ? Math.exp(-2 * Math.max(0, Math.abs(Math.log((estimate + 1e-9) / (measured.at + 1e-9))) - 0.2)) : 0;
+      gain += (1 + (measured.ratio - 1) * same - gain) * (1 - Math.exp(-dt / 0.7));
       const eSky = estimate * mix(1, gain, smooth(-6, -3, sun.altitude) * (1 - spaceBlend));
       const eMoon = moonE0 * moon.transmittance[1] * Math.max(0, muMoon) * direct;
       env.night.value = 1 - smooth(-5, 0.5, sun.altitude - overcast * 2);
@@ -114,7 +116,7 @@ export function createLight(ctx) {
       // a low Sun lights the sky around it and everything upright far more than the level ground measured here
       const lowSun = smooth(-7, -1, sun.altitude) * (1 - smooth(8, 26, sun.altitude)) * (1 - smooth(0.6, 1, overcast));
       // overcast days look dull, fresh snow needs a shorter exposure, a moonlit night stays deep blue
-      const dull = (1 - 0.38 * smooth(0.7, 1, overcast) * (1 - env.night.value)) * (1 - 0.3 * smooth(0.004, 0.05, env.snow.value)) * (1 - 0.3 * smooth(0.00001, 0.0001, eMoon) * env.night.value);
+      const dull = (1 - (0.4 + 0.14 * smooth(0.2, 3, env.rain.value)) * smooth(0.7, 1, overcast) * (1 - env.night.value)) * (1 - 0.3 * smooth(0.004, 0.05, env.snow.value)) * (1 - 0.3 * smooth(0.00001, 0.0001, eMoon) * env.night.value);
       const target = Math.log(mix(Math.min(MAX_EXPOSURE, exposureFor(total) * dull * (1 - 0.52 * lowSun)), exposureFor(100) * 0.9, spaceBlend)) + ev * Math.LN2;
       adapted = adapted && dt < 1 ? adapted + (target - adapted) * (1 - Math.exp(-dt / 0.7)) : target;
       const exposure = Math.exp(adapted);

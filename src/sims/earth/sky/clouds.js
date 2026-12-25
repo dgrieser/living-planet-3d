@@ -693,6 +693,7 @@ export async function create(ctx) {
   }
   let shadowReady = false;
   let panoramaAge = 1e9;
+  const shownSky = { exposure: 1, low: 0, mid: 0, light: 0 };
   let measuring = false;
   /**
    * Sky light on level ground (klux) from the picture of the sky just drawn: the formula in light.js cannot know how dense
@@ -719,7 +720,7 @@ export async function create(ctx) {
           sum += (luminance / exposure + (read(pixels[o + 3]) * clear) / Math.PI) * weight;
         }
       }
-      if (sum > 0 && Number.isFinite(sum)) light.correct(sum / Math.max(eSky, 1e-9));
+      if (sum > 0 && Number.isFinite(sum)) light.correct(sum / Math.max(eSky, 1e-9), eSky);
     }).catch(() => {}).finally(() => { measuring = false; });
   }
 
@@ -857,8 +858,12 @@ export async function create(ctx) {
       shadowMap.mid.value.set(drift.low.x - drift.mid.x, drift.low.y - drift.mid.y);
       renderShadow({ height, agl: tick.agl }, env.lightDir.value, tick.cut);
       panoramaAge += tick.dt;
-      if (panoramaAge > 6 || tick.cut) {
+      // its light is pre-exposed: a new exposure needs a new picture, and so does a change of the weather
+      const closed = env.cloudCover.value;
+      const change = Math.abs(Math.log(env.exposure.value / shownSky.exposure)) + 3 * (Math.abs(closed.x - shownSky.low) + Math.abs(closed.y - shownSky.mid)) + Math.abs(tick.light.eSky - shownSky.light) / (tick.light.eSky + 1e-9);
+      if (panoramaAge > 6 || tick.cut || (change > 0.1 && panoramaAge > 0.35)) {
         panoramaAge = 0;
+        Object.assign(shownSky, { exposure: env.exposure.value, low: closed.x, mid: closed.y, light: tick.light.eSky });
         panoramaPass.render(renderer, panorama);
         measureSky(ctx.light);
         ctx.environment.refresh();

@@ -20,8 +20,8 @@ const MAX_NEAR = 4096;
 /** lod: distance factor of the impostors; spray: smallest size of a spray on the screen (pixels) before some are left out. */
 const DETAIL = {
   // shadow: share of the sprays that cast one, larger ones instead; far: share of the trees drawn at the end of the forest
-  low: { lod: 0.5, spray: 22, shadow: 0.25, far: 0.16 },
-  medium: { lod: 0.7, spray: 17, shadow: 0.4, far: 0.22 },
+  low: { lod: 0.42, spray: 24, shadow: 0.2, far: 0.1 },
+  medium: { lod: 0.6, spray: 18, shadow: 0.35, far: 0.15 },
   high: { lod: 1, spray: 12, shadow: 0.6, far: 0.28 },
   ultra: { lod: 1.5, spray: 9, shadow: 1, far: 0.4 },
 };

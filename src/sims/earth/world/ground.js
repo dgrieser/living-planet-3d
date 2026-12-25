@@ -4,8 +4,8 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, dot, float, fract, fwidth, int, ivec2, length, luminance, mat4, max, mix, normalize,
-  positionWorld, pow, select, smoothstep, step, texture, uniform, uniformArray, varying, vec2, vec3, vec4, renderGroup,
+  Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, cos, dFdx, dFdy, dot, float, floor, fract, fwidth, int, ivec2, length, luminance, mat4, max, mix, normalize,
+  positionWorld, pow, select, sin, smoothstep, step, texture, uniform, uniformArray, varying, vec2, vec3, vec4, renderGroup,
 } from 'three/tsl';
 import classInfo from '../shared/classes.json';
 import { landColor } from '../model/landColors.js';
@@ -83,6 +83,8 @@ export async function create(ctx) {
   const treeRange = uniform(quality.treeDistance ?? 3000).setGroup(renderGroup);
   const grassRange = uniform(quality.grassDistance ?? 60).setGroup(renderGroup);
 
+  /** fallen leaves: how many lie on the floor of the woods, how fresh their colours are */
+  const litter = uniform(new THREE.Vector2(0, 0)).setGroup(renderGroup);
   /** Seasonal colour (rgb) and plant cover (a) of a class id and field id. */
   const seasonOf = (cls, field) => texture(seasons).load(ivec2(int(field.mul(7).add(5).mod(VARIANTS)), int(cls)));
 
@@ -163,6 +165,23 @@ export async function create(ctx) {
         color.assign(mix(color, floorColor, floorOnly));
         // moss and bare patches on the forest floor
         color.assign(mix(color, vec3(0.035, 0.055, 0.014), floorOnly.mul(smoothstep(0.62, 0.78, kit.noiseAt(p, 32).r.mul(0.7).add(warp.b.mul(0.3)))).mul(0.75)));
+
+        // fallen leaves: single ones at your feet, from farther away their colour
+        If(floorOnly.mul(litter.x).greaterThan(0.01).and(cls.equal(30).or(cls.equal(32))), () => {
+          const amount = litter.x.mul(mix(float(0.55), float(1), step(cover.x, 30.5))).mul(smoothstep(0.1, 0.45, patches.g.mul(0.6).add(warp.b.mul(0.55)).add(litter.x.mul(0.25)))).toVar();
+          const q = p.mul(11).add(warp.rg.mul(1.5)).toVar();
+          const cell = floor(q).mod(1024).toVar();
+          const h = fract(sin(dot(cell, vec2(12.9898, 78.233))).mul(43758.5453)).toVar();
+          const turn = h.mul(39.7);
+          const c = vec2(cos(turn), sin(turn)).toVar();
+          const o = fract(q).sub(0.5).sub(vec2(fract(h.mul(71.7)), fract(h.mul(33.1))).sub(0.5).mul(0.35)).toVar();
+          const leaf = smoothstep(0.42, 0.34, length(vec2(dot(o, c), dot(o, vec2(c.y.negate(), c.x)).mul(1.5)))).mul(step(fract(h.mul(13.7)), amount.mul(1.1))).toVar();
+          const fresh = mix(vec3(0.17, 0.088, 0.04), vec3(0.42, 0.25, 0.05), pow(fract(h.mul(7.3)), 1.7));
+          const old = mix(vec3(0.1, 0.066, 0.043), vec3(0.19, 0.125, 0.075), fract(h.mul(7.3)));
+          const far = mix(vec3(0.118, 0.082, 0.055), vec3(0.22, 0.125, 0.045), litter.y);
+          const single = float(1).sub(smoothstep(0.012, 0.05, max(length(dx), length(dy)))).toVar();
+          color.assign(mix(color, mix(far, mix(old, fresh, litter.y), single), floorOnly.mul(mix(amount.mul(0.75), leaf, single))));
+        });
 
         // between the plants of a field you see the soil
         const nearness = float(1).sub(smoothstep(grassRange.mul(0.45), grassRange.mul(0.95), distance));
@@ -266,6 +285,9 @@ export async function create(ctx) {
       globe.update({ height, date });
       const day = (date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 0)) / 86400000;
       refreshSeasons(day);
+      const ramp = (a, b) => Math.min(1, Math.max(0, (day - a) / (b - a)));
+      const fallen = day > 200 ? ramp(272, 312) : 0.75 * (1 - ramp(60, 150));
+      litter.value.set(fallen, day > 200 ? 1 - 0.8 * ramp(318, 360) : 0.2 * (1 - ramp(0, 60)));
     },
     setQuality(q) {
       treeRange.value = q.treeDistance ?? 3000;

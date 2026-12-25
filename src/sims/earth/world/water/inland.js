@@ -150,7 +150,7 @@ export async function createInland(ctx, { waves, foam, optics }) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.receiveShadow = true;
     mesh.renderOrder = 8;
-    mesh.userData.reach = cell.narrow ? quality.treeDistance : REACH;
+    mesh.userData.reach = cell.narrow ? quality.treeDistance * 0.25 : REACH; // a brook is thinner than a pixel beyond
     group.add(mesh);
   }
   ctx.world.add(group);
