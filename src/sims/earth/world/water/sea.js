@@ -20,7 +20,7 @@ export function createSea(ctx, { waves, shore, foam, optics }) {
   /** waves of the surf since the start; its fraction moves them ashore */
   const surfPhase = uniform(0).setGroup(renderGroup);
   const surfPeriod = uniform(5).setGroup(renderGroup);
-  const fade = uniform(1).setGroup(renderGroup);
+  const fade = env.seaShown;
 
   /** 1 where the waves of the surf have replaced the open sea's: in shallow water and at most two minutes from the shore. */
   const surfShare = (f) => smoothstep(env.waveHeight.mul(4).add(0.8), env.waveHeight.mul(2).add(0.35), f.z).mul(smoothstep(118, 80, f.x)).mul(shore.ready);
@@ -147,8 +147,13 @@ export function createSea(ctx, { waves, shore, foam, optics }) {
       Discard(there.lessThan(0.5));
 
       // --- slopes: gusts roughen some patches and leave others smooth
-      const gust = kit.noiseAt(p.sub(env.windOffset.mul(0.35)), 1024).toVar();
-      const gust2 = kit.noiseAt(p.sub(env.windOffset.mul(0.6)), 128).toVar();
+      const drift = p.sub(env.windOffset.mul(0.35)).toVar();
+      const gust = kit.noiseAt(drift, 1024).toVar();
+      // from high up the kilometre patches would line up like a wallpaper: bent and mixed with wider ones
+      const high = smoothstep(2.5, 14, footprint).toVar();
+      const wide = kit.noiseAt(drift, 8192).toVar();
+      gust.assign(mix(gust, mix(kit.noiseAt(drift.add(wide.rg.mul(2600)), 4096), wide, 0.5), high));
+      const gust2 = mix(kit.noiseAt(p.sub(env.windOffset.mul(0.6)), 128), vec4(0.5), high).toVar();
       const breeze = clamp(gust.r.mul(1.5).add(gust2.g.mul(0.9)).sub(0.2), 0.25, 1.7).toVar();
       const calm = saturate(depth.mul(2.5)).toVar();
       const carried = longWaves(f).mul(smoothstep(0, 1.2, depth)).toVar();

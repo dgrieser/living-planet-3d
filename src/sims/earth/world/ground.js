@@ -137,11 +137,23 @@ export async function create(ctx) {
       const cover = terrain.window.cover(world.xz.add(jitter)).toVar();
       const known = cover.w.mul(tile.hero).toVar();
       // around the survey the satellite's colours are richer and darker than those of the aerial photos
-      const tame = float(1).sub(known).mul(tile.hero).mul(smoothstep(60000, 9000, distance)).toVar();
+      // (from high above the open sea is only a picture: calm and blue instead of the brownish squares of the compressed photo; not in the
+      // polders of Holland, which lie as low)
+      const around = smoothstep(170000, 100000, length(world.xz.add(env.anchor.xz)));
+      const pictured = float(1).sub(env.seaShown).mul(around).mul(smoothstep(0.6, 0.1, vHeight)).mul(smoothstep(0.2, 0.09, luminance(photo))).mul(smoothstep(0.02, 0.006, photo.g.sub(max(photo.r, photo.b)))).toVar();
+      photo.assign(mix(photo, vec3(0.013, 0.03, 0.043).add(photo.mul(0.12)), pictured.mul(0.85)));
+      const tame = float(1).sub(known).mul(tile.hero).mul(smoothstep(60000, 9000, distance)).mul(float(1).sub(pictured)).toVar();
       photo.assign(mix(photo, mix(vec3(luminance(photo)), photo, 0.62).mul(1.22).add(vec3(0.006, 0.005, 0.002)), tame));
       color.assign(photo);
       // the tidal flats go on beyond the survey, where the satellite only saw water over them
-      const flats = float(1).sub(known).mul(tile.hero).mul(step(abs(vHeight.add(1.2).add(patches.g.sub(0.5))), 2.2)).mul(step(photo.g, photo.b.mul(1.25))).toVar();
+      // – only landward of the islands (a line along the west coasts of Fanø and Mandø), and up close: from high above the satellite's picture is better
+      const flats = float(0).toVar();
+      If(known.lessThan(0.5).and(tile.hero.greaterThan(0.5)).and(distance.lessThan(16000)).and(abs(vHeight.add(1.2)).lessThan(2.7)), () => {
+        const place = globe.coordinate(world).sub(0.5).mul(vec2(360, -180)).toVar();
+        const landward = smoothstep(-0.004, 0.006, place.x.sub(8.34).sub(float(55.45).sub(place.y).mul(0.833))).mul(step(55.1, place.y)).mul(step(place.y, 55.6));
+        const near = smoothstep(16000, 7000, distance);
+        flats.assign(step(abs(vHeight.add(1.2).add(patches.g.sub(0.5))), 2.2).mul(step(photo.g, photo.b.mul(1.25))).mul(step(random, landward.mul(near).sub(0.001))));
+      });
       If(flats.greaterThan(0.5), () => {
         const wide = kit.noiseAt(p.add(kit.noiseAt(p, 1700).rg.mul(500)), 5300).toVar();
         const muddy = step(0.5, wide.r.mul(0.7).add(wide.b.mul(0.3)));
@@ -263,7 +275,7 @@ export async function create(ctx) {
       const bare = max(tile.hero.mul(smoothstep(1.3, 0.5, vHeight)), plain).toVar();
       // water: at least as blue as red, but not green like plants; the land cover, where known, has the last word
       const notPlants = mix(float(1), step(42.5, cover.x).mul(step(cover.x, 53.5)).mul(step(cover.x, 46.5).add(step(49.5, cover.x))), step(0.5, known));
-      const watery = bare.mul(smoothstep(-0.28, -0.04, photo.b.sub(photo.r).div(max(top, 0.01)))).mul(smoothstep(0.5, 0.3, photo.g.sub(photo.b).div(max(top, 0.01)))).max(smoothstep(-0.3, -0.9, vHeight).mul(max(tile.hero, smoothstep(70000, 40000, distance)))).mul(notPlants).max(plain).toVar();
+      const watery = bare.mul(smoothstep(-0.28, -0.04, photo.b.sub(photo.r).div(max(top, 0.01)))).mul(smoothstep(0.5, 0.3, photo.g.sub(photo.b).div(max(top, 0.01)))).max(smoothstep(-0.3, -0.9, vHeight).mul(max(tile.hero, smoothstep(70000, 40000, distance)))).mul(notPlants).max(plain).mul(env.seaShown).toVar();
       // seen from afar small patches would repeat like a wallpaper
       const afar = smoothstep(250, 1300, distance).toVar();
       const broad = mix(patches, kit.noiseAt(p.add(kit.noiseAt(p, 1700).rg.mul(500)), 5300), afar).toVar();

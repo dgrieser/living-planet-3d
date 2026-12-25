@@ -294,7 +294,10 @@ export default function mount(container, meta) {
   }
 
   /** Where a flight into an area begins: high in the air behind the place, off to the side. */
-  const approach = (to) => ({ ...offsetPlace(to, 15000, (to.heading + 180 + 32) * DEG), agl: 5200, heading: to.heading - 24, pitch: naturalPitch(5200) / DEG });
+  const approach = (to) => {
+    const inbound = to.inbound ?? to.heading;
+    return { ...offsetPlace(to, 15000, (inbound + 180 + 32) * DEG), agl: 5200, heading: inbound - 24, pitch: naturalPitch(5200) / DEG };
+  };
   const spacePose = () => ({ ...SPACE, agl: session.controls.globeHeight() });
 
   /** A click or a tap on the picture skips the flight in; pressing alone already stops it, dragging takes over from there. */

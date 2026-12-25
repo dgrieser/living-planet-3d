@@ -82,6 +82,8 @@ export function createEnv() {
     // --- water
     /** sea level (m, national height) including the tide and the water level control */
     seaLevel: shared(0),
+    /** 1 while the sea is drawn as a surface; from high above (0) the satellite's picture shows it */
+    seaShown: shared(1),
     /** ships under way (world/landmarks.js): x, z of the middle in the area frame, share of the full speed, half length (m); 0 length = none */
     ships: uniformArray([new THREE.Vector4(), new THREE.Vector4()], 'vec4').setGroup(renderGroup),
     /** … and x, z of the direction they move in */
