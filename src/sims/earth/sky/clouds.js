@@ -693,6 +693,35 @@ export async function create(ctx) {
   }
   let shadowReady = false;
   let panoramaAge = 1e9;
+  let measuring = false;
+  /**
+   * Sky light on level ground (klux) from the picture of the sky just drawn: the formula in light.js cannot know how dense
+   * the clouds came out, and the exposure follows it.
+   */
+  function measureSky(light) {
+    if (measuring || light.sun.altitude < -6) return;
+    measuring = true;
+    const exposure = env.exposure.value;
+    const { clear, eSky } = light.state;
+    const { width, height } = panorama;
+    renderer.readRenderTargetPixelsAsync(panorama, 0, 0, width, height).then((pixels) => {
+      const read = pixels instanceof Uint16Array ? THREE.DataUtils.fromHalfFloat : (x) => x;
+      const flip = renderer.backend.isWebGLBackend === true; // its rows start at the bottom
+      let sum = 0;
+      for (let j = 0; j < height; j++) {
+        const v = (j + 0.5) / height;
+        const elevation = (v * v * Math.PI) / 2;
+        const weight = Math.sin(elevation) * Math.cos(elevation) * ((Math.PI * v) / height) * ((2 * Math.PI) / width);
+        const row = (flip ? height - 1 - j : j) * width * 4;
+        for (let i = 0; i < width; i++) {
+          const o = row + i * 4;
+          const luminance = read(pixels[o]) * 0.2126 + read(pixels[o + 1]) * 0.7152 + read(pixels[o + 2]) * 0.0722;
+          sum += (luminance / exposure + (read(pixels[o + 3]) * clear) / Math.PI) * weight;
+        }
+      }
+      if (sum > 0 && Number.isFinite(sum)) light.correct(sum / Math.max(eSky, 1e-9));
+    }).catch(() => {}).finally(() => { measuring = false; });
+  }
 
   const size = { width: 0, height: 0 };
   const lastEye = new THREE.Vector3();
@@ -831,6 +860,7 @@ export async function create(ctx) {
       if (panoramaAge > 6 || tick.cut) {
         panoramaAge = 0;
         panoramaPass.render(renderer, panorama);
+        measureSky(ctx.light);
         ctx.environment.refresh();
       }
       if (tick.cut) first = true;

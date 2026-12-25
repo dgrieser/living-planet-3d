@@ -42,6 +42,10 @@ export function createLight(ctx) {
   const v = [0, 0, 0];
   const up = new THREE.Vector3();
   let adapted = 0;
+  /** measured sky light / the formula's (clouds.js), and the light it was measured for */
+  let gain = 1;
+  let measured = 1;
+  const state = { clear: 0, eSky: 0 };
   const night = NIGHT_KLUX[ctx.areaId] ?? 0.000005;
 
   function exposureFor(klux) {
@@ -52,7 +56,9 @@ export function createLight(ctx) {
   }
 
   return {
-    sun, moon, starMatrix,
+    sun, moon, starMatrix, state,
+    /** The sky as drawn is `ratio` times as bright as the formula below has it. */
+    correct(ratio) { measured = Math.min(6, Math.max(0.25, ratio)); },
     /**
      * @param {{ date: Date, eye: THREE.Vector3 (area frame), height: number, spaceBlend: number, dt: number }} s
      */
@@ -94,7 +100,11 @@ export function createLight(ctx) {
       const passed = 1 / (1 + THIN * (Math.min(cover.x * 1.05, 1) ** 2 * Math.min(deck, 90) + cover.y ** 2 * MID_DEPTH * 1.6 + 3));
       const eClouds = SUN_KLUX * sun.transmittance[1] * Math.max(0, muSun) * passed + skyKlux(sun.altitude) * passed * 0.8;
       const eSun = SUN_KLUX * sun.transmittance[1] * Math.max(0, muSun) * direct;
-      const eSky = mix(skyKlux(sun.altitude) * (1 + 0.8 * smooth(0.2, 0.7, overcast)), eClouds, smooth(0.6, 1, overcast));
+      const estimate = mix(skyKlux(sun.altitude) * (1 + 0.8 * smooth(0.2, 0.7, overcast)), eClouds, smooth(0.6, 1, overcast));
+      state.clear = skyKlux(sun.altitude);
+      state.eSky = estimate;
+      gain += (measured - gain) * (1 - Math.exp(-dt / 0.7));
+      const eSky = estimate * mix(1, gain, smooth(-6, -3, sun.altitude) * (1 - spaceBlend));
       const eMoon = moonE0 * moon.transmittance[1] * Math.max(0, muMoon) * direct;
       env.night.value = 1 - smooth(-5, 0.5, sun.altitude - overcast * 2);
       const total = eSun + eSky + eMoon + night + (ctx.lamps?.level ?? 0) * env.night.value;

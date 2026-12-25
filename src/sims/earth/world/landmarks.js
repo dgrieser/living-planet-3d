@@ -112,7 +112,8 @@ export async function create(ctx) {
       if (!near) continue;
       const swell = Math.min(1, env.wind.value.length() / 14) * (0.35 + 0.65 * where.moving);
       const ground = ctx.terrain.heightAt(x, z); // the surveyed bed is less deep than the dredged channel: only dry ground lifts the ship
-      ship.position.set(x, Math.max(env.seaLevel.value + Math.sin(time * 0.7 + i) * 0.05 * swell, ground > -900 ? ground + 0.3 : -99), z);
+      const drop = (x * x + z * z) / (2 * 6371000); // the area frame is flat, the sea is not
+      ship.position.set(x, Math.max(env.seaLevel.value + Math.sin(time * 0.7 + i) * 0.05 * swell, ground > -900 ? ground + 0.3 : -99) - drop, z);
       ship.rotation.set(Math.sin(time * 0.83 + i * 2) * 0.006 * swell, Math.atan2(where.dx, where.dz), Math.sin(time * 0.61 + i) * 0.012 * swell, 'YXZ');
     }
   }

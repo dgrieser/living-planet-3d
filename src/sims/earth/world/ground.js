@@ -86,6 +86,14 @@ export async function create(ctx) {
   /** Seasonal colour (rgb) and plant cover (a) of a class id and field id. */
   const seasonOf = (cls, field) => texture(seasons).load(ivec2(int(field.mul(7).add(5).mod(VARIANTS)), int(cls)));
 
+  /** The colour of the land under a plant, from its class and field id and the photo there: what `build` draws, without the detail. */
+  const tint = (cls, field, photo) => {
+    const season = seasonOf(cls, field).toVar();
+    const mean = photoMean.element(int(cls)).toVar();
+    const light = clamp(luminance(photo).div(max(luminance(mean), 0.01)), 0.25, 2.6);
+    return mix(season.rgb.mul(pow(light, 0.6)), photo.mul(clamp(season.rgb.div(max(mean, 0.01)), 0.2, 4)), lookA.element(int(cls)).x);
+  };
+
   function build(tile) {
     const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
     material.name = 'ground';
@@ -117,6 +125,7 @@ export async function create(ctx) {
       const height = float(0.5).toVar();
       const look = vec4(0.5, 0.6, 0.2, 1).toVar();
       const glow = vec3(0).toVar();
+      const shore = float(0).toVar();
 
       const warp = kit.noiseAt(p, 8).toVar();
       const patches = kit.noiseAt(p, 128).toVar();
@@ -168,6 +177,7 @@ export async function create(ctx) {
         color.mulAssign(clamp(detail, 0.15, 3));
         roughness.assign(s.roughness);
         ao.mulAssign(mix(1, s.ao, 0.85));
+        shore.assign(step(43, cover.x).mul(step(cover.x, 53.5)).mul(step(cover.x, 47.5).add(step(52.5, cover.x))));
         const t = vec3(s.normal.xy, s.normal.z);
         const turned = select(b.w.greaterThan(0.5), vec2(dot(vec2(t.x, t.y), vec2(across.x, along.x)), dot(vec2(t.x, t.y), vec2(across.y, along.y)).negate()), t.xy);
         normal.assign(kit.layNormal(base, vec3(turned, t.z), b.y.mul(float(1).sub(crowns))));
@@ -178,16 +188,6 @@ export async function create(ctx) {
           normal.assign(normalize(normal.add(vec3(n.r.sub(0.5), 0, n.g.sub(0.5)).mul(crowns).mul(1.5))));
           color.mulAssign(mix(1, n.b.mul(0.7).add(0.62), crowns));
         });
-
-        // shores: the tide leaves the sand dark and shining
-        const above = vHeight.sub(env.seaLevel).toVar();
-        const shore = step(43, cover.x).mul(step(cover.x, 53.5)).mul(step(cover.x, 47.5).add(step(52.5, cover.x))).toVar();
-        const damp = shore.mul(float(1).sub(smoothstep(0.15, 1.1, above.add(warp.r.sub(0.5).mul(0.35))))).toVar();
-        const film = shore.mul(float(1).sub(smoothstep(-0.02, 0.22, above.add(s.height.sub(0.5).mul(0.16)).add(patches.r.sub(0.5).mul(0.5))))).toVar();
-        color.mulAssign(mix(1, 0.6, damp));
-        roughness.assign(mix(roughness, 0.42, damp.mul(0.7)));
-        roughness.assign(mix(roughness, 0.07, film));
-        normal.assign(normalize(mix(normal, base, film.mul(0.85))));
       }).Else(() => {
         // elsewhere the photo is all there is: some grain near the camera so that it does not look smeared
         const grain = kit.noiseAt(p, 4).b.sub(0.5).mul(float(1).sub(smoothstep(20, 300, distance)));
@@ -215,6 +215,26 @@ export async function create(ctx) {
         look.assign(mix(look, vec4(0.5, 0, 0, 0), water));
       });
 
+      // shores: the photo shows the sea where the tide or the water control has laid the floor bare – sand and mud instead
+      const top = max(photo.g, photo.b);
+      // (outside the baked area the terrain has the sea as a plain at height 0; some of it stays wet at low tide)
+      const plain = ctx.areaId === 'fanoe' ? tile.hero.oneMinus().mul(step(vHeight.abs(), 0.03)).mul(smoothstep(70000, 40000, distance)) : float(0);
+      const above = vHeight.sub(env.seaLevel).mul(mix(1, 0.25, plain)).toVar();
+      const bare = max(tile.hero.mul(smoothstep(1.3, 0.5, vHeight)), plain).toVar();
+      // water: at least as blue as red, but not green like plants; the land cover, where known, has the last word
+      const notPlants = mix(float(1), step(42.5, cover.x).mul(step(cover.x, 53.5)).mul(step(cover.x, 46.5).add(step(49.5, cover.x))), step(0.5, known));
+      const watery = bare.mul(smoothstep(-0.28, -0.04, photo.b.sub(photo.r).div(max(top, 0.01)))).mul(smoothstep(0.5, 0.3, photo.g.sub(photo.b).div(max(top, 0.01)))).max(smoothstep(-0.3, -0.9, vHeight)).mul(notPlants).max(plain).toVar();
+      const bed = mix(vec3(0.29, 0.232, 0.152), vec3(0.2, 0.165, 0.112), smoothstep(0.3, 0.9, patches.b.mul(0.55).add(warp.b.mul(0.45)))).mul(mix(clamp(luminance(photo).mul(5).add(0.65), 0.75, 1.15), 0.85, plain));
+      color.assign(mix(color, bed.mul(mix(1, height.add(0.5), 0.5)), watery));
+      // the tide leaves the sand dark and shining, with a film of water in the hollows
+      shore.assign(max(shore, watery));
+      const damp = shore.mul(float(1).sub(smoothstep(0.15, 1.1, above.add(warp.r.sub(0.5).mul(0.35))))).toVar();
+      const film = shore.mul(float(1).sub(smoothstep(-0.02, 0.22, above.add(height.sub(0.5).mul(0.16)).add(patches.r.sub(0.5).mul(0.5))))).toVar();
+      color.mulAssign(mix(1, 0.6, damp));
+      roughness.assign(mix(roughness, 0.42, damp.mul(0.7)));
+      roughness.assign(mix(roughness, 0.07, film));
+      normal.assign(normalize(mix(normal, base, film.mul(0.85))));
+
       const out = kit.weather({ color, normal, roughness, ao }, { p, height, porosity: look.y, puddles: look.z, keepSnow: look.w.mul(float(1).sub(smoothstep(60000, 200000, distance))), distance });
       return mat4(vec4(out.color, out.roughness), vec4(out.normal, out.ao), vec4(glow, 0), vec4(0));
     })().toVar();
@@ -240,7 +260,7 @@ export async function create(ctx) {
   });
 
   return {
-    mesh, shadow, seasonOf, globe,
+    mesh, shadow, seasonOf, tint, globe,
     get idle() { return globe.idle; },
     update({ date, height }) {
       globe.update({ height, date });
