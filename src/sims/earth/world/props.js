@@ -110,19 +110,35 @@ export async function create(ctx) {
     } else poles.push({ ...top, cloth: CLOTH.banner, length: 1.2, height: Math.min(3.4, h * 0.4) });
   }
 
+  /**
+   * In the old villages of Fanø the gardens lie behind white pickets and hedges one can look over. The survey knows where a fence or a
+   * hedge stands, but not what it looks like, and takes the shrubs behind a hedge for its height.
+   */
+  const VILLAGES = [[4130, 5860, 750], [-150, -5150, 1000]]; // Sønderho, Nordby: x, z, radius (m)
+  function dress(line, x, z) {
+    if (!danish || !VILLAGES.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r)) return line;
+    const { kind, variant, height, seed } = line;
+    const pickets = { ...line, kind: 'fence_wood', variant: 'pickets', height: 0.85 + seed * 0.2 };
+    const pick = chance(x, z, 9);
+    if (kind === 'fence_wood' && height < 1.3) return { ...pickets, white: pick < 0.8 };
+    if (kind === 'fence_wire' && variant === 'mesh' && pick < 0.6) return { ...pickets, white: pick < 0.52 };
+    if (kind === 'hedge') return height < 2.8 && pick < 0.24 ? { ...pickets, white: true } : { ...line, height: height < 1.3 ? height : 1.3 + (height - 1.3) * 0.55 };
+    return line;
+  }
+
   // --- lines: cut into pieces; overhead lines go their own way
   const pieces = [];
   const wires = [];
   for (let l = 0; l < meta.lines; l++) {
-    const kind = meta.lineKinds[data.lKind[l]];
-    const variant = variantName(kind, data.lVariant[l]);
+    const surveyed = meta.lineKinds[data.lKind[l]];
     const first = data.lFirst[l];
     const n = data.lCount[l];
-    if (kind === 'power_line') {
-      wires.push({ variant, points: Array.from({ length: n }, (_, k) => [data.lx[first + k], data.ly[first + k], data.lz[first + k]]) });
+    if (surveyed === 'power_line') {
+      wires.push({ variant: variantName(surveyed, data.lVariant[l]), points: Array.from({ length: n }, (_, k) => [data.lx[first + k], data.ly[first + k], data.lz[first + k]]) });
       continue;
     }
     const seed = chance(data.lx[first], data.lz[first], 2);
+    const { kind, variant, height, white = false } = dress({ kind: surveyed, variant: variantName(surveyed, data.lVariant[l]), height: data.lHeight[l] || 1, seed }, data.lx[first], data.lz[first]);
     let run = 0;
     for (let k = first; k + 1 < first + n; k++) {
       const [x0, y0, z0, x1, y1, z1] = [data.lx[k], data.ly[k], data.lz[k], data.lx[k + 1], data.ly[k + 1], data.lz[k + 1]];
@@ -132,7 +148,7 @@ export async function create(ctx) {
         const a = p / parts;
         const b = (p + 1) / parts;
         pieces.push({
-          kind, variant, height: data.lHeight[l] || 1, seed, run: run + length * a,
+          kind, variant, height, white, seed, run: run + length * a,
           from: p > 0 ? JOINT.cut : k > first ? JOINT.bend : JOINT.end, to: p + 1 < parts ? JOINT.cut : k + 2 < first + n ? JOINT.bend : JOINT.end,
           ax: x0 + (x1 - x0) * a, ay: y0 + (y1 - y0) * a, az: z0 + (z1 - z0) * a, bx: x0 + (x1 - x0) * b, by: y0 + (y1 - y0) * b, bz: z0 + (z1 - z0) * b,
         });

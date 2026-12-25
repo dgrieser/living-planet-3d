@@ -67,6 +67,21 @@ anchor, camera, height, agl, ground, lon, lat, light, cut }`. `idle` is false wh
 Other modules are reachable through `ctx.modules.<name>` – check for null.
 A module that throws in `before` or `update` is logged and rests for a while, longer each time; the rest of the world goes on.
 
+### Clouds (`sky/clouds.js`)
+
+One ray per block of `quality.cloudBlock` pixels and frame, another pixel of the block each time. The resolve pass writes a picture of full
+size: a pixel that got a ray takes it, the others follow the clouds from the last picture and are held within what their neighbours
+show now. Every pixel knows its age, so new parts of the sky fill up quickly after a turn. Pattern coordinates wrap at `WRAP`; the period of every
+texture must divide it. Three times a second the shadow map is read at the camera: in the shadow of a cloud the exposure opens a little
+(`ctx.light.shade`).
+
+### Houses (`world/houses/`)
+
+A worker plans every house of a chunk from the surveyed volume: `parse` → `mend` (cut walls, missing walls, cheeks of dormers) → `look` (materials
+and colours) → `analyseRoofs` → `planFacades` → `planArch` → `planDormers`. The shell is one mesh and visible for kilometres; whatever closes the
+volume belongs there. Two levels of detail add the rest near by. `arch.js` builds the round gable over the door of the old thatched houses of
+Fanø: it takes the openings behind it out of the wall and cuts the eave (`pieces` of a roof surface), so its structure is part of the shell.
+
 ### Ground cover (`world/grass.js`, `world/cover/`)
 
 Nothing is stored per plant. `cover/table.js` turns the date into a table: one row per land-cover class, and 16 rows per crop, because fields

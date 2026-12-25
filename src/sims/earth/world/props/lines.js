@@ -309,7 +309,7 @@ export function buildPiece(batch, piece, ox, oz, tier) {
   const flags = [range, round(seed * 255), 0, near ? TIER.near : TIER.all];
   if (kind === 'fence_wood' && variant === 'pickets') {
     const f = frame(batch, piece, ox, oz, [range, flags[1], 0, tier]);
-    const rgb = WOODS[floor(seed * 4)];
+    const rgb = piece.white ? [236, 235, 230] : WOODS[floor(seed * 4)];
     if (!near) {
       f.card(0.06, h, rgb, M.pickets);
       return;

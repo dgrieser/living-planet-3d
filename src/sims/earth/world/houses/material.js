@@ -172,7 +172,7 @@ export function createHouseMaterials(ctx, tables) {
           color.assign(mix(color, mix(tint, course, smoothstep(0.06, 0.02, foot.x)), soldier));
           const ring = max(beside, max(above, below)).toVar();
           const surround = saturate(ring.div(max(foot.x, foot.y)).add(0.5)).mul(saturate(float(0.13).sub(ring).div(max(foot.x, foot.y)).add(0.5))).mul(select(lintel.greaterThan(1.5), 1, 0)).toVar();
-          color.assign(mix(color, mix(tint2, vec3(0.62, 0.6, 0.55), select(lintel.greaterThan(2.5), 0.6, 0.35)).mul(s.ratio.mul(0.4).add(0.6)), surround));
+          color.assign(mix(color, mix(tint2, vec3(0.62, 0.6, 0.55), select(lintel.greaterThan(2.5), 0.88, 0.35)).mul(s.ratio.mul(0.4).add(0.6)), surround));
           color.mulAssign(mix(1, 0.72, smoothstep(0.03, 0, abs(ring.sub(0.14))).mul(select(lintel.greaterThan(1.5), 1, 0)).mul(smoothstep(0.05, 0.02, foot.x))));
         });
         If(windowLike, () => {
@@ -467,8 +467,13 @@ export function createHouseMaterials(ctx, tables) {
           shadeAo.assign(mix(mix(shadeAo, 1, glassy), 0.45, blocked));
           const fresnel = pow(saturate(dot(V, np)).oneMinus(), 5).mul(0.88).add(0.12);
           const wallTone = mix(vec3(0.44, 0.42, 0.38), vec3(0.24, 0.15, 0.11), step(0.6, hash(house, 5)));
-          const holes = step(0.62, fract(around.mul(4))).mul(step(0.5, fract(mirror.y.mul(11)))).mul(0.6);
-          light.addAssign(env.skyIrradiance.mul(0.4).add(env.lightColor.mul(0.16)).mul(wallTone).mul(holes.oneMinus()).div(Math.PI).mul(fresnel).mul(blocked));
+          // under the eaves one or two rows of windows, above them the roof; some of the houses are trees
+          const under = hash(house, 3).mul(0.09).add(0.1).sub(uv.y.mul(0.016)).sub(mirror.y).div(0.085).toVar();
+          const row = fract(under);
+          const holes = step(0.62, fract(around.mul(4))).mul(step(0.28, row)).mul(step(row, 0.8)).mul(step(under, hash(house, 7).mul(1.6).add(0.6))).mul(0.7);
+          const opposite = mix(mix(vec3(0.16, 0.085, 0.06), vec3(0.07, 0.065, 0.06), step(0.5, hash(house, 8))), wallTone.mul(holes.oneMinus()), smoothstep(-0.06, 0.06, under)).toVar();
+          opposite.assign(select(hash(house, 6).greaterThan(0.6), vec3(0.055, 0.075, 0.03).mul(sin(around.mul(31)).mul(sin(mirror.y.mul(97))).mul(0.35).add(0.9)), opposite));
+          light.addAssign(env.skyIrradiance.mul(0.4).add(env.lightColor.mul(0.16)).mul(opposite).div(Math.PI).mul(fresnel).mul(blocked));
 
           // --- the lamps of the evening: one household after the other, bed at ten to one, some up early
           If(env.night.greaterThan(0.02), () => {

@@ -1,10 +1,11 @@
 /** Turns the baked volumes of a chunk into drawable houses off the main thread. */
 import { loadBundle } from '../../core/bundle.js';
 import { CHUNK, DETAIL_CELL, OPENING } from './format.js';
-import { STYLE, createFootprints, estimateGround, randomOf, readBuildings } from './parse.js';
+import { STYLE, createFootprints, estimateGround, insideRing, randomOf, readBuildings } from './parse.js';
 import { mend } from './mend.js';
 import { lookOf, roofLook } from './look.js';
 import { planFacades, writeCell } from './facade.js';
+import { buildArch, planArch } from './arch.js';
 import { analyseRoofs, facet, planDormers, planRoofCells } from './roofs.js';
 import { createDetails } from './details.js';
 import { Column, Mesh, triangulate } from './mesh.js';
@@ -67,6 +68,7 @@ async function planChunk({ key, base, area, skip }) {
     b.look = look;
     analyseRoofs(b, look, footprints);
     planFacades(b, look, rnd, footprints, toRoad);
+    b.arch = planArch(b, look, footprints);
     b.dormers = planDormers(b, look, rnd);
     planRoofCells(b, look, rnd);
   }
@@ -126,9 +128,23 @@ function buildShell({ buildings, footprints }) {
     for (const i of triangulate([f.ring])) mesh.index.push(first + i);
   };
 
+  /** Lets shapes in the coordinates of a building be drawn into the shell; `paint` sets the face they belong to. */
+  const inside = (b) => ({
+    id: 0,
+    index: mesh.index,
+    get count() { return mesh.count; },
+    vertex(x, y, z, u, v, n) { return mesh.vertex(x + b.x, y + b.y, z + b.z, u, v, n, this.id); },
+    quad: Mesh.prototype.quad,
+    paint: (target, tint, layer) => { target.id = face({ layer, tint, seed: b.seed & 255 }); },
+  });
+
   for (const b of buildings) {
     if (b.hidden) continue;
     const { look } = b;
+    if (b.arch) {
+      const target = inside(b);
+      buildArch(target, b, look, target.paint);
+    }
     for (const wall of b.walls) {
       const { grid } = wall;
       // boards or slates above the eaves
@@ -146,7 +162,15 @@ function buildShell({ buildings, footprints }) {
     for (const roof of b.roofs) {
       const own = roofLook(b, roof);
       const id = face({ ...own, seed: b.seed & 255, grid: roof.grid, width: 0 });
-      add(b, [roof.outline, ...roof.holes], roof.point, roof.n, id);
+      if (roof.pieces) {
+        // the holes go with the piece they lie in
+        const free = new Set(roof.holes);
+        for (const ring of roof.pieces) {
+          const holes = [...free].filter((h) => insideRing(ring, ...h[0]));
+          for (const h of holes) free.delete(h);
+          add(b, [ring, ...holes], roof.point, roof.n, id);
+        }
+      } else add(b, [roof.outline, ...roof.holes], roof.point, roof.n, id);
       if (b.style === STYLE.canopy) {
         // seen from below and from the side as well
         const t = 0.16;

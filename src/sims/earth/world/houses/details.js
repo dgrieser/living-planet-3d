@@ -3,9 +3,10 @@
  * parapets, balconies, posts of canopies. Near level: gutters, downpipes, ridge tiles, sills, steps, porches, awnings, shutters.
  */
 import { DOORS, FINISH, OPENING, SIGN_ROWS } from './format.js';
-import { STYLE, randomOf } from './parse.js';
+import { STYLE, insideRing, randomOf } from './parse.js';
 import { roofLook } from './look.js';
 import { roofAt } from './roofs.js';
+import { fitArch } from './arch.js';
 import { add, box, cross, distance, dot, sub, triangulate, tube, unit } from './mesh.js';
 
 const UP = [0, 1, 0];
@@ -156,12 +157,15 @@ export function createDetails(layers) {
   function soffits(mesh, b, look) {
     if (!b.soffits.length) return;
     const own = roofLook(b, look.main ?? b.roofs[0] ?? {});
-    for (const { ring, holes, point, n } of b.soffits) {
+    for (const { ring: whole, pieces = [whole], holes, point, n } of b.soffits) {
       if (own.layer === 'thatch') paint(mesh, shade(own.tint, 0.95), 'thatch');
       else paint(mesh, look.roof.board, n[1] < -0.3 ? 'wood_planks' : FINISH.gloss);
-      const first = mesh.count;
-      for (const r of [ring, ...holes]) for (const [u, v] of r) mesh.vertex(...point(u, v), u, v, n);
-      for (const i of triangulate([ring, ...holes])) mesh.index.push(first + i);
+      for (const ring of pieces) {
+        const first = mesh.count;
+        const rings = [ring, ...(pieces.length > 1 ? holes.filter((h) => insideRing(ring, ...h[0])) : holes)];
+        for (const r of rings) for (const [u, v] of r) mesh.vertex(...point(u, v), u, v, n);
+        for (const i of triangulate(rings)) mesh.index.push(first + i);
+      }
     }
   }
 
@@ -171,11 +175,21 @@ export function createDetails(layers) {
       return;
     }
     soffits(mesh, b, look);
+    if (b.arch) fitArch(mesh, b, paint);
     for (const roof of b.roofs) {
       roofEdges(mesh, b, look, roof);
       if (roof.level && b.style !== STYLE.greenhouse) parapet(mesh, b, look, roof);
     }
-    if (b.chimneys) for (const top of b.chimneys) chimney(mesh, b, look, top, rnd, false);
+    if (b.chimneys) {
+      // several echoes of one shaft, or of a tree beside the house, are not several chimneys
+      const kept = [];
+      for (const top of b.chimneys) {
+        const below = roofAt(b, top[0], top[2]);
+        if (!below || (below.roof.level && top[1] - below.y > 2) || kept.some((q) => Math.hypot(q[0] - top[0], q[2] - top[2]) < 1.6)) continue;
+        kept.push(top);
+        chimney(mesh, b, look, top, rnd, false);
+      }
+    }
     else if (look.chimney) {
       const top = chimneyPlace(look, rnd);
       if (top) chimney(mesh, b, look, top, rnd, look.old || b.style === STYLE.apartments);
@@ -213,21 +227,51 @@ export function createDetails(layers) {
     }
   }
 
-  function ridges(mesh, b, look, roof) {
+  /**
+   * The parts of a ridge that have no cap yet. The survey often has a narrow level strip along it: one cap covers both of its edges.
+   * @param {object[]} capped  the ridges of this house that already have one
+   */
+  function uncapped(e, capped) {
+    const steps = Math.ceil(e.length / 0.25);
+    const free = (k) => k < steps && !capped.some((q) => {
+      const p = add(e.a, e.along, ((k + 0.5) / steps) * e.length);
+      const t = dot(sub(p, q.a), q.along);
+      return Math.abs(dot(q.along, e.along)) > 0.97 && t > 0 && t < q.length && distance(p, add(q.a, q.along, t)) < 0.45;
+    });
+    const parts = [];
+    for (let k = 0, from = -1; k <= steps; k++) {
+      if (free(k)) {
+        if (from < 0) from = k;
+      } else if (from >= 0) {
+        const [t0, t1] = [from, k].map((v) => (v / steps) * e.length);
+        if (t1 - t0 > 0.4) parts.push({ ...e, a: add(e.a, e.along, t0), b: add(e.a, e.along, t1), length: t1 - t0 });
+        from = -1;
+      }
+    }
+    return parts;
+  }
+
+  function ridges(mesh, b, look, roof, capped) {
     const own = roofLook(b, roof);
     const all = b.roofs.indexOf(roof);
-    for (const e of roof.edges) {
-      if ((e.kind !== 'ridge' && e.kind !== 'hip') || b.roofs.indexOf(e.other) < all || e.length < 0.5) continue;
+    const edges = roof.edges.filter((e) => (e.kind === 'ridge' || e.kind === 'hip') && b.roofs.indexOf(e.other) >= all && e.length >= 0.5);
+    for (const e of own.layer === 'thatch' ? edges.flatMap((q) => (q.kind === 'ridge' ? uncapped(q, capped) : [])) : edges) {
       const side = unit(cross(e.along, UP));
       const up = unit(cross(side, e.along));
       if (own.layer === 'thatch') {
-        if (e.kind === 'hip') continue;
+        capped.push(e);
         // the ridge of turf or heather, held by crossed oak sticks
-        paint(mesh, look.fanoe ? [92, 84, 58] : [104, 92, 70], 'thatch');
-        const drop = [roof, e.other].map((r) => {
-          const down = Math.sign(dot(r.n, side)) || 1;
-          return { down, slope: Math.min(1.6, (dot(r.n, side) * down) / Math.max(0.1, r.n[1])) };
-        }).sort((p, q) => q.down - p.down);
+        paint(mesh, look.fanoe ? [66, 63, 44] : [104, 92, 70], 'thatch');
+        // fall of the roof on both sides, measured where the cap ends, beyond such a strip
+        const drop = [1, -1].map((down) => {
+          const planes = [roof, e.other].map((r) => (dot(r.n, side) * down) / Math.max(0.1, r.n[1]));
+          const falls = [0.25, 0.5, 0.75].map((t) => {
+            const p = add(add(e.a, e.along, e.length * t), side, down * 0.46);
+            const under = roofAt(b, p[0], p[2]);
+            return under ? (p[1] - under.y) / 0.46 : Math.max(...planes);
+          }).sort((p, q) => p - q);
+          return { down, slope: clamp(falls[1], 0, 1.6) };
+        });
         // it lies on both slopes: (sideways, up from the roof)
         const cap = [[0.46, 0], [0.44, 0.09], [0.2, 0.13], [0, 0.12], [-0.2, 0.13], [-0.44, 0.09], [-0.46, 0]].map(([s, h]) => [s, h - Math.abs(s) * drop[s < 0 ? 1 : 0].slope]);
         const lie = (p, [s, h]) => add(add(p, side, s), UP, h);
@@ -421,9 +465,10 @@ export function createDetails(layers) {
     if (b.style === STYLE.canopy) return;
     look.gutterColor = rnd() < 0.62 ? ZINC : rnd() < 0.5 ? [98, 66, 48] : [126, 84, 62];
     const shutters = (look.old || look.timbered) && !look.fanoe && !look.shopFront && rnd() < 0.3 ? [3, 1, 5][Math.floor(rnd() * 3)] : 0;
+    const capped = [];
     for (const roof of b.roofs) {
       if (look.roof.gutter && !b.soffits.length) gutters(mesh, b, look, roof, rnd);
-      ridges(mesh, b, look, roof);
+      ridges(mesh, b, look, roof, capped);
       roofParts(mesh, b, look, roof, rnd);
     }
     for (const wall of b.walls) {

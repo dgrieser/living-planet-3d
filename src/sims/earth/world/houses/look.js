@@ -51,7 +51,7 @@ export function lookOf(b, rnd, fanoe) {
   const pitch = main ? (Math.acos(Math.min(1, main.n[1])) * 180) / Math.PI : 0;
   const year = guessYear(b, rnd, pitch);
   const s = b.style;
-  const brick = b.wallMat === 1 || b.wallMat === 2 || b.wallMat === 9;
+  let brick = b.wallMat === 1 || b.wallMat === 2 || b.wallMat === 9;
   const old = year < 1945;
   const house = [STYLE.detached, STYLE.row, STYLE.generic, STYLE.apartments, STYLE.hotel].includes(s);
 
@@ -63,6 +63,21 @@ export function lookOf(b, rnd, fanoe) {
   if (!brick && layer.startsWith('plaster')) tint = paintOf(tint, rnd);
   // weathered wood is brownish; light tones are paint and stay as they are
   else if (layer === 'wood_planks' && luma(tint) < 150 && tint[2] > tint[0] * 0.9) tint = [luma(tint) * 1.16, luma(tint) * 0.96, luma(tint) * 0.8];
+  // the register says brick, but many of the captains' houses are whitewashed or painted; the bare ones are weathered and uneven
+  if (fanoe && brick && (s === STYLE.skipper || (house && old))) {
+    const paint = pick(rnd, [['bare', 11], ['white', 6], ['red', 2], ['pink', 0.5], ['ochre', 0.7]]);
+    if (paint === 'white') {
+      layer = 'brick_white';
+      tint = [226, 224, 217];
+    } else if (paint !== 'bare') {
+      brick = false;
+      layer = 'plaster_rough';
+      tint = { red: [82, 37, 31], pink: [176, 100, 90], ochre: [190, 152, 92] }[paint];
+    } else {
+      const l = luma(tint);
+      tint = scale(mix([l * 1.32, l * 0.9, l * 0.78], tint, 0.45), 0.86 + rnd() * 0.24);
+    }
+  }
   let flags = 0;
   const timbered = b.wallMat === 3 || s === STYLE.timber || (!fanoe && !brick && (s === STYLE.oldTown || s === STYLE.farm) && rnd() < 0.09);
   let tint2;
@@ -130,8 +145,11 @@ export function lookOf(b, rnd, fanoe) {
   } else if (s === STYLE.church) {
     Object.assign(w, { type: 'church', width: 1.3, height: 4, sill: 2, bay: 4, storey: 8, frame: FRAME.grey, curtains: 0, lintel: LINTEL.stone });
   } else if (s === STYLE.skipper) {
-    Object.assign(w, { sashes: 2, muntins: rnd() < 0.6 ? 2 : 1, width: 1.02, height: 1.12 + rnd() * 0.12, sill: 0.72, bay: 2.15, margin: 0.55, storey: 2.35, lintel: LINTEL.soldier });
-    if (rnd() < 0.12) w.frame = pick(rnd, [[FRAME.green, 2], [FRAME.blue, 1]]);
+    Object.assign(w, { sashes: 2, muntins: rnd() < 0.6 ? 2 : 1, width: 1.02, height: 1.12 + rnd() * 0.12, sill: 0.72, bay: 2.15, margin: 0.55, storey: 2.35, lintel: soldier });
+    // bare brick often has white surrounds, painted walls have none; frames in the colour of the door
+    if (brick && layer !== 'brick_white') w.lintel = rnd() < 0.5 ? LINTEL.stone : soldier;
+    else w.lintel = LINTEL.none;
+    if (rnd() < 0.3) w.frame = pick(rnd, [[FRAME.green, 1], [FRAME.blue, 1]]);
     base = 0.2;
   } else if (s === STYLE.summer) {
     Object.assign(w, { width: 1.3, height: 1.2, sill: 0.85, bay: 2.8, vary: 1.2, storey: 2.35, frame: pick(rnd, [[FRAME.white, 5], [FRAME.anthracite, 2], [FRAME.brown, 2]]), curtains: 0.7 });
@@ -145,7 +163,7 @@ export function lookOf(b, rnd, fanoe) {
   if (s === STYLE.apartments || s === STYLE.hotel) Object.assign(w, { bay: 3, vary: 0.4, storey: 2.75 });
   if (fanoe) {
     w.shutter = false;
-    if (house) w.lintel = soldier;
+    if (house && s !== STYLE.skipper) w.lintel = layer === 'brick_white' ? LINTEL.none : soldier;
   }
 
   // --- roof
@@ -186,6 +204,13 @@ export function roofLook(b, face) {
   const vivid = cold ? 0.2 : red <= 1.2 ? 1.05 : Math.max(0.74, 1.3 - Math.max(0, c[0] - c[2] - 25) * 0.0075);
   const dim = red > 1.2 ? Math.min(0.9, 96 / l) : 1;
   const tint = c.map((v) => Math.max(8, Math.min(235, l + (v - l) * vivid) * dim));
-  if (red > 1.5) tint[2] = Math.min(tint[2], tint[1] * 0.84);
+  if (red > 1.5) tint[2] = Math.min(tint[2], tint[1] * 0.7);
+  // burnt clay is orange, not crimson
+  if (red > 1.9) tint[1] = Math.max(tint[1], tint[0] * 0.43);
+  // reed weathers to a warm grey-brown; the photos show it in the bluish light of the sky
+  if (layer === 'thatch') {
+    const k = Math.min(1, 84 / l);
+    return { layer, tint: mix(tint, [l * 1.07, l * 0.97, l * 0.83], 0.7).map((v) => v * k) };
+  }
   return { layer: layer === 'roof_tiles' && red < 1.28 ? 'roof_tiles_dark' : layer, tint };
 }

@@ -1,6 +1,6 @@
 /**
  * Mends the surveyed volumes before they are dressed: walls that stick out above the roof are cut off, and where a roof ends in the
- * air, with neither a wall nor a neighbour below its edge, the missing piece of wall is put in.
+ * air, with neither a wall nor a neighbour below its edge, the missing piece of wall is put in, also the cheeks of the dormers.
  */
 import { cross, dot, sub, unit } from './mesh.js';
 import { STYLE, insideRing, surface } from './parse.js';
@@ -101,9 +101,42 @@ function closeRoofs(b, footprints) {
   return added.length;
 }
 
+/** The cheeks: an edge that runs above one other surface of the same roof is joined to it, whatever its height. */
+function closeCheeks(b) {
+  const added = [];
+  for (const roof of b.roofs) {
+    if (roof.n[1] < 0.2) continue;
+    roof.points.forEach((a, i) => {
+      const c = roof.points[(i + 1) % roof.points.length];
+      const length = Math.hypot(c[0] - a[0], c[2] - a[2]);
+      if (length < 0.4) return;
+      const out = unit(cross([c[0] - a[0], 0, c[2] - a[2]], [0, 1, 0]));
+      const at = (t) => a.map((v, k) => v + (c[k] - v) * t - out[k] * 0.04);
+      const below = [0.2, 0.5, 0.8].map((t) => {
+        const m = at(t);
+        const found = roofAt(b, m[0] + out[0] * 0.16, m[2] + out[2] * 0.16);
+        return found && found.roof !== roof ? found.roof : null;
+      });
+      if (!below[0] || below.some((r) => r !== below[0])) return;
+      const [o, n] = [below[0].points[0], below[0].n];
+      const foot = (p) => o[1] - ((p[0] - o[0]) * n[0] + (p[2] - o[2]) * n[2]) / n[1];
+      const [p, q] = [at(0), at(1)];
+      const [hp, hq] = [p[1] - foot(p), q[1] - foot(q)];
+      if (Math.max(hp, hq) < 0.25 || Math.min(hp, hq) < -0.15) return;
+      const m = at(hp > hq ? 0.2 : 0.8);
+      if (wallBelow(b, [m[0], (m[1] + foot(m)) / 2, m[2]], out, 0.5)) return;
+      const ring = [[p[0], foot(p), p[2]], [q[0], foot(q), q[2]], ...(hq > 0.02 ? [q] : []), ...(hp > 0.02 ? [p] : [])];
+      const wall = surface(3, [ring], null);
+      if (wall) added.push(wall);
+    });
+  }
+  b.walls.push(...added);
+  return added.length;
+}
+
 /** Returns how many pieces of wall were missing. */
 export function mend(b, footprints) {
   if (b.style === STYLE.canopy || b.style === STYLE.tower || b.style === STYLE.windmill || !b.roofs.length) return 0;
   cutWalls(b);
-  return closeRoofs(b, footprints);
+  return closeRoofs(b, footprints) + closeCheeks(b);
 }
