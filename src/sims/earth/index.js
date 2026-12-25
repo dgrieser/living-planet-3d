@@ -204,6 +204,7 @@ export default function mount(container, meta) {
     console.error('[living-earth]', error);
     failed = true;
     visit++;
+    veil.classList.remove('is-drawn');
     session?.dispose();
     session = null;
     curtain.hide({ immediate: true });
@@ -354,6 +355,10 @@ export default function mount(container, meta) {
     busy = true;
     const own = ++turn;
     const old = session;
+    // whatever was under way, a flight in or a moment, ends here
+    arriving = null;
+    veil.classList.remove('is-drawn');
+    if (old) old.engine.state.fast = false;
     if (!from && !moment && old) {
       caption.hide();
       const now = old.controls.pose;
@@ -456,17 +461,18 @@ export default function mount(container, meta) {
     caption.hide();
     veil.classList.add('is-drawn');
     await wait(motion.matches ? 0 : 420);
-    if (mine !== visit) return;
+    if (own !== turn || mine !== visit) return; // another transition took over, and the veil with it
     applyMoment(moment);
     const { camera } = moment;
     stand(motion.matches ? camera : { ...camera, heading: camera.heading - 9, pitch: camera.pitch + 1.5 });
     engine.state.fast = true;
     panel.sync(session);
     const go = await ready(mine, 6);
+    if (own !== turn) return;
     engine.state.fast = false;
     veil.classList.remove('is-drawn');
     if (!go || state.moment !== id) {
-      if (own === turn) busy = false;
+      busy = false;
       return;
     }
     announceMoment(moment);

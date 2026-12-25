@@ -1027,6 +1027,8 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
   touch-action: none; user-select: none; -webkit-user-select: none; opacity: 0.62; transition: opacity 200ms ease;
 }
 .lp-earth-stick[hidden] { display: none; }
+/* the caption stands in the same corner on a phone: it goes first */
+.lp-earth-caption.is-shown ~ .lp-earth-stick:not(.is-held) { opacity: 0; }
 .lp-earth-stick.is-held { opacity: 1; }
 .lp-earth-stick__knob {
   position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%;

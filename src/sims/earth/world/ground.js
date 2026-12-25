@@ -215,6 +215,13 @@ export async function create(ctx) {
         const turned = select(b.w.greaterThan(0.5), vec2(dot(vec2(t.x, t.y), vec2(across.x, along.x)), dot(vec2(t.x, t.y), vec2(across.y, along.y)).negate()), t.xy);
         normal.assign(kit.layNormal(base, vec3(turned, t.z), b.y.mul(float(1).sub(crowns))));
 
+        // a pond or a ditch lies lower than the edge of its area on the map: the bank is damp earth with moss and grass, not shining mud
+        const bank = step(49.5, cover.x).mul(step(cover.x, 52.5)).toVar();
+        const turf = mix(vec3(0.085, 0.068, 0.045), vec3(0.062, 0.078, 0.03), smoothstep(0.3, 0.62, warp.g.mul(0.6).add(patches.r.mul(0.4)))).mul(clamp(detail, 0.5, 1.5));
+        color.assign(mix(color, turf, bank.mul(0.8)));
+        roughness.assign(mix(roughness, 0.95, bank));
+        normal.assign(normalize(mix(normal, base, bank.mul(0.6))));
+
         // crowns from afar: bumps of single trees
         If(crowns.greaterThan(0.01), () => {
           const n = kit.noiseAt(p, 64).toVar();

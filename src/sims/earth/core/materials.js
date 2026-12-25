@@ -18,9 +18,11 @@ export async function createMaterials(ctx) {
   }
   const sets = new Map();
   let loading = 0;
+  /** ends the requests when the visitor leaves while pictures are on their way */
+  const leaving = new AbortController();
 
   async function image(path, size) {
-    const res = await fetch(base + path);
+    const res = await fetch(base + path, { signal: leaving.signal });
     if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
     const blob = await res.blob();
     // no canvas on the way: it would premultiply the colours with the height in the alpha channel
@@ -43,17 +45,26 @@ export async function createMaterials(ctx) {
     const normal = createLayerPool(ctx.renderer, { name: `${name} normal`, ...options });
     const info = names.map((n) => set.materials[n]);
     loading++;
-    const ready = Promise.all(names.map(async (n, i) => {
+    const gone = () => leaving.signal.aborted;
+    const place = async (pool, layer, path) => {
+      let picture = null;
+      try {
+        picture = await image(path, size);
+        if (!gone()) pool.writeImage(layer, picture);
+      } catch (error) {
+        if (!gone()) console.warn(`earth materials ${name}:`, error);
+      } finally {
+        picture?.close();
+      }
+    };
+    const ready = Promise.all(names.flatMap((n, i) => {
       const m = set.materials[n];
-      const [a, b] = await Promise.all([image(m.a, size), m.n ? image(m.n, size) : null]);
-      albedo.writeImage(i, a);
-      if (b) normal.writeImage(i, b);
-      a.close();
-      b?.close();
-    })).catch((error) => console.warn(`earth materials ${name}:`, error)).then(() => {
+      return [place(albedo, i, m.a), m.n && place(normal, i, m.n)];
+    })).then(() => {
+      loading--;
+      if (gone()) return;
       albedo.buildMips();
       normal.buildMips();
-      loading--;
     });
     const tile = uniformArray(info.map((m) => m.tile ?? 2), 'float');
     const mean = uniformArray(info.map((m) => new THREE.Vector3(...(m.albedo ?? [0.2, 0.2, 0.2]))), 'vec3');
@@ -84,7 +95,10 @@ export async function createMaterials(ctx) {
     get, library, base,
     /** false while textures are loading */
     get idle() { return loading === 0; },
-    dispose() { for (const s of sets.values()) s.dispose(); },
+    dispose() {
+      leaving.abort();
+      for (const s of sets.values()) s.dispose();
+    },
   };
 }
 /** Rotates a tile coordinate by a per-tile angle; for breaking up repetition. */

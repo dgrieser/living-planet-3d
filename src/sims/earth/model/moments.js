@@ -24,7 +24,7 @@ export const PLACES = Object.freeze({
     { id: 'moor', lat: 52.32378, lon: 8.677, agl: 8.5, heading: 60, pitch: -5 },
   ],
   fanoe: [
-    { id: 'beach', lat: 55.4342, lon: 8.3585, agl: 1.7, heading: 215, pitch: -2 },
+    { id: 'beach', lat: 55.4186, lon: 8.3772, agl: 1.7, heading: 330, pitch: -5 },
     { id: 'sonderho', lat: 55.35024, lon: 8.471762, agl: 1.7, heading: 42, pitch: 2 },
     { id: 'mill', lat: 55.35418, lon: 8.46378, agl: 1.7, heading: 334, pitch: 8 },
     { id: 'harbour', lat: 55.4477, lon: 8.4082, agl: 5, heading: 335, pitch: -3 },
