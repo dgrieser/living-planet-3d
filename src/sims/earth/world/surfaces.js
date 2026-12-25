@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fract, int, max, mix, normalize, pow, saturate,
+  Fn, If, abs, clamp, cos, dFdx, dFdy, dot, exp, float, floor, fract, int, max, min, mix, normalize, pow, saturate,
   select, sin, smoothstep, step, texture, uniform, vec2, vec3, renderGroup, length,
 } from 'three/tsl';
 import { temporalNoise } from '../core/noise.js';
@@ -95,7 +95,7 @@ export function createSurfaces(ctx) {
    * Samples a scanned material at `p` (metres) without visible repetition: the plane is cut into a triangular lattice, every
    * corner shifts the texture differently, and each pixel picks one of its three corners at random (one tap, the temporal
    * antialiasing blends). Materials with a laying pattern (`regular` = 1) are not shifted.
-   * @returns {{ color, ratio (albedo relative to its mean), height, normal (x, y image axes, z out), roughness, ao }}
+   * @returns {{ color, ratio (albedo relative to its mean), height, normal (x, y image axes, z out), roughness, ao, lookup (for selfShade) }}
    */
   function sampleScan(set, layer, p, { regular = float(0), random = dither(3), dx = dFdx(p), dy = dFdy(p) } = {}) {
     const index = int(layer);
@@ -112,9 +112,44 @@ export function createSurfaces(ctx) {
     const corner = select(pick.lessThan(sharp.x), vec2(upper), select(pick.lessThan(sharp.x.add(sharp.y)), vec2(upper, float(1).sub(upper)), vec2(float(1).sub(upper), upper)));
     const shift = hash2(cell.add(corner)).mul(float(1).sub(regular)).toVar();
     // v runs south in our maps while the images' v runs down: north is up in both
-    const s = set.sample(index, uv.add(shift), [dx.div(tile), dy.div(tile)]);
-    return { ...s, ratio: s.color.div(max(set.mean.element(index), vec3(0.004))) };
+    const at = uv.add(shift).toVar();
+    const grad = [dx.div(tile), dy.div(tile)];
+    const s = set.sample(index, at, grad);
+    return { ...s, lookup: { set, index, at, grad, tile }, ratio: s.color.div(max(set.mean.element(index), vec3(0.004))) };
   }
+
+  /**
+   * The shadow that the relief of a scanned surface throws on itself: a few steps through its heights towards the light. This, more than
+   * its colour, tells brick from a picture of brick.
+   * @param {object} s result of sampleScan @param to direction to the light along the axes of `p` @param rise … and out of the surface
+   * @returns share of the direct light, 0 … 1
+   */
+  const selfShade = (s, to, rise, exaggerate = 1.6) => {
+    const lit = float(1).toVar();
+    const steps = ctx.quality.reliefSteps;
+    if (!steps) return lit;
+    const { set, index, at, grad, tile } = s.lookup;
+    const depth = set.relief.element(index).mul(exaggerate).toVar();
+    const along = max(length(to), 1e-3).toVar();
+    const slope = max(rise, 0.01).div(along).toVar();
+    // how far the longest shadows reach, and how much of the surface a pixel covers (m)
+    const reach = min(depth.div(max(slope, 0.1)), tile.mul(0.12)).toVar();
+    const coarse = max(length(grad[0]), length(grad[1])).mul(tile).div(max(reach, 1e-5)).toVar();
+    // (under closed clouds hardly any light has a direction)
+    const sunny = env.lightColor.g.greaterThan(env.skyIrradiance.g.mul(0.06));
+    If(sunny.and(rise.greaterThan(0)).and(along.greaterThan(0.02)).and(coarse.lessThan(1.5)), () => {
+      const way = to.div(along).mul(reach.div(tile)).toVar();
+      const fall = reach.mul(slope).div(depth).toVar();
+      const start = dither(9).toVar();
+      const above = float(0).toVar();
+      for (let k = 0; k < steps; k++) {
+        const t = start.add(k).div(steps);
+        above.assign(max(above, set.heightAt(index, at.add(way.mul(t)), grad).sub(s.height).sub(fall.mul(t))));
+      }
+      lit.assign(float(1).sub(saturate(above.sub(0.03).mul(5)).mul(float(1).sub(smoothstep(0.5, 1.5, coarse)))));
+    });
+    return lit;
+  };
 
   /** Tangent normal of a material laid flat (u east, v south) on a surface with the unit normal n (x east, z south). */
   const layNormal = (n, t, strength = float(1)) => {
@@ -186,7 +221,7 @@ export function createSurfaces(ctx) {
   const heading = (angle) => vec2(sin(angle), cos(angle).negate());
 
   return {
-    noise, noiseAt, dither, hash2, sampleScan, layNormal, ripples, weather, heading,
+    noise, noiseAt, dither, hash2, sampleScan, selfShade, layNormal, ripples, weather, heading,
     update({ time }) { rippleTime.value = time % 512; },
     dispose() { noise.dispose(); },
   };

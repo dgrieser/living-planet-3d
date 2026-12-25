@@ -65,6 +65,9 @@
     "ballast",
     "lawn",
     "meadow",
+    "tussock",
+    "marram",
+    "heather",
     "soil",
     "ploughed",
     "leaf_litter",
@@ -343,6 +346,63 @@
       }
      ]
     },
+    "tussock": {
+     "a": "ground/tussock_a.webp",
+     "n": "ground/tussock_n.webp",
+     "tile": 4.0,
+     "relief": 0.1753,
+     "albedo": [
+      0.1375,
+      0.1257,
+      0.0621
+     ],
+     "roughness": 0.913,
+     "source": [
+      {
+       "asset": "procedural",
+       "provider": "this pipeline",
+       "licence": "CC0-1.0"
+      }
+     ]
+    },
+    "marram": {
+     "a": "ground/marram_a.webp",
+     "n": "ground/marram_n.webp",
+     "tile": 5.0,
+     "relief": 0.2564,
+     "albedo": [
+      0.2034,
+      0.1858,
+      0.1151
+     ],
+     "roughness": 0.92,
+     "source": [
+      {
+       "asset": "procedural",
+       "provider": "this pipeline",
+       "licence": "CC0-1.0"
+      }
+     ]
+    },
+    "heather": {
+     "a": "ground/heather_a.webp",
+     "n": "ground/heather_n.webp",
+     "tile": 4.0,
+     "relief": 0.3483,
+     "albedo": [
+      0.0895,
+      0.0761,
+      0.0454
+     ],
+     "roughness": 0.943,
+     "source": [
+      {
+       "asset": "procedural",
+       "provider": "this pipeline",
+       "licence": "CC0-1.0"
+      }
+     ]
+    },
     "soil": {
      "a": "ground/soil_a.webp",
      "n": "ground/soil_n.webp",
@@ -585,7 +645,14 @@
     "metal_corrugated",
     "thatch",
     "concrete_panel",
-    "stone_wall"
+    "stone_wall",
+    "brick_old",
+    "thatch_moss",
+    "thatch_grey",
+    "windows_framed",
+    "windows_small",
+    "windows_three",
+    "doors"
    ],
    "materials": {
     "brick_red": {
@@ -753,44 +820,42 @@
     "roof_tiles": {
      "a": "facade/roof_tiles_a.webp",
      "n": "facade/roof_tiles_n.webp",
-     "tile": 2.88,
-     "relief": 0.0609,
+     "tile": 2.665,
+     "relief": 0.0607,
      "albedo": [
-      0.2855,
-      0.1123,
-      0.0639
+      0.3599,
+      0.1125,
+      0.0451
      ],
-     "roughness": 0.726,
+     "roughness": 0.684,
      "source": [
       {
-       "asset": "RoofingTiles014B",
-       "provider": "ambientCG",
-       "url": "https://ambientcg.com/a/RoofingTiles014B",
+       "asset": "procedural",
+       "provider": "this pipeline",
        "licence": "CC0-1.0"
       }
      ],
-     "note": "rows run along u, the slope goes down −v"
+     "note": "S-shaped clay pantiles, 13 × 8 per tile (20.5 × 33.3 cm); rows run along u, the slope goes down −v"
     },
     "roof_tiles_dark": {
      "a": "facade/roof_tiles_dark_a.webp",
      "n": "facade/roof_tiles_dark_n.webp",
-     "tile": 2.88,
-     "relief": 0.0543,
+     "tile": 2.7,
+     "relief": 0.0478,
      "albedo": [
-      0.0618,
-      0.0603,
-      0.0598
+      0.0641,
+      0.0623,
+      0.0621
      ],
-     "roughness": 0.569,
+     "roughness": 0.64,
      "source": [
       {
-       "asset": "RoofingTiles013B",
-       "provider": "ambientCG",
-       "url": "https://ambientcg.com/a/RoofingTiles013B",
+       "asset": "procedural",
+       "provider": "this pipeline",
        "licence": "CC0-1.0"
       }
      ],
-     "note": "rows run along u, the slope goes down −v"
+     "note": "concrete tiles with two rolls, 9 × 8 per tile (30 × 33.8 cm); rows run along u, the slope goes down −v"
     },
     "slate": {
      "a": "facade/slate_a.webp",
@@ -913,6 +978,176 @@
        "provider": "ambientCG",
        "url": "https://ambientcg.com/a/Bricks113A",
        "licence": "CC0-1.0"
+      }
+     ]
+    },
+    "brick_old": {
+     "a": "facade/brick_old_a.webp",
+     "n": "facade/brick_old_n.webp",
+     "tile": 1.4,
+     "relief": 0.0082,
+     "albedo": [
+      0.2854,
+      0.1477,
+      0.1006
+     ],
+     "roughness": 0.858,
+     "source": [
+      {
+       "asset": "red_brick",
+       "provider": "Poly Haven",
+       "url": "https://polyhaven.com/a/red_brick",
+       "licence": "CC0-1.0"
+      }
+     ]
+    },
+    "thatch_moss": {
+     "a": "facade/thatch_moss_a.webp",
+     "n": "facade/thatch_moss_n.webp",
+     "tile": 3.707,
+     "relief": 0.03,
+     "albedo": [
+      0.1357,
+      0.108,
+      0.066
+     ],
+     "roughness": 0.95,
+     "source": [
+      {
+       "asset": "Fanø - Sønderho (13).jpg",
+       "provider": "Ragnar1904, Wikimedia Commons",
+       "licence": "CC-BY-SA-4.0",
+       "url": "https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2813%29.jpg"
+      }
+     ]
+    },
+    "thatch_grey": {
+     "a": "facade/thatch_grey_a.webp",
+     "n": "facade/thatch_grey_n.webp",
+     "tile": 3.448,
+     "relief": 0.03,
+     "albedo": [
+      0.1505,
+      0.1383,
+      0.1115
+     ],
+     "roughness": 0.95,
+     "source": [
+      {
+       "asset": "Fanø - Sønderho (19).jpg",
+       "provider": "Ragnar1904, Wikimedia Commons",
+       "licence": "CC-BY-SA-4.0",
+       "url": "https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2819%29.jpg"
+      }
+     ]
+    },
+    "windows_framed": {
+     "a": "facade/windows_framed_a.webp",
+     "n": "facade/windows_framed_n.webp",
+     "tile": 1.0,
+     "relief": 0.014,
+     "albedo": [
+      0.2204,
+      0.2222,
+      0.213
+     ],
+     "roughness": 0.311,
+     "source": [
+      {
+       "asset": "Fanø - Sønderho (13).jpg",
+       "provider": "Ragnar1904, Wikimedia Commons",
+       "licence": "CC-BY-SA-4.0",
+       "url": "https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2813%29.jpg"
+      }
+     ]
+    },
+    "windows_small": {
+     "a": "facade/windows_small_a.webp",
+     "n": "facade/windows_small_n.webp",
+     "tile": 1.0,
+     "relief": 0.014,
+     "albedo": [
+      0.514,
+      0.5217,
+      0.4937
+     ],
+     "roughness": 0.259,
+     "source": [
+      {
+       "asset": "Konsulen, Hovedgaden 25A, Nordby, Fanø.jpg",
+       "provider": "Thomas Dahlstrøm Nielsen, Wikimedia Commons",
+       "licence": "CC-BY-SA-4.0",
+       "url": "https://commons.wikimedia.org/wiki/File:Konsulen%2C_Hovedgaden_25A%2C_Nordby%2C_Fan%C3%B8.jpg"
+      },
+      {
+       "asset": "Fanø - Sønderho (19).jpg",
+       "provider": "Ragnar1904, Wikimedia Commons",
+       "licence": "CC-BY-SA-4.0",
+       "url": "https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2819%29.jpg"
+      }
+     ]
+    },
+    "windows_three": {
+     "a": "facade/windows_three_a.webp",
+     "n": "facade/windows_three_n.webp",
+     "tile": 1.0,
+     "relief": 0.014,
+     "albedo": [
+      0.3687,
+      0.4094,
+      0.4093
+     ],
+     "roughness": 0.262,
+     "source": [
+      {
+       "asset": "Fanø Navigationsskole.jpg",
+       "provider": "Mojnsen, Wikimedia Commons",
+       "licence": "CC-BY-SA-4.0",
+       "url": "https://commons.wikimedia.org/wiki/File:Fan%C3%B8_Navigationsskole.jpg"
+      }
+     ]
+    },
+    "doors": {
+     "a": "facade/doors_a.webp",
+     "n": "facade/doors_n.webp",
+     "tile": 1.0,
+     "relief": 0.014,
+     "albedo": [
+      0.1099,
+      0.1159,
+      0.1352
+     ],
+     "roughness": 0.465,
+     "source": [
+      {
+       "asset": "Fanø - Sønderho (1).jpg",
+       "provider": "Ragnar1904, Wikimedia Commons",
+       "licence": "CC-BY-SA-4.0",
+       "url": "https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%281%29.jpg"
+      },
+      {
+       "asset": "Konsulen, Hovedgaden 25A, Nordby, Fanø.jpg",
+       "provider": "Thomas Dahlstrøm Nielsen, Wikimedia Commons",
+       "licence": "CC-BY-SA-4.0",
+       "url": "https://commons.wikimedia.org/wiki/File:Konsulen%2C_Hovedgaden_25A%2C_Nordby%2C_Fan%C3%B8.jpg"
+      },
+      {
+       "asset": "Fanø Navigationsskole.jpg",
+       "provider": "Mojnsen, Wikimedia Commons",
+       "licence": "CC-BY-SA-4.0",
+       "url": "https://commons.wikimedia.org/wiki/File:Fan%C3%B8_Navigationsskole.jpg"
+      },
+      {
+       "asset": "Fanø - Sønderho (19).jpg",
+       "provider": "Ragnar1904, Wikimedia Commons",
+       "licence": "CC-BY-SA-4.0",
+       "url": "https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2819%29.jpg"
+      },
+      {
+       "asset": "Fanø - Sønderho (13).jpg",
+       "provider": "Ragnar1904, Wikimedia Commons",
+       "licence": "CC-BY-SA-4.0",
+       "url": "https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2813%29.jpg"
       }
      ]
     }

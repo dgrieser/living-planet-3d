@@ -1380,6 +1380,99 @@ def meadow_floor(seed=611, tile=1.6):
     return s.material(0.030, 0.85)
 
 
+def _spread(s, spacing, tries=30):
+    """Places for tussocks: random, but none closer than about `spacing` to another, also across the borders of the tile."""
+    t, places = s.tile, []
+    for _ in range(int((t / spacing) ** 2 * tries)):
+        o = s.spot()
+        if all((((abs(o[:2] - q[:2]) + t / 2) % t - t / 2) ** 2).sum() > (spacing * s.rng.uniform(0.75, 1.25)) ** 2 for q in places):
+            places.append(o)
+    return places
+
+
+def _tussock(s, centre, radius, height, count, colours, tips, *, blade=0.005, dead=0.3, dead_colours=((0.30, 0.235, 0.13),), comb=(0, 0)):
+    """One tussock from above: blades rise from its middle, bend outwards over each other and hang at the rim."""
+    rng = s.rng
+    comb = np.array([*comb, 0.0])
+    tone = np.exp(rng.normal(0, 0.16)) * (1 + rng.normal(0, 0.05, 3))
+    for k in range(count):
+        f = k / count  # from the skirt to the top
+        d = unit(s.way() + comb)
+        old = rng.random() < dead * (1.7 - 1.2 * f)
+        c = np.array((dead_colours if old else colours)[rng.integers(len(dead_colours if old else colours))]) * tone * np.exp(rng.normal(0, 0.15)) * (0.55 + 0.45 * f)
+        tip = c * 1.12 if old else np.array(tips[rng.integers(len(tips))]) * tone * rng.uniform(0.85, 1.15)
+        n = 8
+        length = np.hypot(radius, height) * rng.uniform(0.75, 1.2)
+        a = np.linspace(rng.uniform(0.7, 1.45) * (0.45 + 0.55 * f), rng.uniform(-1.0, -0.2), n)[:, None]
+        turn = np.cumsum(rng.normal(0, 0.10) + rng.normal(0, 0.05, n))[:, None]
+        way = d * np.cos(turn) + np.cross(Z, d) * np.sin(turn)
+        start = centre + unit(rng.normal(0, 1, 3)) * [1, 1, 0] * radius * 0.30 * rng.random() ** 0.5
+        p = start + np.cumsum(np.cos(a) * way + np.sin(a) * Z, axis=0) * length / n
+        p[:, 2] = np.maximum(p[:, 2], 0.004 + 0.02 * f)
+        s.blade(p, blade * rng.uniform(0.75, 1.3), c, tip, normal=Z + rng.normal(0, 0.35, 3), fold=0.45, taper=0.8, twist=rng.normal(0, 0.9))
+
+
+def _thatch(s, per_m2, colours, length=(0.10, 0.26), blade=0.005):
+    """Fallen blades between the tussocks."""
+    rng = s.rng
+    for _ in range(int(s.tile ** 2 * per_m2)):
+        d, n = s.way(), 6
+        turn = np.cumsum(rng.normal(0, 0.12) + rng.normal(0, 0.06, n))[:, None]
+        way = d * np.cos(turn) + np.cross(Z, d) * np.sin(turn)
+        p = s.spot(0.002) + np.cumsum(way + Z * rng.uniform(-0.05, 0.12), axis=0) * rng.uniform(*length) / n
+        c = np.array(colours[rng.integers(len(colours))]) * np.exp(rng.normal(0, 0.22))
+        s.blade(p, blade * rng.uniform(0.7, 1.2), c, c * 1.15, normal=Z + rng.normal(0, 0.3, 3), fold=0.3, taper=0.7)
+
+
+def tussock_floor(seed=621, tile=4.0):
+    """Unmown grassland from the air: tussocks as wide as a chair, green in the middle, straw at the rim, combed by the west wind."""
+    s = Floor(seed, tile, (0.040, 0.033, 0.018))
+    rng = s.rng
+    green = ((0.075, 0.105, 0.032), (0.095, 0.120, 0.042), (0.062, 0.090, 0.030), (0.125, 0.130, 0.055))
+    straw = ((0.27, 0.215, 0.118), (0.21, 0.165, 0.090), (0.33, 0.27, 0.155))
+    _thatch(s, 1500, ((0.16, 0.128, 0.07), (0.11, 0.092, 0.048), (0.07, 0.08, 0.03)))
+    for o in sorted(_spread(s, 0.27), key=lambda q: q[2]):
+        r = rng.uniform(0.13, 0.30)
+        _tussock(s, o, r, r * rng.uniform(0.7, 1.3), int(1500 * r), green, ((0.15, 0.155, 0.062), (0.24, 0.20, 0.10), (0.11, 0.13, 0.045)), dead=rng.choice([0.12, 0.35, 0.7]), dead_colours=straw, comb=(0.55, 0.15))
+    return s.material(0.10, 0.9)
+
+
+def marram_floor(seed=631, tile=5.0):
+    """Marram from the air: stars of stiff blades with their straw, the sand between them; its height is zero in the open sand."""
+    s = Floor(seed, tile, (0.40, 0.345, 0.255))
+    rng = s.rng
+    green = ((0.150, 0.170, 0.095), (0.170, 0.185, 0.105), (0.120, 0.145, 0.075), (0.21, 0.205, 0.115))
+    straw = ((0.37, 0.305, 0.185), (0.30, 0.24, 0.14), (0.43, 0.36, 0.23))
+    _thatch(s, 170, straw, (0.12, 0.35), 0.0045)
+    for o in _spread(s, 0.40):
+        r = rng.uniform(0.18, 0.42)
+        _tussock(s, o, r, r * rng.uniform(0.9, 1.5), int(900 * r), green, ((0.27, 0.245, 0.14), (0.19, 0.20, 0.11)), blade=0.0062, dead=rng.choice([0.2, 0.4, 0.6]), dead_colours=straw, comb=(0.7, 0.2))
+    return s.material(0.14, 0.9)
+
+
+def heather_floor(seed=641, tile=4.0):
+    """Heath from the air: cushions of heather and crowberry, twig by twig, over dark litter and pale lichen."""
+    s = Floor(seed, tile, (0.050, 0.038, 0.027))
+    rng = s.rng
+    _thatch(s, 260, ((0.20, 0.165, 0.10), (0.13, 0.10, 0.065)), (0.06, 0.20), 0.004)
+    tones = (((0.075, 0.066, 0.040), (0.125, 0.098, 0.070)), ((0.062, 0.070, 0.034), (0.105, 0.105, 0.052)), ((0.045, 0.062, 0.028), (0.085, 0.110, 0.045)))
+    for o in _spread(s, 0.34):
+        r = rng.uniform(0.17, 0.36)
+        inner, outer = tones[rng.choice(3, p=(0.5, 0.32, 0.18))]
+        tone = np.exp(rng.normal(0, 0.18)) * (1 + rng.normal(0, 0.06, 3))
+        k = int(5200 * r * r) + 40
+        a, q = rng.uniform(0, 2 * np.pi, k), rng.random(k) ** 0.5
+        lobes = 1 + 0.18 * np.sin(a * rng.integers(3, 6) + rng.uniform(0, 6)) + rng.normal(0, 0.05, k)
+        dome = np.sqrt(np.clip(1 - q * q, 0, 1))
+        base = np.stack([np.cos(a) * q * r * lobes, np.sin(a) * q * r * lobes, 0.02 + dome * r * rng.uniform(0.7, 1.0)], 1) + o
+        out = np.stack([np.cos(a) * q, np.sin(a) * q, dome + 0.35], 1)
+        shade = (0.32 + 0.80 * dome ** 1.3)[:, None] * np.exp(rng.normal(0, 0.18, (k, 1))) * tone
+        # a shoot is a short brush of tiny leaves
+        for _ in range(5):
+            s.needles(base, out + rng.normal(0, 0.42, (k, 3)), rng.uniform(0.022, 0.045, k), 0.0075, np.array(inner) * shade, np.array(outer) * shade, 0.3, 0.2)
+    return s.material(0.08, 0.92)
+
+
 # ---------------------------------------------------------------------------------------------------- layers
 
 A = np.array

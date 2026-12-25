@@ -67,9 +67,13 @@ export async function createMaterials(ctx) {
       normal.buildMips();
     });
     const tile = uniformArray(info.map((m) => m.tile ?? 2), 'float');
-    const mean = uniformArray(info.map((m) => new THREE.Vector3(...(m.albedo ?? [0.2, 0.2, 0.2]))), 'vec3');
+    // (one array for both: the number of uniform buffers is limited)
+    const means = uniformArray(info.map((m) => new THREE.Vector4(...(m.albedo ?? [0.2, 0.2, 0.2]), m.relief ?? 0)), 'vec4');
+    const mean = { element: (i) => means.element(i).xyz };
+    /** m – from the lowest to the highest point of the surface */
+    const relief = { element: (i) => means.element(i).w };
     const entry = {
-      albedo: albedo.texture, normal: normal.texture, names, info, ready, tile, mean, size,
+      albedo: albedo.texture, normal: normal.texture, names, info, ready, tile, mean, relief, size,
       index: (n) => names.indexOf(n),
       /**
        * Samples a layer. `uv` in tiles (metres / tile size); pass `grad` = [dFdx(uv), dFdy(uv)] when uv jumps between pixels.
@@ -85,6 +89,8 @@ export async function createMaterials(ctx) {
         const xy = n.rg.mul(2).sub(1);
         return { color: a.rgb, height: a.a.sub(0.06).div(0.94), normal: vec3(xy, sqrt(max(0.05, float(1).sub(dot(xy, xy))))), roughness: n.b, ao: n.a };
       },
+      /** Only the height, 0 … 1. */
+      heightAt: (layer, uv, grad) => texture(albedo.texture, uv).depth(int(layer)).grad(grad[0], grad[1]).a.sub(0.06).div(0.94),
       dispose() { albedo.dispose(); normal.dispose(); },
     };
     sets.set(name, entry);

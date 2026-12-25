@@ -525,6 +525,17 @@ def brick_white():
     return calibrate(m, (0.68, 0.665, 0.625))
 
 
+def brick_old():
+    m = simple('ph:red_brick', 1.4, (0.265, 0.128, 0.085), flat=0.25, amount=0.7, chroma=0.3, keep=0.5, rough=(0.75, 0.97))
+    # the scan has cement in the joints, the old houses of Fanø lime
+    lum = (m['colour'] @ LUMA)[..., None]
+    grey = 1 - smoothstep(0.10, 0.45, (m['colour'].max(axis=2) - m['colour'].min(axis=2)) / np.maximum(m['colour'].max(axis=2), 1e-3))
+    joint = (grey * smoothstep(0.62, 0.35, m['height']))[..., None]
+    lime = np.array([0.42, 0.385, 0.33], np.float32) * (lum / np.median(lum)) ** 0.6
+    m['colour'] = m['colour'] * (1 - 0.75 * joint) + lime * 0.75 * joint
+    return m
+
+
 def timber_beam():
     """Weathered, tarred oak; the grain runs along v. The renderer maps u across the beam."""
     m = simple('Wood062', 0.6, (0.052, 0.040, 0.031), flat=0.12, amount=1.0, chroma=1.0, con=1.25, rot90=1, rough=(0.62, 0.9))
@@ -541,6 +552,11 @@ PANTILE = dict(cover=(0.205, 0.333), cols=13, rows=8, thick=0.020,  # S-shaped c
 DOUBLE_ROLL = dict(cover=(0.300, 0.3375), cols=9, rows=8, thick=0.021,  # concrete tile with two rolls (Frankfurter Pfanne)
                    profile=((0, .013), (.015, .004), (.035, 0), (.085, 0), (.102, .008), (.120, .023), (.136, .027), (.152, .023), (.170, .008), (.187, 0), (.236, 0), (.253, .008), (.271, .023), (.287, .027),
                             (.303, .023), (.320, .010), (.331, .004)))
+
+
+#: Roofs are seen from the side of their eaves: what stands out moves up the slope by this share of its height. A flat picture
+#: with straight edges looks like shingles; the wave along every overlap is what makes pantiles.
+LEAN = 0.75
 
 
 def roof_tiles(shape, albedo, *, seed, vary, dirt, lichen, rough):
@@ -565,6 +581,7 @@ def roof_tiles(shape, albedo, *, seed, vary, dirt, lichen, rough):
             x, y = np.meshgrid((ix + 0.5) * px - x0, (iy + 0.5) * px - y0)
             a = rng.normal(0, 0.004)
             x, y = x + a * y, y - a * x
+            y = y - LEAN * profile(np.clip(x, 0, width))
             inside = (x > 0) & (x < width) & (y > 0) & (y < length) & (width - x + y > 0.016)
             h = profile(np.clip(x, 0, width)) + shape['thick'] * (1 - y / ch) + rng.normal(0, 0.0011)
             lip = np.clip(1 - y / 0.010, 0, 1)  # rounded lower edge
@@ -587,6 +604,11 @@ def roof_tiles(shape, albedo, *, seed, vary, dirt, lichen, rough):
     c = np.asarray(albedo, np.float32) * tone * (1 + 0.045 * grain + 0.05 * streak + 0.05 * cloud)[..., None]
     dark = np.array([0.050, 0.047, 0.036], np.float32) * (1 + 0.25 * grain)[..., None]
     c = c * (1 - soil[..., None]) + dark * soil[..., None]
+    # the gap under the edge of the tile above is black, and it follows the wave of that tile
+    c = c * (1 - 0.82 * np.exp(-(np.maximum(ch - along, 0) / 0.017) ** 2))[..., None]
+    # from afar the relief is finer than a pixel: some of the shade between the rolls lies in the colour
+    rise = profile(np.clip(across, 0, width)) / max(v for _, v in shape['profile'])
+    c = c * (0.58 + 0.42 * np.clip(rise, 0, 1))[..., None]
     pale = np.array([0.215, 0.212, 0.150], np.float32) * (1 + 0.18 * grain)[..., None]
     c = c * (1 - 0.7 * crust[..., None]) + pale * 0.7 * crust[..., None]
     z = z + 0.00012 * grain + 0.0010 * crust
@@ -722,6 +744,10 @@ GROUND = {
     'ballast': lambda: simple('Rocks006', 2.2, (0.150, 0.132, 0.114), flat=0.07, amount=1.0, chroma=0.8, rough=(0.75, 0.95)),
     'lawn': lambda: simple('Grass005', 1.5, (0.056, 0.096, 0.024), flat=0.06, amount=1.0, chroma=0.6, keep=0.1, rough=(0.7, 0.95)) | {'relief': 0.02},
     'meadow': lambda: floor('meadow_floor', (0.074, 0.098, 0.031), 0.86, sigma=0.06, amount=1.0, chroma=0.8),
+    # the same plants from the air, drawn where single ones are too far away or seen from above
+    'tussock': lambda: floor('tussock_floor', (0.140, 0.125, 0.062), 0.9, sigma=0.12, amount=0.6, chroma=0.5),
+    'marram': lambda: floor('marram_floor', (0.205, 0.185, 0.115), 0.9, sigma=0.12, amount=0.5, chroma=0.4),
+    'heather': lambda: floor('heather_floor', (0.090, 0.076, 0.045), 0.92, sigma=0.12, amount=0.6, chroma=0.5),
     'soil': lambda: simple('ph:brown_mud_dry', 1.3, (0.150, 0.110, 0.073), flat=0.08, amount=1.0, chroma=0.9, height=0.6, rough=(0.88, 1.0)),
     'ploughed': ploughed,
     'leaf_litter': lambda: floor('beech_floor', (0.160, 0.103, 0.057), 0.82, sigma=0.08, amount=0.9, chroma=0.6),
@@ -733,6 +759,20 @@ GROUND = {
     'rock': lambda: simple('Rock030', 2.0, (0.215, 0.193, 0.158), flat=0.12, chroma=0.7, con=0.9, height=0.3, rough=(0.75, 0.95)),
     'snow': snow,
 }
+
+def photographed(names, columns=2, rows=2):
+    """Windows or doors from photos as one layer."""
+    import materials_photos
+    return materials_photos.atlas(names, columns, rows, SIZE, 1.0)
+
+
+def old_thatch(name, albedo):
+    import materials_photos
+    m = materials_photos.surface(name, SIZE, 0.03)
+    flatten(m, 0.3, 0.75, 0.35)
+    return calibrate(m, albedo)
+
+
 FACADE = {
     'brick_red': lambda: simple('Bricks101', 1.5, (0.275, 0.122, 0.080), flat=0.14, keep=0.1, rough=(0.7, 0.95)),
     'brick_dark': lambda: simple('ph:red_brick_03', 1.0, (0.135, 0.078, 0.062), flat=0.14, keep=0.1, rough=(0.6, 0.9)),
@@ -742,7 +782,7 @@ FACADE = {
     'plaster_rough': lambda: simple('ph:white_stucco_02', 1.8, (0.60, 0.58, 0.535), flat=0.06, amount=1.0, chroma=1.0, sat=0.3, rough=(0.85, 0.98)),
     'wood_planks': lambda: simple('ph:brown_planks_03', 1.0, (0.200, 0.160, 0.118), flat=0.20, amount=0.7, rough=(0.7, 0.95)),
     'timber_beam': timber_beam,
-    'roof_tiles': lambda: roof_tiles(PANTILE, (0.270, 0.098, 0.050), seed=141, vary=0.16, dirt=0.72, lichen=0.12, rough=0.72),
+    'roof_tiles': lambda: roof_tiles(PANTILE, (0.360, 0.112, 0.045), seed=141, vary=0.15, dirt=0.5, lichen=0.06, rough=0.66),
     'roof_tiles_dark': lambda: roof_tiles(DOUBLE_ROLL, (0.064, 0.062, 0.062), seed=151, vary=0.07, dirt=0.35, lichen=0.0, rough=0.62),
     'slate': lambda: simple('ph:grey_roof_tiles_02', 1.5, (0.088, 0.092, 0.100), flat=0.14, sat=0.7, rough=(0.45, 0.8)),
     'bitumen': bitumen,
@@ -750,6 +790,14 @@ FACADE = {
     'thatch': lambda: simple('ph:riet_01', 2.5, (0.165, 0.143, 0.112), flat=0.06, amount=1.0, chroma=1.0, rough=(0.88, 1.0)),
     'concrete_panel': lambda: simple('Concrete007', 5.0, (0.36, 0.348, 0.322), flat=0.10, chroma=1.0, sat=0.5, rough=(0.7, 0.92)),
     'stone_wall': lambda: simple('Bricks113A', 2.2, (0.245, 0.200, 0.145), flat=0.16, keep=0.15, rough=(0.8, 0.97)),
+    # burnt in field kilns: every brick has its own red, the joints are pale lime
+    'brick_old': brick_old,
+    'thatch_moss': lambda: old_thatch('thatch_moss', (0.135, 0.108, 0.066)),
+    'thatch_grey': lambda: old_thatch('thatch_grey', (0.150, 0.138, 0.112)),
+    'windows_framed': lambda: photographed(['blue1', 'blue2', 'blue3', 'blue4']),
+    'windows_small': lambda: photographed(['small1', 'small2', 'small3', 'small4']),
+    'windows_three': lambda: photographed(['three1', 'three2', 'three3', 'three4']),
+    'doors': lambda: photographed(['blue', 'brown', 'double', 'glazed', 'black', 'oak', 'blue_green', 'double_green'], 4, 2),
 }
 BARK = {
     'beech': bark_beech,
@@ -858,16 +906,16 @@ def bake_one(job):
     kind, name = job
     m = SETS[kind][name]()
     m['colour'] = np.clip(m['colour'], 0.004, 0.98)
-    albedo, normal = finish(m)
+    albedo, normal = m['packed'] if 'packed' in m else finish(m)
     pa, pn = OUT / kind / f'{name}_a.webp', OUT / kind / f'{name}_n.webp'
-    qa, qn = save_packed(pa, albedo, BUDGET[0]), save_packed(pn, normal, BUDGET[1])
+    qa, qn = save_packed(pa, albedo, BUDGET[0] * m.get('detail', 1)), save_packed(pn, normal, BUDGET[1])
     back = load_rgba(pn)[..., :2].astype(np.float32) / 127.5 - 1
     err = np.degrees(np.sqrt(((back - (normal[..., :2].astype(np.float32) / 127.5 - 1)) ** 2).sum(axis=2)).mean())
     mean = to_linear(load_rgba(pa)[..., :3] / 255).mean(axis=(0, 1))
     entry = {
         'a': f'{kind}/{pa.name}', 'n': f'{kind}/{pn.name}', 'tile': round(m['tile'], 3), 'relief': round(m['relief'], 4),
         'albedo': [round(float(v), 4) for v in mean], 'roughness': round(float(m['rough'].mean()), 3),
-        'source': [source_entry(a) for a in m['assets']] or [PROCEDURAL],
+        'source': m.get('sources') or [source_entry(a) for a in m['assets']] or [PROCEDURAL],
     }
     if name in NOTES:
         entry['note'] = NOTES[name]
@@ -911,7 +959,7 @@ def bake(names):
     path = OUT / 'materials.json'
     old = json.loads(path.read_text())['sets'] if path.exists() else {}
     sets = {k: {n: e for n, e in old.get(k, {}).get('materials', {}).items() if n in SETS[k]} for k in SETS}
-    with ProcessPoolExecutor(6) as ex:
+    with ProcessPoolExecutor(2) as ex:
         for kind, name, entry, info in ex.map(bake_one, jobs):
             sets[kind][name] = entry
             print(f'{kind}/{name}: {info}', flush=True)
