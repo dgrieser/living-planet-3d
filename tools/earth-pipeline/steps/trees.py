@@ -826,7 +826,7 @@ OPEN = ('salt_marsh', 'mud_flat', 'beach_wet', 'beach_dry', 'sea', 'lake', 'stre
 
 
 def off_the_marsh(a, z):
-    """Drops low scrub that the photo's dark spots suggest where the land cover (steps/landcover_fanoe.py) knows open wet ground."""
+    """Drops scrub that the photo's dark spots suggest where the land cover (steps/landcover_fanoe.py) knows open wet ground, and masts of boats."""
     import io
 
     from PIL import Image
@@ -840,8 +840,9 @@ def off_the_marsh(a, z):
         return z
     classes = json.loads((config.SHARED / 'classes.json').read_text())['classes']
     wet = np.array([int(k) for k, c in classes.items() if c['name'] in OPEN])
-    low = np.nonzero((z[:, C['group']] == 3) & (z[:, C['kind']] == 0))[0]
-    lon, lat = Frame(a).utm_to_lonlat(z[low, 0], z[low, 1])
+    tide = np.array([int(k) for k, c in classes.items() if c['name'] in ('sea', 'mud_flat', 'beach_wet')])
+    scrub = (z[:, C['group']] == 3) & (z[:, C['kind']] == 0)
+    lon, lat = Frame(a).utm_to_lonlat(z[:, 0], z[:, 1])
     tx, ty = lonlat_tile(lon, lat, 17)
     keep = np.ones(len(z), bool)
     with open(path, 'rb') as f:
@@ -856,8 +857,11 @@ def off_the_marsh(a, z):
             # on the spot, or open wet ground all around it: what stands there is sea purslane or a shadow
             around = uniform_filter(np.isin(cls, wet).astype(np.float32), 61)  # 20 m
             row, col = (ty[m] % 1 * 512).astype(int), (tx[m] % 1 * 512).astype(int)
-            keep[low[m]] = ~np.isin(cls[row, col], wet) & (around[row, col] < 0.4)
-    log(f'scrub on open wet ground dropped: {(~keep).sum()} of {len(low)}')
+            here = cls[row, col]
+            # a tall thing with the tide all around it is a mast in the harbour, not a tree; the land cover may take the boat for scrub
+            basin = uniform_filter(np.isin(cls, tide).astype(np.float32), 61)[row, col] >= 0.6
+            keep[m] = ~(np.isin(here, tide) | basin) & ~(scrub[m] & (np.isin(here, wet) | (around[row, col] >= 0.4)))
+    log(f'dropped on open wet ground: {(~keep & scrub).sum()} of {scrub.sum()} scrub, {(~keep & ~scrub).sum()} taller things in the tide')
     return z[keep]
 
 

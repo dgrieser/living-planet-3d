@@ -271,7 +271,9 @@ export async function create(ctx) {
       roughness.assign(mix(roughness, 0.07, film));
       normal.assign(normalize(mix(normal, base, film.mul(0.85))));
 
-      const out = kit.weather({ color, normal, roughness, ao }, { p, height, porosity: look.y, puddles: look.z, keepSnow: look.w.mul(float(1).sub(smoothstep(60000, 200000, distance))), distance });
+      // no snow stays where the tide comes and goes
+      const tidal = tile.hero.mul(step(44.5, cover.x)).mul(step(cover.x, 46.5).add(step(52.5, cover.x).mul(step(cover.x, 53.5)))).mul(known).mul(smoothstep(1.25, 0.85, vHeight)).toVar();
+      const out = kit.weather({ color, normal, roughness, ao }, { p, height, porosity: look.y, puddles: look.z, keepSnow: look.w.mul(float(1).sub(tidal)).mul(float(1).sub(smoothstep(60000, 200000, distance))), distance });
       return mat4(vec4(out.color, out.roughness), vec4(out.normal, out.ao), vec4(glow, 0), vec4(0));
     })().toVar();
 

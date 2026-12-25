@@ -90,6 +90,10 @@ export default function mount(container, meta) {
   let disposed = false;
   /** a flight in, a cut or a change of area is under way */
   let busy = true;
+  /** counts the changes of place that set `busy`: only the latest one may clear it */
+  let turn = 0;
+  /** where the flight in after opening the page leads to, until it is over */
+  let arriving = null;
   /** the development hook has taken over */
   let captured = false;
   let failed = false;
@@ -184,6 +188,7 @@ export default function mount(container, meta) {
     let most = 1;
     while (mine === visit && !disposed && session) {
       await wait(80);
+      if (mine !== visit || !session) return false; // another visit began meanwhile
       const elapsed = (performance.now() - start) / 1000;
       const pending = engine.terrain.stats.pending ?? 0;
       most = Math.max(most, pending);
@@ -216,7 +221,9 @@ export default function mount(container, meta) {
     }
     lastLoss = performance.now();
     console.warn('[living-earth] starting over:', error.message);
-    changeArea(state.area, { from: pose });
+    const to = arriving ?? undefined;
+    arriving = null;
+    changeArea(state.area, { from: pose, to });
   }
 
   /** Opens an area behind the curtain. @returns {Promise<number>} the number of the visit, 0 when it was given up */
@@ -315,6 +322,7 @@ export default function mount(container, meta) {
     if (!mine) return;
     const goal = link.pose ?? link.moment?.camera ?? first;
     const direct = !!link.pose || !!link.moment || motion.matches;
+    if (!direct) arriving = first;
     if (!(await reveal(mine, direct ? goal : approach(goal))) || captured) return;
     if (link.moment) announceMoment(link.moment);
     else {
@@ -331,8 +339,10 @@ export default function mount(container, meta) {
       if (mine === visit && !captured && !(await session.controls.flyTo({ ...goal, duration: 11 }))) await wait(TAP_MS);
       removeSkip();
     }
+    if (mine !== visit) return;
+    arriving = null;
     busy = false;
-    if (mine === visit) panel.sync(session);
+    panel.sync(session);
   }
 
   /**
@@ -342,13 +352,14 @@ export default function mount(container, meta) {
   async function changeArea(area, { from, to, moment } = {}) {
     if (failed) return;
     busy = true;
+    const own = ++turn;
     const old = session;
     if (!from && !moment && old) {
       caption.hide();
       const now = old.controls.pose;
       old.controls.setMode('fly', { move: false });
       if (now.agl < HALFWAY.agl * 0.7 && !motion.matches && !(await old.controls.flyTo({ ...HALFWAY, duration: 5.5 }))) {
-        busy = false; // the visitor took over
+        if (own === turn) busy = false; // the visitor took over
         return;
       }
       if (session !== old) return;
@@ -356,8 +367,13 @@ export default function mount(container, meta) {
     const start = from ?? moment?.camera ?? (motion.matches ? to : { ...HALFWAY, ...pick(old) });
     let picture = null;
     if (old && !failed) {
-      old.engine.step(performance.now()); // the canvas can only be copied right after drawing
-      picture = old.engine.renderer.domElement;
+      try {
+        old.engine.step(performance.now()); // the canvas can only be copied right after drawing
+        picture = old.engine.renderer.domElement;
+      } catch (error) {
+        // an engine that starts over because it cannot draw any more: the curtain falls without a picture
+        console.warn('[living-earth] no picture to hand over:', error.message);
+      }
     }
     prefs.set('area', area);
     if (moment) applyMoment(moment);
@@ -366,7 +382,7 @@ export default function mount(container, meta) {
     if (moment) announceMoment(moment);
     else if (to) await flyToPlace(to);
     if (mine !== visit) return;
-    busy = false;
+    if (own === turn) busy = false;
     panel.sync(session);
   }
   /** From high above the camera stays where it is. */
@@ -435,6 +451,7 @@ export default function mount(container, meta) {
     const mine = visit;
     const { engine, controls } = session;
     busy = true;
+    const own = ++turn;
     controls.cancel();
     caption.hide();
     veil.classList.add('is-drawn');
@@ -448,10 +465,13 @@ export default function mount(container, meta) {
     const go = await ready(mine, 6);
     engine.state.fast = false;
     veil.classList.remove('is-drawn');
-    if (!go || state.moment !== id) return;
+    if (!go || state.moment !== id) {
+      if (own === turn) busy = false;
+      return;
+    }
     announceMoment(moment);
     if (!motion.matches) await controls.flyTo({ ...camera, duration: 7 });
-    busy = false;
+    if (own === turn) busy = false;
   }
 
   function applyWeather() {

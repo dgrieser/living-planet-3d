@@ -12,14 +12,16 @@ const KEYS = 'sims.earth';
 const RATES = [{ id: 'real', rate: 1 }, { id: 'minute', rate: 60 }, { id: 'tenMinutes', rate: 600 }, { id: 'hour', rate: 3600 }];
 /** the year passes at this pace, always at the same time of day */
 const DAYS_PER_SECOND = 9;
-const YEAR = 365;
+const yearLength = (year) => (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / MS_PER_DAY;
 
 const pad = (v) => String(v).padStart(2, '0');
 const clockText = (minutes) => `${pad(Math.floor(minutes / 60))}:${pad(Math.floor(minutes % 60))}`;
 
 /** Local date and time of an instant, e.g. „4. Juli 2026, 20:34“. */
 export function formatInstant(ms, zone, options = { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) {
-  return new Intl.DateTimeFormat(getLanguage() === 'de' ? getLocale() : 'en-GB', { ...options, hourCycle: 'h23', timeZone: zone.timeZone ?? undefined }).format(ms);
+  // at sea there is only an offset, no named time zone
+  const local = zone.timeZone ? ms : ms + zone.offsetMinutes(ms) * 60000;
+  return new Intl.DateTimeFormat(getLanguage() === 'de' ? getLocale() : 'en-GB', { ...options, hourCycle: 'h23', timeZone: zone.timeZone ?? 'UTC' }).format(local);
 }
 
 /**
@@ -92,7 +94,7 @@ export function createTimeControls({ clock, place, onChange }) {
     clock.setTime(localDayStart(noon, offset(noon)) + minutes * 60000);
   }
   const year = createSlider({
-    labelKey: `${KEYS}.time.date`, min: 1, max: YEAR, step: 1, value: 180,
+    labelKey: `${KEYS}.time.date`, min: 1, max: 365, step: 1, value: 180,
     format: (v) => formatNumber(v, { maximumFractionDigits: 0 }),
     onChange: (v) => {
       yearPlaying = false;
@@ -191,14 +193,13 @@ export function createTimeControls({ clock, place, onChange }) {
     const ms = clock.simTime;
     const local = ms + offset(ms) * 60000;
     if (document.activeElement !== day.input || clock.live || clock.playing) day.setValue(Math.floor(localMinuteOfDay(ms, offset(ms))), { silent: true });
-    if (document.activeElement !== year.input || clock.live || clock.playing || yearPlaying) year.setValue(Math.min(YEAR, dayOf(ms)), { silent: true });
+    year.input.max = String(yearLength(yearOf(ms)));
+    if (document.activeElement !== year.input || clock.live || clock.playing || yearPlaying) year.setValue(dayOf(ms), { silent: true });
     const text = new Date(local).toISOString().slice(0, 10);
     if (document.activeElement !== date && date.value !== text) date.value = text;
     const long = formatInstant(ms, place().zone, { day: 'numeric', month: 'long', year: 'numeric' });
-    if (dateText.textContent !== long) {
-      dateText.textContent = long;
-      year.input.setAttribute('aria-valuetext', long);
-    }
+    if (dateText.textContent !== long) dateText.textContent = long;
+    if (year.input.getAttribute('aria-valuetext') !== long) year.input.setAttribute('aria-valuetext', long);
     renderTrack(localNoon(ms));
     const running = !clock.live && clock.playing;
     play.setIcon(running ? '⏸' : '▶');
