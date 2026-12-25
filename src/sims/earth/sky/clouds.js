@@ -80,6 +80,8 @@ export async function create(ctx) {
     /** the light on the clouds: the Sun until it is well below the horizon, then the Moon */
     lightDir: shared(new THREE.Vector3(0, 1, 0)),
     lightE0: shared(4),
+    /** 0 … 1 the sky is closed all around */
+    closed: shared(0),
     base: shared(1200),
     top: shared(2400),
     /** low, mid, high */
@@ -214,7 +216,11 @@ export async function create(ctx) {
     return { scale, unit, mu: dot(unit, u.up).toVar(), flat: vec2(dot(dir, u.east), dot(dir, u.south)).div(scale).toVar() };
   };
   /** Sun or Moon (pre-exposed irradiance) at height h (m), seen from the ray's distance t. */
-  const lightAt = (h, muLight) => atmosphere.transmittance(max(h, 0).div(1000), muLight).mul(u.lightE0).mul(vec3(...SUN_COLOR));
+  const lightAt = (h, muLight) => {
+    const direct = atmosphere.transmittance(max(h, 0).div(1000), muLight).mul(u.lightE0).mul(vec3(...SUN_COLOR)).toVar();
+    // scattered to and fro between closed decks and the sky above them it loses the colour of a low sun
+    return mix(direct, vec3(0.955, 1, 1.075).mul(dot(direct, vec3(...LUMA))), u.closed);
+  };
 
   // --- shadows on the ground ----------------------------------------------------------------------------------------------
   // The map repeats: a texel stays with its place in the pattern while the camera moves, and learns a little every time.
@@ -848,6 +854,7 @@ export async function create(ctx) {
       const s = env.skyIrradiance.value;
       const lamps = (ctx.lamps?.level ?? ctx.state.lampKlux) * env.night.value * env.exposure.value * 0.05;
       const shade = 1 - 0.6 * cover.x;
+      u.closed.value = 0.94 * smooth(0.6, 0.97, 1 - (1 - cover.x) * (1 - cover.y * 0.9) * (1 - cover.z * 0.2));
       // inside the cloud the green of the fields mixes with the light of the sky
       const grey = (g.r + g.g + g.b) / 3;
       const back = (k, i) => mixed(k, grey, 0.6) * (l[i] * down * shade + s[i]);

@@ -99,9 +99,12 @@ export function createImpostors(ctx, tables, wind) {
   photoLeaf.fragmentNode = Fn(() => {
     const layer = int(pUv.z.add(0.5));
     const c = texture(leaves.albedo, pUv.xy).depth(layer).toVar();
-    Discard(c.a.lessThan(0.4));
+    // from far off a twig fills only a part of a pixel: as many pixels keep it as it covers, so a bare crown stays a haze of twigs
+    const grain = fract(sin(dot(screenCoordinate.xy.add(pInfo.z.mul(91)), vec2(12.9898, 78.233))).mul(43758.5453));
+    Discard(c.a.lessThan(select(pInfo.y.add(pInfo.w).greaterThan(0.25), float(0.4), grain.mul(0.38).add(0.04))));
     const own = fract(pInfo.z.mul(33.1)).mul(0.24).add(0.88);
-    return write(luminance(c.rgb).div(luminance(leaves.mean.element(layer))).mul(own), pInfo.y.mul(0.5).add(pInfo.w.mul(0.5)), pInfo.x, normalize(pNormal), pUv.w);
+    // 0 wood, 0.08 twigs, 0.5 leaves, 1 petals
+    return write(luminance(c.rgb).div(luminance(leaves.mean.element(layer))).mul(own), pInfo.y.mul(0.5).add(pInfo.w.mul(0.5)).max(0.08), pInfo.x, normalize(pNormal), pUv.w);
   })();
   const photoWood = new THREE.NodeMaterial();
   photoWood.name = 'photo wood';
@@ -287,15 +290,17 @@ export function createImpostors(ctx, tables, wind) {
       const choice = vec2(temporalNoise(env, 2), temporalNoise(env, 3)).sub(0.5).mul(0.5).add(0.5);
       const s = view(vPoint, vEye, floor(vFrame.xy.add(choice)).clamp(0, GRID - 1).toVar(), vFrame.z, vFrame.w);
       const a = s.a;
-      Discard(a.a.lessThan(noise.mul(0.7).add(0.14)));
       const leafy = a.g.toVar();
+      Discard(a.a.lessThan(mix(noise.mul(0.8).add(0.015), noise.mul(0.7).add(0.14), saturate(leafy.sub(0.1).mul(5)))));
       const leaf = smoothstep(0.1, 0.45, leafy).toVar();
       const petal = saturate(leafy.sub(0.55).mul(2.4)).toVar();
       const mixed = temporalNoise(env, 4);
       const detail = a.r.mul(2);
       const upwards = s.point.y.mul(0.5).add(0.5).toVar();
       const foliage = mix(vEarly.rgb, vLate.rgb, mixed).toVar();
-      const wood = mix(vBark.rgb, vBarkLow.rgb, smoothstep(vBark.w.mul(1.25), vBark.w.mul(0.75), upwards));
+      const wood = mix(vBark.rgb, vBarkLow.rgb, smoothstep(vBark.w.mul(1.25), vBark.w.mul(0.75), upwards)).toVar();
+      // the bark of twigs is darker and redder than that of the trunk
+      wood.mulAssign(mix(vec3(1), vec3(0.62, 0.53, 0.485), saturate(leafy.mul(13))));
       const color = mix(wood, foliage, leaf).mul(detail).toVar();
       color.assign(mix(color, petals.element(int(vLook.w.add(0.5))).xyz.mul(0.9), petal));
       const n = s.normal;

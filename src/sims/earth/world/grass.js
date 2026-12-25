@@ -29,7 +29,7 @@ export async function create(ctx) {
   set.info.forEach((material, layer) => {
     for (const c of material.cells) {
       cards.set(c.id, { index: cardRows.length, top: c.size[1] * (TOPS[c.id] ?? 0.9) });
-      cardRows.push([...c.rect, c.size[0], c.size[1], c.pivot[0], layer, ...(c.albedo ?? material.albedo), 0]);
+      cardRows.push([...c.rect, c.size[0], c.size[1], c.pivot[0], layer, ...(c.albedo ?? material.albedo), c.id === 'bracken_dead' ? 1 : 0]);
     }
   });
   const floats = (data, width, height, name) => {

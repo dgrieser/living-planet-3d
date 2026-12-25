@@ -80,7 +80,7 @@ export function createPlantMaterials(ctx, tables, wind) {
       const mean = leaves.mean.element(int(s.layer));
       const hue = fract(v.random.mul(91.7)).sub(0.5);
       const own = vec3(hue.mul(0.2).add(1), float(1).add(hue.mul(0.08)), float(1).sub(hue.mul(0.06))).mul(fract(v.random.mul(33.1)).mul(0.14).add(0.93));
-      vColor.assign(vec4(select(s.leaf.greaterThan(0.5), s.color.mul(tint).mul(own).div(mean), vec3(1)), s.through));
+      vColor.assign(vec4(select(s.leaf.greaterThan(0.5), s.color.mul(tint).mul(own).div(mean), vec3(0.72, 0.6, 0.54)), s.through));
       // in a closed stand little sky reaches the lower branches
       const deep = mix(float(1), smoothstep(-0.1, 0.95, local.y.div(height)).mul(0.75).add(0.25), crowd);
       vOutward.assign(vec4(turned(v.outward, turn), v.sky.mul(deep)));

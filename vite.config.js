@@ -5,6 +5,8 @@ export default defineConfig({
   server: {
     port: 5173,
     open: false,
+    // hundreds of baked data files: a running bake must not reload the page for each of them
+    watch: { ignored: ['**/public/earth/**', '**/tools/earth-pipeline/**'] },
   },
   build: {
     target: 'es2020',

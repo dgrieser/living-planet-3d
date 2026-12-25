@@ -161,7 +161,7 @@ export async function create(ctx) {
           regular: b.x, random: kit.dither(3), dx: select(b.w.greaterThan(0.5), vec2(dot(dx, across), dot(dx, along).negate()), dx), dy: select(b.w.greaterThan(0.5), vec2(dot(dy, across), dot(dy, along).negate()), dy),
         });
         height.assign(s.height);
-        const floorColor = scans.mean.element(int(layerOf.element(cls))).mul(patches.r.mul(0.5).add(0.72));
+        const floorColor = scans.mean.element(int(layerOf.element(cls))).mul(patches.r.mul(0.5).add(0.72)).mul(vec3(0.88, 0.8, 0.72));
         color.assign(mix(color, floorColor, floorOnly));
         // moss and bare patches on the forest floor
         color.assign(mix(color, vec3(0.035, 0.055, 0.014), floorOnly.mul(smoothstep(0.62, 0.78, kit.noiseAt(p, 32).r.mul(0.7).add(warp.b.mul(0.3)))).mul(0.75)));
@@ -177,8 +177,8 @@ export async function create(ctx) {
           const o = fract(q).sub(0.5).sub(vec2(fract(h.mul(71.7)), fract(h.mul(33.1))).sub(0.5).mul(0.35)).toVar();
           const leaf = smoothstep(0.42, 0.34, length(vec2(dot(o, c), dot(o, vec2(c.y.negate(), c.x)).mul(1.5)))).mul(step(fract(h.mul(13.7)), amount.mul(1.1))).toVar();
           const fresh = mix(vec3(0.17, 0.088, 0.04), vec3(0.42, 0.25, 0.05), pow(fract(h.mul(7.3)), 1.7));
-          const old = mix(vec3(0.1, 0.066, 0.043), vec3(0.19, 0.125, 0.075), fract(h.mul(7.3)));
-          const far = mix(vec3(0.118, 0.082, 0.055), vec3(0.22, 0.125, 0.045), litter.y);
+          const old = mix(vec3(0.075, 0.046, 0.028), vec3(0.165, 0.098, 0.052), fract(h.mul(7.3)));
+          const far = mix(vec3(0.096, 0.06, 0.036), vec3(0.22, 0.125, 0.045), litter.y);
           const single = float(1).sub(smoothstep(0.012, 0.05, max(length(dx), length(dy)))).toVar();
           color.assign(mix(color, mix(far, mix(old, fresh, litter.y), single), floorOnly.mul(mix(amount.mul(0.75), leaf, single))));
         });

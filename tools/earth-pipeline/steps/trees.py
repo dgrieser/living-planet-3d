@@ -821,6 +821,42 @@ def place(z, v):
     return z[keep]
 
 
+#: open ground without woody plants: dark spots there are wet mud, algae and sedge
+OPEN = ('salt_marsh', 'mud_flat', 'beach_wet', 'beach_dry', 'sea', 'lake', 'stream', 'reed', 'bog')
+
+
+def off_the_marsh(a, z):
+    """Drops low scrub that the photo's dark spots suggest where the land cover (steps/landcover_fanoe.py) knows open wet ground."""
+    import io
+
+    from PIL import Image
+    from pmtiles.reader import MmapSource, Reader
+
+    from lp.geo import lonlat_tile
+    path = a.out / 'class.pmtiles'
+    if not path.exists():
+        log('no land cover yet: scrub on the salt marsh stays')
+        return z
+    classes = json.loads((config.SHARED / 'classes.json').read_text())['classes']
+    wet = np.array([int(k) for k, c in classes.items() if c['name'] in OPEN])
+    low = np.nonzero((z[:, C['group']] == 3) & (z[:, C['kind']] == 0))[0]
+    lon, lat = Frame(a).utm_to_lonlat(z[low, 0], z[low, 1])
+    tx, ty = lonlat_tile(lon, lat, 17)
+    keep = np.ones(len(z), bool)
+    with open(path, 'rb') as f:
+        archive = Reader(MmapSource(f))
+        key = np.floor(ty).astype(np.int64) * 2**20 + np.floor(tx).astype(np.int64)
+        for k in np.unique(key):
+            m = key == k
+            data = archive.get(17, int(k % 2**20), int(k // 2**20))
+            if data is None:
+                continue
+            cls = np.asarray(Image.open(io.BytesIO(data)).convert('RGBA'))[..., 0]
+            keep[low[m]] = ~np.isin(cls[(ty[m] % 1 * 512).astype(int), (tx[m] % 1 * 512).astype(int)], wet)
+    log(f'scrub on open wet ground dropped: {(~keep).sum()} of {len(low)}')
+    return z[keep]
+
+
 def write(a):
     v = Vectors(a)
     frame = Frame(a)
@@ -829,6 +865,8 @@ def write(a):
     lon, lat = frame.utm_to_lonlat(z[:, 0], z[:, 1])
     w, s, e, n = a.bbox_lonlat()
     z = place(z[(lon > w) & (lon < e) & (lat > s) & (lat < n)], v)
+    if a.id == 'fanoe':
+        z = off_the_marsh(a, z)
     log(f'write: {len(z)} plants')
     kind, h, r = z[:, C['kind']], z[:, C['h']], z[:, C['r']]
     rng = np.random.default_rng(5)

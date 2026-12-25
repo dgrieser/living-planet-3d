@@ -57,6 +57,7 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
   const vNormal = varyingProperty('vec4', 'vCoverNormal'); // normal of the ground, height of the plant (m)
   const vFace = varyingProperty('vec3', 'vCoverFace');
   const vLow = varyingProperty('float', 'vCoverLow'); // 1 lawn … 0 knee-high
+  const vRust = varyingProperty('float', 'vCoverRust'); // 1 dead bracken
 
   /**
    * Plant cards. `ring` { near, far: distances (m), density: cards per m², least: least height of the plants, wide: factor on the width }
@@ -125,6 +126,7 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
           const photo = terrain.window.photo(xz, float(2));
           vTint.assign(vec4(tint(o.cover.x, o.cover.y, photo).mul(vary.mul(0.22).add(0.9)), y));
           vMean.assign(vec4(c2.rgb, r));
+          vRust.assign(c2.w);
           vNormal.assign(vec4(n, plantHeight));
           vFace.assign(face);
         });
@@ -146,6 +148,8 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
       // scanned leaves are fresher than a stand of them; petals keep their colour
       const green = saturate(a.g.sub(max(a.r, a.b)).mul(30));
       a.rgb.assign(mix(a.rgb, a.rgb.mul(vec3(1.14, 0.9, 1.15)).add(vec3(0.005, 0.003, 0.005)), green));
+      // dead bracken is rust-brown, and rain darkens it
+      a.rgb.mulAssign(mix(vec3(1), mix(vec3(0.5, 0.4, 0.37), vec3(0.32, 0.245, 0.22), env.wetness), vRust));
       const n = texture(set.normal, uv).depth(layer).level(level).toVar();
       const ratio = a.rgb.div(max(vMean.rgb, vec3(0.01))).toVar();
       // plants of the ground's own colour keep the light and dark of their picture and part of its hues
