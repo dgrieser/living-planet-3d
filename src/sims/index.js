@@ -3,8 +3,9 @@
  * export is `mount(container) => dispose()` (may return a Promise).
  *
  * `nameKey` is the short name for the header and the switcher, `touchHintKey` what a phone shows on the first
- * visit. `preview` is the card's picture (908 × 604), `wide` the large one behind the overview's headline:
- * 1920 × 1200 with the subject at two thirds of the width, plus `<name>-s.webp` (1200 × 750) for phones.
+ * visit (left out: the simulation explains its gestures itself). `preview` is the card's picture (908 × 604), `wide`
+ * the large one behind the overview's headline: 1920 × 1200 with the subject at two thirds of the width, plus
+ * `<name>-s.webp` (1200 × 750) for phones.
  *
  * `floatTargets: true` marks simulations that paint light into floating-point textures; a device that cannot do that
  * gets an explanation instead of a broken picture.
@@ -87,7 +88,6 @@ export const simulations = [
     id: 'earth',
     titleKey: 'sims.earth.title',
     nameKey: 'app.names.earth',
-    touchHintKey: 'app.hints.earth',
     descriptionKey: 'sims.earth.description',
     icon: '🛰️',
     load: () => import('./earth/index.js'),

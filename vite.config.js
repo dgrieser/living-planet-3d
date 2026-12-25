@@ -18,6 +18,8 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          // the part both builds share: without a chunk of its own it would land in the WebGPU one, and every simulation would load that
+          if (id.includes('node_modules/three/build/three.core')) return 'three-core';
           if (id.includes('node_modules/three/build/three.webgpu') || id.includes('node_modules/three/build/three.tsl')) return 'three-webgpu';
           return undefined;
         },

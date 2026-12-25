@@ -55,7 +55,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
   const state = {
     areaId, hero: true, /** load as fast as possible, for captures and cuts */ fast: false, date: new Date(), ev: 0,
     renderScale: 1, /** speed of waves, wind and drifting clouds (0 holds them still) */ timeScale: 1, paused: false,
-    /** CSS pixels the picture is moved to the left, out from under the panel */ viewShift: 0,
+    /** CSS pixels the picture is moved to the left and up, out from under the panel */ viewShift: { x: 0, y: 0 },
   };
   const ctx = { renderer, scene, world, camera, env, frame, quality, state, view, area, areaId, container };
   ctx.atmosphere = createAtmosphere(ctx);
@@ -160,9 +160,10 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     camera.fov = view.fov;
     camera.near = THREE.MathUtils.clamp(tick.agl * 0.02, 0.08, 2000);
     camera.far = Math.max(60000, height * 6 + 2e7);
-    const shift = (state.viewShift * size.width) / Math.max(1, container.clientWidth);
+    const perPixel = size.width / Math.max(1, container.clientWidth);
+    const [shiftX, shiftY] = [state.viewShift.x * perPixel, state.viewShift.y * perPixel];
     const setOffset = (x, y) => (x || y ? camera.setViewOffset(size.width, size.height, x, y, size.width, size.height) : camera.clearViewOffset());
-    setOffset(shift, 0);
+    setOffset(shiftX, shiftY);
     camera.updateMatrixWorld(true);
 
     // shared uniforms
@@ -202,13 +203,13 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
 
     // draw with the sub-pixel shift, resolve without it
     const jitter = ctx.post.taa.jitter();
-    ctx.post.setCamera(camera, [jitter[0] + shift, jitter[1]]);
+    ctx.post.setCamera(camera, [jitter[0] + shiftX, jitter[1] + shiftY]);
     if (cut) ctx.post.taa.reset();
-    setOffset(jitter[0] + shift, jitter[1]);
+    setOffset(jitter[0] + shiftX, jitter[1] + shiftY);
     renderer.setRenderTarget(ctx.post.scene);
     renderer.render(scene, camera);
     renderer.setRenderTarget(null);
-    setOffset(shift, 0);
+    setOffset(shiftX, shiftY);
     ctx.post.render(camera, eye);
     cut = false;
     stats.cpu += (performance.now() - start - stats.cpu) * 0.05;

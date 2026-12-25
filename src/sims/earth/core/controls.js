@@ -109,13 +109,13 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
   function rayAt(clientX, clientY, out) {
     const box = dom.getBoundingClientRect();
     const tan = Math.tan((view.fov * DEG) / 2);
-    const x = ((clientX - box.left + ctx.state.viewShift) / box.width) * 2 - 1;
-    const y = 1 - ((clientY - box.top) / box.height) * 2;
+    const x = ((clientX - box.left + ctx.state.viewShift.x) / box.width) * 2 - 1;
+    const y = 1 - ((clientY - box.top + ctx.state.viewShift.y) / box.height) * 2;
     return out.set(x * tan * aspect(), y * tan, -1).normalize().applyQuaternion(view.quaternion);
   }
   const middle = (out) => {
     const box = dom.getBoundingClientRect();
-    return rayAt(box.left + box.width / 2 - ctx.state.viewShift, box.top + box.height / 2, out);
+    return rayAt(box.left + box.width / 2 - ctx.state.viewShift.x, box.top + box.height / 2 - ctx.state.viewShift.y, out);
   };
   const probe = new THREE.Vector3();
   /** Distance (m) along a ray to a sphere around a centre; null when it misses. */

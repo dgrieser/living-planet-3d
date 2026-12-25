@@ -102,7 +102,7 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
   const buttons = el('div', 'lp-button-row');
   buttons.append(walk.el, share.el);
   const slider = (name, options, onChange) => {
-    const s = createSlider({ labelKey: `${KEYS}.controls.${name}`, value: state[name], onChange: (v) => { state[name] = v; onChange(v); }, ...options });
+    const s = createSlider({ labelKey: `${KEYS}.controls.${name}`, value: state[name], snapTo: defaults[name], onChange: (v) => { state[name] = v; onChange(v); }, ...options });
     const row = createControlRow(s, createResetButton({ onClick: () => s.setValue(defaults[name]) }));
     return { slider: s, row };
   };
@@ -146,6 +146,7 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
     createInfoCard({ titleKey: `${KEYS}.info.title`, bodyKey: `${KEYS}.info.body`, open: false }),
     createInfoCard({ titleKey: `${KEYS}.model.title`, bodyKey: `${KEYS}.model.body`, open: false }),
   );
+  panel.setHeadline(time.headline); // phones: the time of day stays in reach under the picture
   container.append(panel.el);
   viewShift.attach(panel);
   disposers.push(viewShift.dispose, addCinema(stage, panel, viewShift));
@@ -156,6 +157,12 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
   /** Everything that follows the world; a few times a second is enough. @param {object|null} session the running engine with its parts */
   function update(session) {
     time.update();
+    const report = session?.modules.weather?.status;
+    const here = report?.windSpeed !== undefined && state.hero;
+    const v = report?.values;
+    const weatherNow = here ? t(`${KEYS}.readout.weatherValue`, { condition: t(`${KEYS}.conditions.${report.condition}`), temperature: number(v.temperature) }) : null;
+    const height = session ? distance(Math.max(0, session.controls.pose.agl)) : null;
+    panel.setStatus({ value: weatherNow ?? height ?? '', note: here ? t(state.place ? `${KEYS}.places.${state.place}` : `${KEYS}.areas.${state.area}.name`) : height ? t(`${KEYS}.readout.camera`) : '' });
     if (panel.collapsed) return;
     const ms = clock.simTime;
     const date = new Date(ms);
@@ -167,10 +174,7 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
     const phase = moonPhase(date);
     show('moon', t(`${KEYS}.readout.moonValue`, { phase: t(`${KEYS}.moonPhases.${phase.name}`), lit: number(phase.fraction * 100) }));
 
-    const report = session?.modules.weather?.status;
-    const here = report?.windSpeed !== undefined && state.hero;
-    const v = report?.values;
-    show('weather', here ? t(`${KEYS}.readout.weatherValue`, { condition: t(`${KEYS}.conditions.${report.condition}`), temperature: number(v.temperature) }) : null);
+    show('weather', weatherNow);
     show('wind', here ? t(`${KEYS}.readout.windValue`, { speed: number(report.windSpeed * 3.6), direction: direction(report.windFrom) }) : null);
     show('clouds', here ? `${number((1 - (1 - v.cloudLow) * (1 - v.cloudMid) * (1 - v.cloudHigh)) * 100)}\u2009%` : null);
     show('source', here ? t(`${KEYS}.weatherSource.${report.source}`) : null);
@@ -188,7 +192,7 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
       show('water', null);
       show('nextWater', null);
     }
-    show('camera', session ? distance(Math.max(0, session.controls.pose.agl)) : null);
+    show('camera', height);
   }
 
   /** Buttons and lists that follow the visitor's choices. */

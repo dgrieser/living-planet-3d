@@ -36,7 +36,7 @@ export function createTimeControls({ clock, place, onChange }) {
 
   // --- the day ----------------------------------------------------------------------------------------------------------
   const day = createSlider({
-    labelKey: `${KEYS}.time.day`, min: 0, max: 1439, step: 1, value: 720, format: clockText,
+    labelKey: `${KEYS}.time.day`, min: 0, max: 1439, step: 1, value: 720, snapTo: NaN, format: clockText, // no minute of the day is a default to snap to
     onChange: (minutes) => {
       clock.setTime(localDayStart(clock.simTime, offset(clock.simTime)) + minutes * 60000);
       clock.setPlaying(false);
@@ -94,7 +94,7 @@ export function createTimeControls({ clock, place, onChange }) {
     clock.setTime(localDayStart(noon, offset(noon)) + minutes * 60000);
   }
   const year = createSlider({
-    labelKey: `${KEYS}.time.date`, min: 1, max: 365, step: 1, value: 180,
+    labelKey: `${KEYS}.time.date`, min: 1, max: 365, step: 1, value: 180, snapTo: NaN,
     format: (v) => formatNumber(v, { maximumFractionDigits: 0 }),
     onChange: (v) => {
       yearPlaying = false;
@@ -216,6 +216,7 @@ export function createTimeControls({ clock, place, onChange }) {
   }
 
   return {
+    /** the control that matters most */ headline: dayRow.el,
     el: root,
     update,
     get yearPlaying() { return yearPlaying; },

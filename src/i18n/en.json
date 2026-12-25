@@ -32,8 +32,7 @@
       "axialTilt": "Drag to rotate · Pinch to zoom · Tap Earth to pin a place",
       "magnetosphere": "Drag to rotate · Pinch to zoom · Launch a CME and watch the shield give way",
       "solarOrbit": "Drag to rotate · Pinch to zoom · Tap a planet to fly there",
-      "moonTides": "Drag to rotate, pinch to zoom · Drag the Moon to move it · Tap Earth to set the tide gauge",
-      "earth": "Drag to turn the globe · Pinch to zoom · Two fingers tilt the view"
+      "moonTides": "Drag to rotate, pinch to zoom · Drag the Moon to move it · Tap Earth to set the tide gauge"
     }
   },
   "home": {

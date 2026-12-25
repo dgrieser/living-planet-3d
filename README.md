@@ -59,6 +59,7 @@ src/
                      the part of the canvas an overlaying panel leaves free)
   lib/pipeline.js    linear HDR pipeline: glare pyramid, exposure, film curve, labels on top; the governor
                      that trades scene resolution for fluid motion
+  lib/layers.js      camera layers of drawn helpers and labels
   lib/earth.js       Earth's shader: scattering atmosphere, terminator, glint, clouds, city lights; its maps
   lib/moon.js        the Moon with measured colour and relief
   lib/sun.js         star close-up: granulation, spots, prominences, corona, glare

@@ -98,7 +98,8 @@ export default function mount(container, meta) {
   let captured = false;
   let failed = false;
   let lastLoss = -Infinity;
-  const shift = { now: 0, to: 0 };
+  /** how far the picture has moved out from under the panel, and where to (CSS pixels) */
+  const shift = { now: { x: 0, y: 0 }, to: { x: 0, y: 0 } };
 
   // --- the page -------------------------------------------------------------------------------------------------------------
   container.classList.add('lp-earth');
@@ -154,9 +155,11 @@ export default function mount(container, meta) {
   let restingFor = 0;
   function onBefore(tick) {
     panel.time.advance(tick.dt);
-    shift.now += (shift.to - shift.now) * (1 - Math.exp(-tick.dt / SHIFT_SECONDS));
-    if (Math.abs(shift.to - shift.now) < 0.4) shift.now = shift.to;
-    if (session) session.engine.state.viewShift = shift.now;
+    const { now, to } = shift;
+    for (const k of ['x', 'y']) {
+      now[k] += (to[k] - now[k]) * (1 - Math.exp(-tick.dt / SHIFT_SECONDS));
+      if (Math.abs(to[k] - now[k]) < 0.4) now[k] = to[k];
+    }
   }
   function onFrame(tick) {
     if (!session) return;
@@ -264,7 +267,7 @@ export default function mount(container, meta) {
     bindAttr(canvas, { 'aria-label': `${KEYS}.tools.canvas` });
     controls.fov = state.fov;
     engine.state.ev = state.exposure;
-    engine.state.viewShift = shift.now = shift.to;
+    engine.state.viewShift = Object.assign(shift.now, shift.to); // the same object from here on
     applyWeather();
     applyView();
     onMode(controls.mode); // the last engine may have been left on foot
@@ -588,9 +591,9 @@ export default function mount(container, meta) {
 
   const panel = createEarthPanel({
     container, viewport, clock, state, prefs, defaults: { ...DEFAULTS, ...VIEW_DEFAULTS }, place,
-    setViewShift(px, { animate = true } = {}) {
-      shift.to = Number.isFinite(px) ? px : 0;
-      if (!animate || motion.matches) shift.now = shift.to;
+    setViewShift(x, { y = 0, animate = true } = {}) {
+      Object.assign(shift.to, { x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0 });
+      if (!animate || motion.matches) Object.assign(shift.now, shift.to);
     },
     actions: {
       reset, goToPlace, goToArea, playMoment, setWeather, setWater, timeChanged, toggleWalk, share, setQuality, viewChanged: applyView,
@@ -627,7 +630,8 @@ export default function mount(container, meta) {
     const ui = (visible) => {
       for (const node of container.children) if (node !== viewport) node.style.visibility = visible ? '' : 'hidden';
       if (!visible) curtain.hide({ immediate: true });
-      shift.now = shift.to = visible ? shift.to : 0;
+      if (!visible) Object.assign(shift.to, { x: 0, y: 0 });
+      Object.assign(shift.now, shift.to);
     };
     const hook = {
       engine, modules, controls, clock, state, look, ui, THREE,
