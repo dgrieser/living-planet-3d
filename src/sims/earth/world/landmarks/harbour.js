@@ -1,5 +1,5 @@
 /**
- * What stands on the square in front of the ferry in Nordby and on the quay beside it: benches of stone, bollards with chains along the
+ * What stands on the square in front of the ferry in Nordby (the quay beside it: ferryquay.js): benches of stone, bollards with chains along the
  * lanes, the clock with its notice board, the sign on the information hut, the advertising column, the barrier at the ramp. Places from
  * the aerial photo, heights from the terrain model; coordinates of the area.
  */
@@ -9,7 +9,6 @@ const STONE = { scan: 'plaster_rough', color: [0.3, 0.29, 0.27] };
 const PALE = { scan: 'plaster_rough', color: [0.5, 0.49, 0.46] };
 const BLACK = { color: [0.012, 0.012, 0.014] };
 const BOARDS = { scan: 'wood_planks', color: [0.02, 0.019, 0.018] };
-const TIMBER = { scan: 'wood_planks', color: [0.09, 0.075, 0.06] };
 const WHITE = { color: [0.72, 0.73, 0.73] };
 const RED = { color: [0.42, 0.025, 0.02] };
 const ZINC = { color: [0.32, 0.34, 0.36], kind: KIND.metal };
@@ -21,7 +20,6 @@ const BENCHES = [
   [149, -5542, 2.73], [147, -5534, 2.69], [153, -5535, 2.64], [158, -5533, 2.57], [156, -5528, 2.54], [145, -5524, 2.63], [147, -5520, 2.58], [152.5, -5519, 2.51],
   [144.5, -5514, 2.56], [142.5, -5503, 2.52],
 ];
-const BEAMS = [[201, -5607, 2.83], [210, -5605, 2.54], [204, -5601, 2.65], [198, -5595, 2.77], [203, -5593, 2.55], [196, -5586, 2.67]];
 const CUBES = [[168.6, -5571.6, 2.58], [169.9, -5570.5, 2.56], [171.2, -5569.4, 2.55], [172.5, -5568.3, 2.54], [173.8, -5567.2, 2.53]];
 /** chain between the lanes: from, to, height at both ends, number of posts */
 const CHAINS = [[[166.5, 2.42, -5529], [137, 2.4, -5491], 20]];
@@ -107,7 +105,6 @@ function column(m) {
 
 export function harbour(m) {
   for (const [x, z, h] of BENCHES) m.at([x, h, z], ALONG, () => m.box([-1.9, -0.15, -0.25], [1.9, 0.46, 0.25], STONE));
-  for (const [x, z, h] of BEAMS) m.at([x, h, z], ALONG - 0.06, () => m.box([-2, -0.15, -0.16], [2, 0.32, 0.16], TIMBER));
   for (const [x, z, h] of CUBES) m.at([x, h, z], ALONG - 0.2, () => m.box([-0.5, -0.15, -0.42], [0.5, 0.78, 0.42], PALE));
   for (const c of CHAINS) chain(m, c);
   fence(m, FENCE);

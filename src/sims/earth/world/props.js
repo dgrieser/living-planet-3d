@@ -16,6 +16,7 @@ import { BURN, createGlow } from './props/lights.js';
 import { createWires } from './props/wires.js';
 import { createTurbines } from './props/turbines.js';
 import { CLOTH, createFlags } from './props/flags.js';
+import { quayAt } from './landmarks/ferryquay.js';
 
 const SMALL = 64;
 const LARGE = 256;
@@ -68,7 +69,10 @@ export async function create(ctx) {
   const poles = [];
   for (let i = 0; i < meta.count; i++) {
     const kind = kindName(i);
-    const [x, y, z] = [data.x[i], data.y[i], data.z[i]];
+    const [x, z] = [data.x[i], data.z[i]];
+    // what stands on the quay of the ferry: the ground of the survey lies below its model
+    if (danish) data.y[i] = Math.max(data.y[i], quayAt(x, z) - (x * x + z * z) / (2 * 6371000));
+    const y = data.y[i];
     const seed = chance(x, z);
     if (kind === 'wind_turbine') {
       turbines.push({ x, y, z, hub: data.scale[i], diameter: Math.max(20, data.variant[i]), seed });
@@ -107,7 +111,8 @@ export async function create(ctx) {
       // the flag is a fifth of the pole high; at sunset it is taken in, a pennant may stay
       const height = h * (danish ? 0.2 : 0.17);
       poles.push({ ...top, cloth: danish ? CLOTH.dannebrog : CLOTH.german, length: (height * (danish ? 37 : 5)) / (danish ? 28 : 3), height, lowered: danish });
-    } else poles.push({ ...top, cloth: CLOTH.banner, length: 1.2, height: Math.min(3.4, h * 0.4) });
+    } else if (variant === 'emblem' || variant === 'coast') poles.push({ ...top, cloth: CLOTH[variant], length: h * 0.2, height: h * 0.135 });
+    else poles.push({ ...top, cloth: CLOTH.banner, length: 1.2, height: Math.min(3.4, h * 0.4) });
   }
 
   /**

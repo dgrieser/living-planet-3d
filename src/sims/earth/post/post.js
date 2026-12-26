@@ -200,17 +200,23 @@ export function createPost(ctx) {
   const source = texture(composite.texture);
   const wide = texture(composite.texture);
   const step = uniform(new THREE.Vector2()).setGroup(renderGroup);
+  /** the first pass puts the brightness into alpha, glints cut off: one spark of the Sun in a far window would darken the sky around it */
+  const first = uniform(1).setGroup(renderGroup);
+  const GLINT = 5;
   const downPass = createPass('bloom down', Fn(() => {
-    const s = (x, y) => source.sample(screenUV.add(vec2(x, y).mul(step))).rgb;
+    const s = (x, y) => {
+      const c = source.sample(screenUV.add(vec2(x, y).mul(step))).toVar();
+      return vec4(c.rgb, mix(c.a, min(luminance(c.rgb), GLINT), first));
+    };
     const a = s(-1, -1).add(s(1, -1)).add(s(-1, 1)).add(s(1, 1)).mul(0.125);
     const b = s(-2, -2).add(s(2, -2)).add(s(-2, 2)).add(s(2, 2)).mul(0.03125);
     const c = s(-2, 0).add(s(2, 0)).add(s(0, -2)).add(s(0, 2)).mul(0.0625);
-    return vec4(min(a.add(b).add(c).add(s(0, 0).mul(0.125)), vec3(400)), 1);
+    return min(a.add(b).add(c).add(s(0, 0).mul(0.125)), vec4(400));
   })());
   const upPass = createPass('bloom up', Fn(() => {
-    const s = (x, y) => wide.sample(screenUV.add(vec2(x, y).mul(step))).rgb;
+    const s = (x, y) => wide.sample(screenUV.add(vec2(x, y).mul(step)));
     const tent = s(-1, -1).add(s(1, -1)).add(s(-1, 1)).add(s(1, 1)).add(s(-1, 0).add(s(1, 0)).add(s(0, -1)).add(s(0, 1)).mul(2)).add(s(0, 0).mul(4)).div(16);
-    return vec4(source.sample(screenUV).rgb.add(tent.mul(0.85)), 1);
+    return source.sample(screenUV).add(tent.mul(0.85));
   })());
 
   // --- things drawn over the antialiased picture ------------------------------------------------------------------------
@@ -293,7 +299,7 @@ export function createPost(ctx) {
     const hi = max(c, max(max(n, w), max(e, t)));
     c.assign(clamp(c.add(c.mul(4).sub(n).sub(w).sub(e).sub(t).mul(grade.sharpen.mul(0.5))), lo, hi));
     c.assign(mix(c, bloomNode.sample(uv).rgb.div(LEVELS * 0.62), grade.bloom));
-    const around = log2(max(luminance(broadNode.sample(uv).rgb).div(BROAD), 1e-4)).toVar();
+    const around = log2(max(broadNode.sample(uv).a.div(BROAD), 1e-4)).toVar();
     const off = float(-2.2).sub(around).toVar();
     c.mulAssign(exp2(clamp(off.mul(grade.local).add(min(off.add(1.6), 0).mul(grade.hold)), -1.8, 1.1).add(grade.lift)));
     const q = uv.sub(0.5);
@@ -391,6 +397,7 @@ export function createPost(ctx) {
       down.forEach((target, i) => {
         source.value = i ? down[i - 1].texture : resolved;
         step.value.set(1 / (i ? down[i - 1].width : width), 1 / (i ? down[i - 1].height : height));
+        first.value = i ? 0 : 1;
         downPass.render(renderer, target);
       });
       for (let i = LEVELS - 2; i >= 0; i--) {

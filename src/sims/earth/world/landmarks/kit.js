@@ -8,15 +8,25 @@ const { ShapeUtils, Vector2 } = THREE;
 
 /**
  * What a face shows; `aLook.w`. sheet, rail = a place in a painted picture of the whole model, the second with see-through gaps;
- * picture = one of the photographed windows of the facade materials.
+ * picture = one of the photographed windows of the facade materials; paving = laid or cast ground (`laying`), gloss = the paint of cars.
  */
-export const KIND = Object.freeze({ scan: 0, paint: 1, glass: 2, lamp: 3, metal: 4, sheet: 5, rail: 6, picture: 7 });
+export const KIND = Object.freeze({ scan: 0, paint: 1, glass: 2, lamp: 3, metal: 4, sheet: 5, rail: 6, picture: 7, paving: 8, gloss: 9 });
+/** How paving looks: square slabs, oblong slabs with staggered joints, washed pebbles, asphalt, concrete in long sections, steel grating, broken rock */
+export const LAYING = Object.freeze({ square: 0, oblong: 1, pebbles: 2, asphalt: 3, cast: 4, grating: 5, rock: 6 });
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const normalize = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+
+/** Where x, z lies along the line from a to b on the ground: share of the way 0 … 1, and distance beside it, m */
+export function alongLine(a, b, x, z) {
+  const [ux, uz] = [b[0] - a[0], b[1] - a[1]];
+  const length = Math.hypot(ux, uz);
+  const [dx, dz] = [x - a[0], z - a[1]];
+  return [(dx * ux + dz * uz) / length ** 2, (dz * ux - dx * uz) / length];
+}
 
 /** Outline of an opening, counter-clockwise from the lower left corner; x, y = middle of the sill. `rise`: height of the gable on top */
 export function openingOutline({ x, y, w, h, arch = 'flat', rise: gable = w / 2 }, inset = 0, steps = 10) {
@@ -86,7 +96,7 @@ export class Model {
 
   /**
    * One flat polygon (or smooth, with own normals). `material` = { scan, color, kind }: a scanned surface tinted with `color` (linear albedo
-   * the face should have on average; default as scanned) or paint in that colour. `turned`: the scan lies on its side.
+   * the face should have on average; default as scanned) or paint in that colour, or paving with its `laying`. `turned`: the scan lies on its side.
    * `colors`: one per point instead, blended in between.
    */
   face(points, material, { holes = [], normals = null, flip = false, uv = null, colors = null } = {}) {
@@ -103,7 +113,7 @@ export class Model {
     const right = flat ? [1, 0, 0] : normalize(cross([0, 1, 0], n));
     const up = cross(n, right);
     const start = this.position.length / 3;
-    const layer = material.scan ? this.layerOf(material.scan) : -1;
+    const layer = material.scan ? this.layerOf(material.scan) : material.laying ?? -1;
     const kind = material.kind ?? (material.scan ? KIND.scan : KIND.paint);
     const color = material.color ?? [-1, -1, -1];
     const nm = new THREE.Matrix3().getNormalMatrix(m);
@@ -126,6 +136,28 @@ export class Model {
       const ccw = (q.x - p.x) * (s.y - p.y) - (q.y - p.y) * (s.x - p.x) > 0;
       this.index.push(start + a, ...(ccw ? [start + b, start + c] : [start + c, start + b]));
     }
+    return this;
+  }
+
+  /** Copies another model to the current place; `paint` colours its faces of car paint. */
+  add(other, paint) {
+    const m = this.stack.at(-1);
+    const nm = new THREE.Matrix3().getNormalMatrix(m);
+    const v = new THREE.Vector3();
+    const start = this.position.length / 3;
+    for (let i = 0; i < other.position.length; i += 3) {
+      v.fromArray(other.position, i).applyMatrix4(m);
+      this.position.push(v.x, v.y, v.z);
+      v.fromArray(other.normal, i).applyMatrix3(nm).normalize();
+      this.normal.push(v.x, v.y, v.z);
+      this.uv.push(other.uv[i], other.uv[i + 1], other.uv[i + 2]);
+    }
+    for (let i = 0; i < other.look.length; i += 4) {
+      const painted = paint && other.look[i + 3] === KIND.gloss;
+      for (let k = 0; k < 3; k++) this.look.push(other.look[i + k] * (painted ? paint[k] : 1));
+      this.look.push(other.look[i + 3]);
+    }
+    for (const i of other.index) this.index.push(start + i);
     return this;
   }
 

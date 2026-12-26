@@ -5,7 +5,7 @@ import { STYLE } from './parse.js';
 /**
  * Houses everybody passes on the way from the ferry, in the colours they really have: registers know the material of a wall, not its
  * paint, and the aerial photo hardly sees it. Local x, z of the middle of the building; what is left out stays as drawn from the register.
- * `window.level`: height of a storey, for houses whose low wings hide how tall they are.
+ * `closed`: no windows. `sheets`: roof of corrugated sheets. `window.level`: height of a storey, for houses whose low wings hide how tall they are.
  */
 const CREAM = { style: STYLE.oldTown, shops: false, belt: [238, 236, 228], layer: 'plaster_smooth', tint: [240, 217, 160], window: { sashes: 2, top: true, lintel: 0, frame: 0 }, board: [226, 224, 216] };
 const YELLOW = { ...CREAM, tint: [232, 200, 132] };
@@ -24,6 +24,9 @@ const BANK = { style: STYLE.oldTown, shops: false, roof: [78, 78, 78], layer: 'b
 const KONSUL = { style: STYLE.oldTown, shops: false, roof: [168, 74, 44], layer: 'brick_old', tint: [122, 88, 74], door: 0, trim: TRIM, window: { sashes: 2, top: false, muntins: 2, lintel: 0, frame: 0, width: 1.25, height: 1.25, bay: 2.5 } };
 
 const HUT = { style: STYLE.summer, chimney: false, layer: 'wood_planks', tint: [40, 39, 38], roof: [52, 53, 55], window: { frame: 0, sashes: 2, width: 0.9, height: 1, vary: 0 } };
+/** Boat sheds at the car park of the ferry: tarred boards, no windows, roofs of white or bare corrugated sheets */
+const SHED = { style: STYLE.garage, shops: false, chimney: false, closed: true, layer: 'wood_planks', tint: [52, 48, 44], roof: [205, 206, 203], sheets: true };
+const BARE = { ...SHED, roof: [150, 150, 148] };
 /** has a model of its own (landmarks/harbour.js, landmarks/danibo.js) */
 const MODEL = { hidden: true };
 
@@ -40,6 +43,8 @@ const KNOWN = {
   fanoe: [
     // the square of the ferry: information hut, clock
     [181, -5566, HUT], [198, -5577, MODEL],
+    [177, -5618.1, SHED], [164.6, -5621.6, SHED], [175.8, -5612.4, SHED], [163.2, -5615.8, SHED], [174.4, -5606.7, SHED], [162, -5610.1, SHED],
+    [173.2, -5600.9, BARE], [160.5, -5604.3, BARE], [171.6, -5595.3, BARE], [159, -5598.7, BARE], [168.1, -5590.1, BARE], [157.4, -5592.9, BARE],
     // along the quay of Nordby, from the ferry to the south
     [117, -5508, WHITE], [117, -5489, RED], [111, -5471, BRICK], [112, -5432, WHITE], [97, -5437, RED], [98, -5411, MODEL], [83, -5395, WHITE],
     [63, -5438, CREAM], [102, -5388, WHITE], [74, -5348, YELLOW], [69, -5335, YELLOW], [68, -5319, YELLOW],

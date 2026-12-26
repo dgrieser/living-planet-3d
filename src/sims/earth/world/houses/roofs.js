@@ -175,7 +175,7 @@ export function planDormers(b, look, rnd) {
 /** Roof windows and solar panels: a grid of cells like that of a wall. */
 export function planRoofCells(b, look, rnd) {
   const house = look.house || b.style === STYLE.farm || b.style === STYLE.garage;
-  if (b.roofMat === 4 || b.roofMat === 7 || b.style === STYLE.church || b.style === STYLE.canopy) return;
+  if (look.closed || b.roofMat === 4 || b.roofMat === 7 || b.style === STYLE.church || b.style === STYLE.canopy) return;
   const sunny = rnd() < (b.style === STYLE.hall || b.style === STYLE.barn ? 0.3 : look.fanoe ? 0.05 : look.house ? 0.2 : 0.06);
   const windows = house && look.pitch > 24 && b.style !== STYLE.garage && rnd() < 0.34;
   for (const roof of b.roofs) {

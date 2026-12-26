@@ -203,11 +203,12 @@ export function lookOf(b, rnd, fanoe, known = null, north = 0) {
 
   if (known?.board) roof.board = known.board;
   roof.tint = known?.roof ?? null;
+  roof.sheets = known?.sheets === true;
 
   // indices into DOORS (format.js)
   const doors = fanoe ? [[0, 3], [3, 4], [4, 3], [5, 1.4], [7, 1.5], [1, 1]] : [[0, 4], [1, 2.4], [2, 2], [3, 0.8], [5, 0.5], [7, 1.8], [6, 1]];
   return {
-    shops: known?.shops !== false, year, pitch, main, brick, old, house, timbered, fanoe, layer, tint, tint2, flags, gable, window: w, base, roof,
+    shops: known?.shops !== false, closed: known?.closed === true, year, pitch, main, brick, old, house, timbered, fanoe, layer, tint, tint2, flags, gable, window: w, base, roof,
     ends: captain?.ends ?? null, trim: captain?.trim ?? known?.trim ?? null, stack: captain?.stack ?? null,
     door: captain?.door ?? known?.door ?? pick(rnd, doors), doorKind: old || rnd() < (fanoe ? 0.7 : 0.3) ? 1 : 0, garage: pick(rnd, [[0, 7], [6, 1.5], [2, 1.2], [1, 1.6], [7, 1]]), wood: pick(rnd, [[3, 3], [1, 3], [7, 2], [5, 1.4]]),
     plinth: s === STYLE.garage || s === STYLE.hall || s === STYLE.summer || s === STYLE.barn ? 0.1 : base * 0.9,
@@ -224,6 +225,7 @@ const CLAY = [[146, 80, 58], [198, 98, 58]];
  * Material layer and colour of a roof surface; `scan` is the picture to draw it with where a layer has several.
  */
 export function roofLook(b, face) {
+  if (b.look?.roof?.sheets) return { layer: 'metal_corrugated', tint: b.look.roof.tint };
   const c = b.look?.roof?.tint ?? face.color ?? [96, 84, 78];
   const red = c[0] / Math.max(1, c[2]);
   // the register calls many a red roof slate; there is no red slate here

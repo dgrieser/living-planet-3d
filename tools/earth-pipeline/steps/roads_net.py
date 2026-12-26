@@ -268,6 +268,42 @@ def geodanmark_ways(area, mp, osm):
     return out
 
 
+#: Ways that belong to a model: rings in map coordinates (m east, m north).
+MODELLED = {'fanoe': (
+    # ramp of the ferry in Nordby and the path beside its quay, src/sims/earth/world/landmarks/ferryquay.js
+    [(206.5, 5568.1), (200.6, 5575), (204, 5600), (232, 5600), (226, 5575), (212, 5564)],
+    [(187.2, 5581.2), (191, 5581.2), (196, 5600), (199.8, 5613.5), (205, 5633), (201.6, 5633), (199.5, 5622), (196.8, 5613), (194, 5604.5), (190, 5590)],
+    # steps over the dike behind it, landmarks/foreshore.js
+    [(184.9, 5615.5), (197.5, 5612.3), (196.6, 5608.2), (184, 5611)],
+)}
+#: Car parks of chippings rolled into tar, whatever the map says: their outlines.
+CHIPPINGS = {'fanoe': (
+    # north of the ferry in Nordby, with the sheds: along the bollards at the foot of the dike, back along the hedges at the street
+    [(184.6, 5613.9), (186.2, 5619.6), (190.9, 5631), (193.9, 5640.8), (196.9, 5650.4), (199.6, 5660.6), (202.7, 5670.8), (205.9, 5680.8), (209, 5691), (210.9, 5701.3), (210.9, 5711.6),
+     (209.5, 5722.8), (206.2, 5733), (199, 5742), (181, 5748), (178.6, 5735), (173.6, 5705), (168.8, 5680), (164.2, 5655), (158.6, 5629), (150.6, 5594), (156, 5586.5), (172, 5583.5),
+     (177.5, 5587), (183.6, 5608)],
+)}
+
+
+
+def as_built(area, ways):
+    """The ways, cut where a model draws them, and with the surface they have on certain car parks."""
+    for ring in MODELLED.get(area.id, ()):
+        gone, out = shapely.Polygon(ring), []
+        for w in ways:
+            line = shapely.linestrings(w['xy'])
+            if shapely.intersects(line, gone):
+                out += [dict(w, xy=shapely.get_coordinates(p)) for p in shapely.get_parts(shapely.difference(line, gone)) if p.length > 1.5]
+            else:
+                out.append(w)
+        ways = out
+    for ring in CHIPPINGS.get(area.id, ()):
+        for w in ways:
+            if shapely.contains(shapely.Polygon(ring), shapely.line_interpolate_point(shapely.linestrings(w['xy']), .5, normalized=True)):
+                w['mat'] = GRAVEL
+    return ways
+
+
 def rail_ways(area, mp):
     if area.id == 'fanoe':
         g = read(area.cache() / 'geodanmark.gpkg', 'Jernbane', mp)
@@ -800,7 +836,7 @@ def built_up(net, houses):
 def load(area, log=print) -> tuple[Net, Map]:
     mp = Map(area)
     osm = osm_ways(area, mp)
-    ways = osm if area.id == 'luebbecke' else geodanmark_ways(area, mp, osm)
+    ways = as_built(area, osm if area.id == 'luebbecke' else geodanmark_ways(area, mp, osm))
     rail = rail_ways(area, mp)
     # nothing outside the hero box (a feature may stick out)
     from lp.geo import tile_lonlat

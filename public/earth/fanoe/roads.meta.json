@@ -29,12 +29,12 @@
    "path": 279.4,
    "rail": 24.7
   },
-  "bridges": 14,
+  "bridges": 13,
   "giveWayLines": 578,
   "zebraCrossings": 168,
-  "bytes": 12076913,
-  "vertices": 1502779,
-  "triangles": 1569558,
+  "bytes": 12074024,
+  "vertices": 1501996,
+  "triangles": 1568726,
   "largestTriangles": 92387,
   "chunks": 111
  }

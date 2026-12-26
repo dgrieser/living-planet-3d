@@ -16,10 +16,10 @@
   }
  ],
  "stats": {
-  "plants": 1326586,
-  "bytes": 9506492,
+  "plants": 1326641,
+  "bytes": 9506750,
   "species": {
-   "oak": 28235,
+   "oak": 28234,
    "scots_pine": 30384,
    "birch": 46783,
    "ash": 7127,
@@ -27,14 +27,14 @@
    "alder": 30140,
    "lime": 1543,
    "poplar": 7925,
-   "willow": 39823,
+   "willow": 39822,
    "hawthorn": 14501,
    "mountain_pine": 420979,
    "sitka_spruce": 61649,
    "lodgepole_pine": 81164,
-   "broadleaf": 49988,
-   "hedge": 103698,
-   "dune_shrub": 267910,
+   "broadleaf": 49986,
+   "hedge": 103762,
+   "dune_shrub": 267905,
    "evergreen_shrub": 120368
   }
  }

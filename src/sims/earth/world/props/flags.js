@@ -7,7 +7,7 @@ import {
 const REACH = 650;
 const MOST = 96;
 /** Kinds of cloth, `face` in the shader. */
-export const CLOTH = Object.freeze({ dannebrog: 0, pennant: 1, german: 2, banner: 3, signal: 4 });
+export const CLOTH = Object.freeze({ dannebrog: 0, pennant: 1, german: 2, banner: 3, signal: 4, emblem: 5, coast: 6 });
 
 export function createFlags(ctx, poles) {
   const { env, world } = ctx;
@@ -93,6 +93,17 @@ export function createFlags(ctx, poles) {
       const sign = select(s.lessThan(0.3), vec3(0.03, 0.12, 0.32), white);
       const ring = length(vec2(u.sub(0.5), v.sub(0.2).mul(2.6)));
       color.assign(mix(ground, sign, max(step(ring, 0.26).mul(step(0.15, ring)), step(abs(u.sub(0.5)), 0.3).mul(step(abs(v.sub(0.62)), 0.05)))));
+    }).ElseIf(kind.equal(CLOTH.emblem), () => {
+      // white with a shield
+      const q = vec2(u.sub(0.5).mul(1.5), v.sub(0.48));
+      const shield = max(abs(q.x).sub(0.24), max(abs(q.y).sub(0.3), abs(q.x).add(q.y).sub(0.34))).toVar();
+      const inner = select(sin(q.x.mul(34)).mul(sin(q.y.mul(27).add(0.6))).greaterThan(0.05), vec3(0.16, 0.06, 0.14), vec3(0.6, 0.42, 0.3));
+      color.assign(mix(white, inner, step(shield, 0).mul(0.8)));
+    }).ElseIf(kind.equal(CLOTH.coast), () => {
+      // sky, birds, sand and a dark sea
+      const birds = step(0.86, sin(u.mul(21).add(sin(v.mul(17)).mul(0.9))).mul(sin(v.mul(29).add(u.mul(6))))).mul(step(v, 0.55));
+      const bands = select(v.lessThan(0.62), vec3(0.42, 0.68, 0.56), select(v.lessThan(0.86).and(v.greaterThan(0.7)), vec3(0.75, 0.42, 0.08), vec3(0.09, 0.2, 0.13)));
+      color.assign(mix(bands, vec3(0.03, 0.13, 0.09), birds));
     }).Else(() => { color.assign(select(u.lessThan(0.5), vec3(0.02, 0.07, 0.35), vec3(0.8, 0.62, 0.05))); });
     return color.mul(mix(float(1), float(0.6), env.wetness));
   })().toVar();

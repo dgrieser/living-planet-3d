@@ -175,6 +175,7 @@ function opening({ b, look, rnd, wall, row, col, bays, bw, isFront, isGarden, at
     const own = small ? Math.min(h, 1) : h;
     return { type: T[w.type], w: width, h: own, sill: w.sill + h - own, sashes: width > 1.9 ? Math.max(2, w.sashes + 1) : width < 0.95 && !w.muntins ? 1 : w.sashes };
   };
+  if (look.closed) return isFront && ground && col === Math.floor(bays / 2) ? { type: T.door, w: 0.9, h: 1.85, sill: 0, leaf: look.wood, muntins: 3 } : null;
   if (s === STYLE.garage) {
     if (!isFront || !ground) return ground && !isFront && wall.width > 4 && rnd() < 0.25 ? { type: T.window, w: 0.8, h: 0.6, sill: 1.3, curtain: 0 } : null;
     // garden houses and sheds have a door, garages their gate

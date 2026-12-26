@@ -107,27 +107,6 @@ function mendRim(size, border, box, z, x, y, mend) {
   }
 }
 
-/** Puts the ground of a place right (`MENDED` in sources.js). */
-function mendPlace(h, { corners, atMost = Infinity, atLeast = -Infinity }, z, x, y) {
-  const n = 2 ** z;
-  // corners in samples of the tile
-  const p = corners.map(([lon, lat]) => {
-    const s = Math.sin((lat * Math.PI) / 180);
-    return [(((lon + 180) / 360) * n - x) * 256 + 1, ((0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n - y) * 256 + 1];
-  });
-  const range = (k) => [Math.max(0, Math.ceil(Math.min(...p.map((q) => q[k])))), Math.min(N - 1, Math.floor(Math.max(...p.map((q) => q[k]))))];
-  const [[i0, i1], [j0, j1]] = [range(0), range(1)];
-  for (let j = j0; j <= j1; j++) {
-    for (let i = i0; i <= i1; i++) {
-      const sides = p.map(([ax, ay], k) => {
-        const [bx, by] = p[(k + 1) % p.length];
-        return (bx - ax) * (j - ay) - (by - ay) * (i - ax);
-      });
-      if (sides.every((v) => v >= 0) || sides.every((v) => v <= 0)) h[j * N + i] = Math.max(Math.min(h[j * N + i], atMost), atLeast);
-    }
-  }
-}
-
 const JOBS = {
   async height({ source, z, x, y }, signal) {
     const blob = await fetchTile(source, z, x, y, signal);
@@ -141,7 +120,6 @@ const JOBS = {
         h[i] = (data[i * 4] * 256 + data[i * 4 + 1]) / 32 - 100;
         veg[i] = data[i * 4 + 2];
       }
-      for (const place of source.mended ?? []) mendPlace(h, place, z, x, y);
       if (source.box) mendRim(N, 1, source.box, z, x, y, (to, from) => { if (h[to] < 1 && h[from] < 1) h[to] = h[from]; });
     } else if (size === N) {
       for (let i = 0; i < N * N; i++) h[i] = data[i * 4] * 256 + data[i * 4 + 1] + data[i * 4 + 2] / 256 - 32768;

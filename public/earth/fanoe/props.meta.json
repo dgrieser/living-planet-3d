@@ -28,7 +28,7 @@
   }
  ],
  "stats": {
-  "bytes": 1372856,
+  "bytes": 1372795,
   "points": {
    "street_lamp": {
     "count": 11672,
@@ -44,7 +44,7 @@
    },
    "traffic_sign": {
     "count": 2039,
-    "mapped": 807
+    "mapped": 806
    },
    "traffic_light": {
     "count": 646,
@@ -55,7 +55,7 @@
     "mapped": 59
    },
    "bollard": {
-    "count": 1394,
+    "count": 1390,
     "mapped": 93
    },
    "info_board": {

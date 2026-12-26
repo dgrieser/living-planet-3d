@@ -99,7 +99,8 @@ free sloping rim). Roads lie 3 cm above the terrain, kerbs are 10 cm high with a
 down over 22 cm, every outer edge has a skirt 35 cm down so nothing shows under it.
 Yards, squares and parking areas take the height of the roads where they touch them, so there is no step between a street and the yard
 beside it. The square in front of the ferry in Nordby is in no register: its slabs and cobbles are the polygons `HARBOUR` in
-`steps/roads.py`, drawn after the aerial photo.
+`steps/roads.py`, drawn after the aerial photo. In `steps/roads_net.py`, `MODELLED` lists rings where a model draws the ways, so they are cut there, and
+`CHIPPINGS` car parks that are gravel whatever the map says.
 Where the coordinates mean something else: give-way lines `pv` = 0 … 0.55 m from the line's front edge, `pu` from the left kerb seen
 towards the junction; parking `pu` = distance from the aisle, `pv` along it, `pw` = 5; pavements and kerbs `pu` = distance from the
 kerb, `pv` along the road.

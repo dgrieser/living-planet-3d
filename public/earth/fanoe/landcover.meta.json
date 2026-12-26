@@ -1,6 +1,6 @@
 {
  "product": "landcover",
- "created": "2026-12-25",
+ "created": "2026-12-26",
  "sources": [
   {
    "name": "GeoDanmark (buildings, roads, lakes, streams, land cover)",
@@ -40,25 +40,25 @@
   }
  ],
  "stats": {
-  "bytes": 46507026,
+  "bytes": 46504135,
   "tiles": 9548,
   "metresPerPixel": 0.3391,
   "hectares": {
    "sea": 8871.1,
    "mud_flat": 2055.5,
-   "beach_wet": 1992.2,
-   "beach_dry": 916.2,
+   "beach_wet": 1992.1,
+   "beach_dry": 916.3,
    "dune_grey": 910.1,
    "salt_marsh": 738.9,
    "heath": 730.9,
-   "lawn": 672.0,
+   "lawn": 671.9,
    "forest_conifer": 671.6,
    "building": 463.0,
    "dune_marram": 448.5,
-   "asphalt_yard": 358.6,
+   "asphalt_yard": 358.5,
    "forest_deciduous": 299.6,
    "bog": 273.7,
-   "meadow": 268.9,
+   "meadow": 269.0,
    "rough_grass": 225.1,
    "garden_bed": 204.0,
    "asphalt_road": 203.8,
@@ -66,9 +66,9 @@
    "dune_bare": 155.6,
    "lake": 141.7,
    "scrub": 140.8,
-   "paving": 136.6,
+   "paving": 136.5,
    "concrete": 113.7,
-   "gravel_track": 98.3,
+   "gravel_track": 98.4,
    "forest_mixed": 88.4,
    "other_cereal": 63.5,
    "stream": 44.2,
@@ -81,7 +81,7 @@
    "other_crop": 2.9,
    "root_crop": 1.9,
    "cobble": 1.6,
-   "rock": 0.2
+   "rock": 0.3
   },
   "water": {
    "bytes": 7566220,

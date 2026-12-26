@@ -333,6 +333,8 @@ def square_areas(area, mp, net):
                 out.append((p, rn.WORN, 'parking'))
     if area.id == 'fanoe':
         out += [(shapely.Polygon(p), mat, 'square') for mat, p in HARBOUR]
+        lots = shapely.polygons([shapely.linearrings(ring) for ring in rn.CHIPPINGS[area.id]])
+        out = [o for o in out if not shapely.contains(lots, shapely.point_on_surface(o[0])).any()] + [(p, rn.GRAVEL, 'square') for p in lots]
     # nothing on top of itself: smaller areas win over the larger ones around them
     out.sort(key=lambda o: o[0].area)
     tree, res = STRtree([o[0] for o in out]), []

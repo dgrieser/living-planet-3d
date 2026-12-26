@@ -60,7 +60,7 @@ VARIANTS = {
     'bus_shelter': ['glass', 'hut'],
     'bollard': ['street', 'mooring', 'block'],
     'info_board': ['board', 'map', 'tactile_model'],
-    'flagpole': ['pennant', 'national_flag', 'bare', 'advertising', 'signal'],
+    'flagpole': ['pennant', 'national_flag', 'bare', 'advertising', 'signal', 'emblem', 'coast'],
     'mast': ['lattice', 'tube', 'chimney', 'crane', 'light_beacon', 'observation_tower'],
     'power_tower': ['110kV_one_level', '110kV_donau', '380kV', '60kV', 'portal'],
     'statue': ['sculpture', 'war_memorial', 'stone', 'pillory', 'cross', 'cannon', 'anchor', 'milestone'],
@@ -261,6 +261,7 @@ class Data:
         self.id = area_id
         self.dk = area_id == 'fanoe'
         self.F = Frame(a)
+        self.poles = [self.F.lonlat_to_utm(*self.F.to_lonlat(p[0], p[1])) for p in POLES] if self.dk else []
         self.c = config.CACHE / area_id
         w, s, e, n = a.bbox_lonlat()
         x, y = self.F.lonlat_to_utm(np.array([w, w, e, e]), np.array([s, n, s, n]))
@@ -1077,6 +1078,8 @@ def street_furniture(d, P):
             v = {'lift_gate': 'lift_gate', 'cycle_barrier': 'cycle_barrier', 'motorcycle_barrier': 'cycle_barrier'}.get(t['barrier'], 'field_gate')
             P.add('gate', e, n, heading(*u), min(max(2 * d.roads.half.values[i] + 0.4, 1.2), 7), v, mapped=True)
         elif mm == 'flagpole':
+            if d.dk and any(math.hypot(x - e, y - n) < 4 for x, y in d.poles):
+                continue                                     # listed in POLES
             kind = t.get('flag:type', '')
             v = 'advertising' if kind.startswith(('advert', 'commer')) else 'national_flag' if kind in ('national', 'municipal', 'religious') else 'signal' if 'Badeflag' in t.get('name', '') \
                 else ('pennant' if draw(e, n) < 0.8 else 'national_flag') if d.dk else 'bare'
@@ -1437,6 +1440,8 @@ def harbours(d, P):
                     k = int(np.argmax(h))
                     if h[k] < 1.2 or h[k] - h[1 - k] < 1.6 or d.surface.disc([c.x], [c.y], 1.5)[0] > 6:
                         continue                                   # rubble slopes have no bollards
+                    if math.hypot(c.x - d.poles[1][0], c.y - d.poles[1][1]) < 48:
+                        continue                                   # the quay north of the ferry in Nordby is a model and has its own
                     w = w * (1 if k == 0 else -1)
                     P.add('bollard', c.x + w[0] * 0.8, c.y + w[1] * 0.8, heading(-w[0], -w[1]), 1, 'mooring', mapped=False)
         return
@@ -1731,15 +1736,18 @@ def fences_luebbecke(d, P):
 # ------------------------------------------------------------------------------------------------------------- gardens, graves, places
 
 #: x, z in the area frame, height of the foot above the sea, height of the pole, flag: poles beside a wall or a tree, which no rule below finds
-POLES = [(111.22, -5418.14, 4.43, 7.9, 'national_flag')]   # in the bed of the house at the quay of Nordby
+#: flagpoles in Nordby seen in photos: x, z, height of the ground, length, flag
+POLES = [
+    (111.22, -5418.14, 4.43, 7.9, 'national_flag'),                                                # in the bed of the house at the quay
+    (224.22, -5616.31, 2.8, 9.6, 'emblem'), (227.92, -5619.95, 2.8, 10.2, 'coast'),               # on the quay north of the ferry
+]
 
 
 def flagpoles(d, P):
     """Fanø's garden flagpoles: mapped ones, then thin lonely spikes in the 0.4 m LiDAR surface, then a rule for every third garden."""
     if not d.dk:
         return
-    for x, z, y, tall, flag in POLES:
-        e, n = d.F.lonlat_to_utm(*d.F.to_lonlat(x, z))
+    for (e, n), (_, _, y, tall, flag) in zip(d.poles, POLES):
         P.add('flagpole', e, n, 0, tall, flag, y=y, mapped=True)
     have = [(p[1], p[2]) for p in P.p if POINT_KINDS[p[0]] == 'flagpole']
     lamp = cKDTree([(p[1], p[2]) for p in P.p if POINT_KINDS[p[0]] in ('street_lamp', 'mast', 'power_tower', 'buoy')])

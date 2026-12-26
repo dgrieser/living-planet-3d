@@ -89,7 +89,8 @@ texture must divide it. Three times a second the shadow map is read at the camer
 - `ctx.environment.look` mixes the albedo of the land around the camera into the light from below: a beach lights the eaves, a lawn hardly does.
 - Ambient occlusion reaches 3 m. In corners it takes on the colour of the surface, as light does that bounces between walls.
 - By day the picture is graded like that of a camera (`grade.daylight` in `post/post.js`): steeper contrast, a lift, and a local exposure that
-  opens shaded places from the blurred picture of the bloom. The lights are stretched up to white, the white balance is a little cooler, and the
+  opens shaded places from the blurred picture of the bloom. The brightness for it is in the alpha of the bloom, with glints cut off (`GLINT`): a spark of
+  the Sun in one far window would otherwise draw a dark spot into the sky around it. The lights are stretched up to white, the white balance is a little cooler, and the
   blue of sky and sea is lighter and stronger, as cameras show it: the values were set by the skies of a dozen photos of Fanø. The last three
   fade out with a low sun, the blue also from 300 m to 4 km above the ground. `hold` darkens bright surroundings more than the local exposure
   does, so that the sky beside the Sun keeps its blue and its clouds; it ends 2.5 km above the ground. None of it applies at night or from space.
@@ -128,10 +129,13 @@ of the local time, so replay and time lapse show them where they belong. The fer
 material from the same function. Their place and speed are in `env.ships` for the wakes in the sea.
 
 Some models have no label. `quay.js` is the edge of the harbour of Nordby: sheet piles, kerb, lower walk and wall. `bunkers.js` raises blocks of
-stained concrete on the footprints in `bunkers.json`, all those of a square of 1.5 km as one mesh. `harbour.js` furnishes the square of the ferry. `danibo.js` is the house at the quay where summer houses are let out,
+stained concrete on the footprints in `bunkers.json`, all those of a square of 1.5 km as one mesh. `harbour.js` furnishes the square of the ferry.
+North of it, `ferryquay.js` is the triangular quay with its paving, the gangway for foot passengers, the ramp of the cars and the path at the foot of the dike; `foreshore.js` has the bank
+of stones, the old jetty and the steps over the dike; `cars.js` parks 85 cars where the aerial photo shows some, each in the paint it has there. `danibo.js` is the house at the quay where summer houses are let out,
 with its terrace, walls, steps and paved walk; its lettering, frieze and the rooms behind the large panes come from `models/danibo.webp`.
 Height tiles cannot show a wall: they would draw a slope in front of it. So `LEVELS` in `steps/terrain.py` cuts the ground away below the
-forecourt, the model covers it, and `forecourtAt` in `terrain.floors` tells the camera what it stands on.
+forecourt, the model covers it, and `forecourtAt` in `terrain.floors` tells the camera what it stands on. The quay does the same with `deckAt`, the jetty with
+`jettyAt`. `quayAt`, the quay without its gangway, also lifts the lamps and flagpoles of `props.bin.gz` onto the paving. Ways that a model draws are cut out of the roads (`MODELLED` in `steps/roads_net.py`).
 
 `kites.js` flies two dozen kites over the beach at Rindby, by day from spring to autumn, in a fair breeze and without rain. They are one draw: every
 vertex knows its peg, the length and elevation of its line and whether it belongs to cloth, line or a turning windsock; the shader does the rest.

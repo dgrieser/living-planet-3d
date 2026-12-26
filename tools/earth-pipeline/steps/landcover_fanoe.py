@@ -668,12 +668,12 @@ def is_field(cls):
     return np.isin(cls, FIELD_CLASSES)
 
 
-def region(b, ring, soft=0.0):
+def region(b, ring, soft=0.0, q=8):
     """A hand-drawn region (lon, lat) → mask, or 0…1 with a soft edge in metres."""
     from pyproj import Transformer
     x, y = Transformer.from_crs(4326, 3857, always_xy=True).transform(*np.array(ring, float).T)
     p = np.c_[(x - OX) / PX - b.x, (OY - y) / PX - b.y]
-    q = 8                                                      # drawn small, enlarged: these borders are not sharp anyway
+    # drawn at 1/q of the size and enlarged: these borders are not sharp anyway
     m = np.zeros((b.h // q + 1, b.w // q + 1), np.uint8)
     cv2.fillPoly(m, [np.int32(np.round(p / q * 16))], 1, cv2.LINE_8, 4)
     m = m.astype(np.float32)
@@ -910,9 +910,42 @@ def part_dunes():
 
 
 # ---------------------------------------------------------------------------------------------------------------- quays
-#: harbour front of Nordby between the main road and the edge of the quay; its squares are drawn by the roads step
-QUAY = [(8.40770, 55.45075), (8.40905, 55.45065), (8.40925, 55.45030), (8.40920, 55.44950), (8.40850, 55.44880), (8.40810, 55.44780), (8.40740, 55.44640), (8.40660, 55.44480),
-        (8.40620, 55.44400), (8.40490, 55.44400), (8.40520, 55.44540), (8.40560, 55.44700), (8.40620, 55.44860), (8.40700, 55.45010)]
+#: harbour front of Nordby between the main road and the edge of the quay; its squares are drawn by the roads step. In the north it ends with the
+#: slab beside the ferry, along the foot of the dike and the wall above the beach.
+QUAY = [(8.40770, 55.45000), (8.40797, 55.45007), (8.40805, 55.45023), (8.40813, 55.45041), (8.40818, 55.45053), (8.408215, 55.45059), (8.40880, 55.45052), (8.40882, 55.45047),
+        (8.40920, 55.44950), (8.40850, 55.44880), (8.40810, 55.44780), (8.40740, 55.44640), (8.40660, 55.44480), (8.40620, 55.44400), (8.40490, 55.44400), (8.40520, 55.44540),
+        (8.40560, 55.44700), (8.40620, 55.44860), (8.40700, 55.45000)]
+#: Around the ferry of Nordby, where the photo is misleading: [class, ring, the classes it replaces there (None: all but roads and houses), least height above the sea].
+#: The stones between dike and beach are models too (src/sims/earth/world/landmarks/foreshore.js).
+FORESHORE = [
+    ('dune_grey', [(8.407371, 55.450148), (8.407718, 55.450152), (8.407963, 55.450094), (8.408145, 55.450462), (8.408216, 55.450660), (8.408398, 55.451019), (8.408461,
+                55.451198), (8.408445, 55.451396), (8.408351, 55.451567), (8.408224, 55.451666), (8.408098, 55.451621), (8.408240, 55.451495), (8.408303, 55.451360),
+                (8.408319, 55.451198), (8.408208, 55.450929), (8.408066, 55.450660), (8.407908, 55.450413), (8.407805, 55.450197), (8.407687, 55.450175), (8.407371,
+                55.450210)],
+     ('bog', 'heath', 'rough_grass', 'dune_bare', 'dune_marram', 'meadow', 'scrub', 'garden_bed', 'lawn'), 0),
+    # its foot, up to the slab of the quay (ferryquay.js)
+    ('dune_grey', [(8.408167, 55.450600), (8.408137, 55.450534), (8.408104, 55.450457), (8.408056, 55.450381), (8.408019, 55.450300), (8.407981, 55.450219), (8.407938, 55.450132),
+                   (8.407982, 55.450132), (8.408025, 55.450219), (8.408063, 55.450300), (8.408101, 55.450381), (8.408148, 55.450457), (8.408181, 55.450534), (8.408211, 55.450600)],
+     None, 0),
+    # beside the steps over it (foreshore.js)
+    ('dune_grey', [(8.407917, 55.450448), (8.408011, 55.450435), (8.408123, 55.450421), (8.408104, 55.450376), (8.407995, 55.450387), (8.407902, 55.450395)], None, 0),
+    ('concrete', [(8.407925, 55.450429), (8.408109, 55.450404), (8.408101, 55.450385), (8.407917, 55.450410)], None, 0),
+    # car park with the sheds at its south end
+    ('gravel_track', [(8.407917, 55.450425), (8.407943, 55.450476), (8.408017, 55.450579), (8.408064, 55.450667), (8.408112, 55.450753), (8.408155, 55.450845),
+                      (8.408204, 55.450936), (8.408254, 55.451026), (8.408303, 55.451118), (8.408333, 55.451210), (8.408333, 55.451303), (8.408311, 55.451403),
+                      (8.408259, 55.451495), (8.408145, 55.451594), (8.407845, 55.451648), (8.407823, 55.451513), (8.407744, 55.451243), (8.407668, 55.451019),
+                      (8.407595, 55.450794), (8.407507, 55.450561), (8.407380, 55.450246), (8.407465, 55.450170), (8.407718, 55.450143), (8.407805, 55.450175),
+                      (8.407902, 55.450372)],
+     None, 0),
+    ('beach_dry', [(8.408319, 55.450588), (8.408825, 55.450498), (8.409141, 55.451198), (8.409236, 55.452007), (8.408793, 55.452097), (8.408509, 55.451782),
+                   (8.408414, 55.451576), (8.408572, 55.451396), (8.408588, 55.451198), (8.408477, 55.450947), (8.408350, 55.450704)],
+     ('beach_wet', 'dune_bare', 'mud_flat'), .3),
+    ('rock', [(8.408224, 55.450597), (8.408259, 55.450705), (8.408306, 55.450795), (8.408362, 55.450903), (8.408417, 55.451002), (8.408464, 55.451109),
+              (8.408488, 55.451199), (8.408497, 55.451288), (8.408488, 55.451378), (8.408457, 55.451467), (8.408402, 55.451539), (8.408346, 55.451592),
+              (8.408385, 55.451605), (8.408477, 55.451560), (8.408559, 55.451485), (8.408602, 55.451386), (8.408613, 55.451288), (8.408603, 55.451192),
+              (8.408577, 55.451096), (8.408528, 55.450984), (8.408469, 55.450884), (8.408405, 55.450779), (8.408348, 55.450693), (8.408299, 55.450589)],
+     None, 0),
+]
 
 #: how much more red than blue the photo shows on gravel
 SANDY = -.01
@@ -947,6 +980,11 @@ def one_quay(k):
         cars = park & (loose | ((cls == C['asphalt_road']) & (cv2.morphologyEx((cls == C['asphalt_road']).astype(np.uint8), cv2.MORPH_OPEN, np.ones((21, 21), np.uint8)) == 0)))
         cars &= b.heights()[1][at] < 2.6
         cls = np.where(cars, np.where(sandy, C['gravel_track'], C['asphalt_yard']), cls)
+    for name, ring, old, least in FORESHORE:
+        inside = region(b, ring, q=2)[at]
+        if inside.any():
+            swap = np.isin(cls, [C[n] for n in old]) if old else ~np.isin(cls, [C['asphalt_road'], C['building']])
+            cls = np.where(inside & swap & (blur(b.heights()[0], .7)[at] >= least), C[name], cls)
     n = int((cls != a[..., 0]).sum())
     if n:
         a = a.copy()

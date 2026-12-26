@@ -4,11 +4,11 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  Discard, Fn, If, attribute, bool, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, int, length, mat4, max, mix, modelWorldMatrix,
+  Discard, Fn, If, attribute, bool, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, int, length, mat4, max, min, sqrt, mix, modelWorldMatrix,
   normalLocal, normalize, positionLocal, positionWorld, saturate, select, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { temporalNoise } from '../../core/noise.js';
-import { KIND } from './kit.js';
+import { KIND, LAYING } from './kit.js';
 
 export function createLandmarkMaterial(ctx, sheet = null) {
   const { env, surfaces } = ctx;
@@ -101,6 +101,68 @@ export function createLandmarkMaterial(ctx, sheet = null) {
       ao.assign(0.95);
       porosity.assign(0.05);
       glow.assign(vec3(1, 0.74, 0.46).mul(look.r).mul(glass).mul(env.night).mul(evening()).mul(stains.g.mul(0.8).add(0.6)));
+    }).ElseIf(kind.equal(KIND.paving), () => {
+      const laying = floor(uvl.z.add(0.5)).toVar();
+      const is = (which) => laying.equal(LAYING[which]);
+      const footprint = max(length(dx), length(dy)).toVar();
+      const size = select(is('square'), vec2(1.2, 1.2), select(is('oblong'), vec2(0.8, 0.4), select(is('grating'), vec2(0.1, 0.033), vec2(3, 40)))).toVar();
+      const row = floor(uv.y.div(size.y)).toVar();
+      const q = vec2(uv.x.div(size.x).add(select(is('oblong'), row.mod(2).mul(0.5), float(0))), uv.y.div(size.y)).toVar();
+      const cell = floor(q).toVar();
+      const inside = fract(q).toVar();
+      const border = inside.sub(0.5).abs().oneMinus().sub(0.5).mul(size).toVar(); // m to the nearest joint in both directions
+      const h = fract(sin(vec3(dot(cell, vec2(12.99, 78.23)), dot(cell, vec2(39.35, 11.13)), dot(cell, vec2(73.16, 52.24)))).mul(43758.5453)).toVar();
+      const fine = surfaces.noiseAt(uv.add(h.xy), 0.7).toVar();
+      const broad = surfaces.noiseAt(uv.yx, 5).toVar();
+      const near = smoothstep(0.02, 0.003, footprint).toVar();
+      const jointed = select(is('square').or(is('oblong')).or(is('cast')), float(1), float(0)).toVar();
+      const width = float(0.013).toVar();
+      // a joint is thinner than a pixel from a few metres on: it is drawn wider and paler then
+      const seen = max(width, footprint.mul(0.6)).toVar();
+      const joint = smoothstep(seen.mul(1.5), seen.mul(0.5), min(border.x, border.y)).mul(width.div(seen).pow(0.55)).mul(jointed).toVar();
+      const grain = fine.r.sub(0.5).mul(0.45).add(fine.b.sub(0.5).mul(0.3)).mul(near).toVar();
+      const wear = broad.r.mul(0.35).add(stains.r.mul(0.35)).add(0.65).toVar();
+      rough.assign(0.82);
+      porosity.assign(0.55);
+      If(is('pebbles').or(is('asphalt')), () => {
+        const pixel = sqrt(length(dx).mul(length(dy))).toVar(); // seen from the side they are narrow, not blurred
+        // stones of many colours in grey cement; asphalt shows less of them
+        const stone = surfaces.noiseAt(uv.add(vec2(0.31, 0.17)), 0.34).toVar();
+        // from further away their clumps are what one sees
+        const clump = surfaces.noiseAt(uv.yx.add(vec2(0.7, 0.2)), 1.15).toVar();
+        const much = select(is('pebbles'), float(1), float(0.4)).toVar();
+        const shine = smoothstep(0.22, 0.78, stone.b.mul(0.6).add(stone.r.mul(0.4))).sub(0.47).mul(1.05).mul(much).mul(smoothstep(0.05, 0.004, pixel)).add(clump.b.sub(0.5).mul(0.42).mul(much).mul(smoothstep(0.12, 0.012, pixel)));
+        color.mulAssign(shine.add(1).add(grain.mul(0.6)).mul(wear));
+        color.mulAssign(mix(vec3(1), mix(vec3(1.12, 0.98, 0.82), vec3(0.9, 1, 1.1), stone.g), much.mul(0.6).mul(near)));
+        height.assign(stone.b);
+        bump.assign(normalize(vec3(stone.rg.sub(0.5).mul(0.35).mul(near), 1)));
+      }).ElseIf(is('grating'), () => {
+        const bar = smoothstep(0.009, 0.005, min(border.y, border.x)).toVar();
+        color.mulAssign(mix(float(0.8), mix(0.35, 1.5, bar), smoothstep(0.02, 0.004, footprint)));
+        metal.assign(0.55);
+        rough.assign(0.5);
+        height.assign(bar);
+      }).ElseIf(is('rock'), () => {
+        const crystals = surfaces.noiseAt(uv.add(vec2(0.13, 0.41)), 0.23).toVar();
+        color.mulAssign(fine.r.mul(0.45).add(broad.b.mul(0.4)).add(streaks.r.mul(0.3)).add(0.4));
+        // grain of the stone, seams, lichen
+        color.mulAssign(crystals.b.sub(0.5).mul(1.1).mul(near).add(1).mul(mix(float(0.55), float(1), smoothstep(0.02, 0.09, fine.g.sub(0.5).abs()))));
+        color.assign(mix(color, vec3(0.34, 0.33, 0.25), smoothstep(0.62, 0.72, fine.b).mul(0.45)));
+        color.mulAssign(mix(vec3(1.06, 1, 0.92), vec3(0.94, 1, 1.05), broad.g));
+        bump.assign(normalize(vec3(fine.rg.sub(0.5).mul(0.7).add(broad.rg.sub(0.5).mul(0.5)), 1)));
+      }).Else(() => {
+        color.mulAssign(grain.add(1).mul(wear).mul(h.z.sub(0.5).mul(select(is('cast'), 0.06, 0.2)).add(1)));
+        color.mulAssign(mix(vec3(1), vec3(0.3, 0.29, 0.23), joint));
+        // slabs sink a little on one side
+        bump.assign(normalize(vec3(h.xy.sub(0.5).mul(0.016).add(fine.rg.sub(0.5).mul(0.07).mul(near)), 1)));
+        height.assign(joint.oneMinus().mul(0.6).add(h.x.mul(0.2)));
+      });
+    }).ElseIf(kind.equal(KIND.gloss), () => {
+      // clear coat, dust towards the ground
+      const dust = smoothstep(0.75, 0.25, uv.y).mul(0.5).add(0.06).mul(stains.g.mul(0.8).add(0.5)).toVar();
+      color.assign(mix(color, vec3(0.2, 0.18, 0.15), dust.mul(0.5)));
+      rough.assign(mix(0.09, 0.6, dust));
+      porosity.assign(0);
     }).ElseIf(sheet ? kind.greaterThanEqual(KIND.sheet) : bool(false), () => {
       if (!sheet) return;
       const s = texture(sheet, uv).grad(dx, dy).toVar();
