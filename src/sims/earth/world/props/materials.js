@@ -4,7 +4,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, length, mat4, max, min, mix, normalize, positionLocal, positionWorld, renderGroup, saturate,
+  Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, length, mat4, max, min, mix, normalize, output, positionLocal, positionView, positionWorld, renderGroup, saturate,
   select, sin, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
 import { shadowTexel } from '../../sky/shadows.js';
@@ -133,7 +133,14 @@ export function createPropMaterial(ctx, signs) {
         const wave = n.b.mul(0.02).add(p.x);
         cover.assign(max(bars(wave, 0.045, 0.024, f.x), bars(p.y.sub(0.35), 0.5, 0.02, f.y)).mul(step(p.y, n.b.mul(0.4).add(0.72))));
       });
-      If(kind.equal(M.leaf), () => { cover.assign(smoothstep(0.3, 0.6, texture(leaves.albedo, p).depth(int(leafLayer().add(0.5))).grad(dx, dy).a)); });
+      If(kind.equal(M.leaf), () => {
+        cover.assign(smoothstep(0.3, 0.6, texture(leaves.albedo, p).depth(int(leafLayer().add(0.5))).grad(dx, dy).a));
+        // from a few metres away the leaves of a twig run into one: gaps between them, or it would look like a single huge leaf
+        const q = p.mul(13).toVar();
+        const h = fract(sin(dot(floor(q), vec2(12.9898, 78.233)).add(info.y.mul(40))).mul(43758.5453)).toVar();
+        const center = vec2(fract(h.mul(71.7)), fract(h.mul(33.1))).mul(0.3).add(0.35);
+        cover.mulAssign(float(1).sub(step(h, 0.6).mul(smoothstep(0.012, 0.03, max(length(dx), length(dy)))).mul(smoothstep(0.7, 0.5, length(fract(q).sub(center))))));
+      });
       seen.assign(cover.greaterThan(random.mul(0.98).add(0.01)));
     });
     return seen;
@@ -166,13 +173,15 @@ export function createPropMaterial(ctx, signs) {
     const flat = normalize(cross(px, py)).toVar();
     flat.assign(select(dot(flat, view).lessThan(0), flat.negate(), flat));
 
+    // white paint fills the grain of the wood and is renewed before it goes grey
+    const white = smoothstep(0.5, 0.75, min(paint.r, paint.b)).mul(select(kind.equal(M.wood), float(1), float(0))).toVar();
     const layer = layerOf.element(kind).toVar();
     If(layer.greaterThanEqual(0), () => {
       const tile = scans.tile.element(int(layer)).toVar();
       const at = q.add(vec2(floor(seed.mul(8)).mul(0.37), 0)).div(tile);
       const s = scans.sample(layer, at, [dx.div(tile), dy.div(tile)]);
       const ratio = s.color.div(max(scans.mean.element(int(layer)), vec3(0.01)));
-      color.assign(paint.mul(mix(vec3(1), ratio, a.z)));
+      color.assign(paint.mul(mix(vec3(1), ratio, a.z.mul(float(1).sub(white.mul(0.8))))));
       roughness.assign(mix(a.x, s.roughness, 0.6));
       ao.assign(mix(1, s.ao, 0.8));
       height.assign(s.height);
@@ -206,28 +215,28 @@ export function createPropMaterial(ctx, signs) {
         const t = texture(leaves.albedo, q).depth(layerNo).grad(dx, dy).toVar();
         const n = texture(leaves.normal, q).depth(layerNo).grad(dx, dy).toVar();
         const lift = select(spruce(), float(0.8), tint.y.sub(0.35).mul(1.7)).toVar();
-        color.assign(t.rgb.mul(tone).mul(lift.mul(0.55).add(0.6)));
+        color.assign(t.rgb.mul(tone).mul(lift.mul(0.5).add(0.52)));
         ao.assign(n.a.mul(0.4).add(0.6).mul(lift.mul(0.25).add(0.75)));
         normal.assign(normalize(normal.add(flat.mul(0.35)).add(vec3(n.r.sub(0.5), 0, n.g.sub(0.5)).mul(0.7))));
       }).Else(() => {
-        const one = sheet(q, dx, dy, layerNo, 0.5, 0.42);
-        const two = sheet(q.add(vec2(3.7, 1.9)), dx, dy, layerNo, 2.3, 0.34);
+        const one = sheet(q, dx, dy, layerNo, 0.5, 0.21);
+        const two = sheet(q.add(vec2(3.7, 1.9)), dx, dy, layerNo, 2.3, 0.17);
         const top = smoothstep(0.35, 0.65, one.leaf.a).toVar();
         const under = smoothstep(0.35, 0.65, two.leaf.a);
         // the leaves inside the hedge are dark, those outside are drawn one by one close by
-        const inner = mix(leaves.mean.element(layerNo).mul(0.36), two.leaf.rgb.mul(two.ao).mul(0.68), under);
+        const inner = mix(leaves.mean.element(layerNo).mul(0.36), two.leaf.rgb.mul(two.ao).mul(0.6), under);
         const deep = mix(float(0.86), float(1), smoothstep(14, 60, distance));
-        color.assign(mix(inner, one.leaf.rgb.mul(one.ao.mul(0.75).add(0.25)), top).mul(tone).mul(deep));
+        color.assign(mix(inner, one.leaf.rgb.mul(one.ao.mul(0.85).add(0.2)), top).mul(tone).mul(deep));
         ao.assign(mix(float(0.6), one.ao.mul(0.35).add(0.65), top));
         const slope = mix(two.slope, one.slope, top).toVar();
-        normal.assign(normalize(normal.add(vec3(slope.x, slope.y.negate(), slope.x.negate()).mul(0.9)).add(patchy.rgb.sub(0.5).mul(0.5))));
+        normal.assign(normalize(normal.add(vec3(slope.x, slope.y.negate(), slope.x.negate()).mul(1.5)).add(patchy.rgb.sub(0.5).mul(0.7))));
       });
       // leaves turned edge-on to the eye would mirror the low sun like white paper: none is flatter than 25° to the view
       const toEye = normalize(eye.sub(positionWorld)).toVar();
       normal.assign(normalize(normal.add(toEye.mul(max(0, float(0.42).sub(dot(normal, toEye)))))));
-      roughness.assign(0.85);
+      roughness.assign(0.78);
       // (brighter than the scanned leaves: in the shade a hedge also lives on the light that comes through them)
-      color.mulAssign(patchy.r.mul(0.6).add(patchy.b.mul(0.4)).add(0.5).mul(1.42));
+      color.mulAssign(patchy.r.mul(0.6).add(patchy.b.mul(0.4)).add(0.5).mul(select(env.leaves.greaterThan(0.3).or(evergreen()), vec3(1.12, 1.42, 0.8), vec3(1.42))));
       // bare and dark at the foot
       const foot = smoothstep(0, 0.45, select(kind.equal(M.hedge), min(q.y, 1), float(1)));
       color.mulAssign(foot.mul(0.45).add(0.55));
@@ -257,7 +266,7 @@ export function createPropMaterial(ctx, signs) {
     });
 
     // --- weathering: dust and algae, more on the north side and on top
-    const dirt = a.w.toVar();
+    const dirt = a.w.mul(float(1).sub(white.mul(0.7))).toVar();
     color.mulAssign(mix(float(1), n4.g.mul(0.5).add(n4.b.mul(0.4)).add(0.55), dirt.mul(0.6)));
     const algae = saturate(normal.z.negate().mul(0.5).add(normal.y.mul(0.35)).add(n4.r).sub(0.75).mul(2)).mul(dirt.sub(0.4).max(0)).toVar();
     color.assign(mix(color, vec3(0.07, 0.085, 0.035), algae));
@@ -274,6 +283,9 @@ export function createPropMaterial(ctx, signs) {
   material.aoNode = shade.element(1).w.mul(ctx.enclosure.at());
   material.metalnessNode = shade.element(2).w;
   material.emissiveNode = shade.element(2).xyz;
+  // the leaves of hedges tremble: the temporal antialiasing holds them less long (flora/nodes.js, crisp)
+  const leafy = select(kindOf().equal(M.leaf).or(kindOf().equal(M.hedge)), float(1), float(0));
+  material.outputNode = vec4(output.rgb, float(1).sub(leafy.mul(float(1).sub(smoothstep(25, 110, positionView.z.negate())))));
 
   return {
     material,

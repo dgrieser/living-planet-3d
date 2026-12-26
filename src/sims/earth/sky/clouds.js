@@ -190,7 +190,7 @@ export async function create(ctx) {
     return vec4(mix(floorEdge, result, joint).sub(joint.mul(joint.oneMinus()).mul(0.12)), y, crest, dense).toVar();
   };
   /** Extinction (1/m) from the margin and the height in the deck. */
-  const extinction = (m) => smoothstep(0, mix(float(0.2), float(0.085), u.type), m.x).mul(saturate(m.y.mul(0.9).add(0.4)).mul(mix(float(0.35), float(1), smoothstep(0, 0.12, m.y)))).mul(mix(float(EXTINCTION[0]), float(EXTINCTION[1]), u.type)).mul(m.w);
+  const extinction = (m) => smoothstep(0, mix(float(0.2), float(0.18), u.type), m.x).mul(saturate(m.y.mul(0.9).add(0.4)).mul(mix(float(0.35), float(1), smoothstep(0, 0.12, m.y)))).mul(mix(float(EXTINCTION[0]), float(EXTINCTION[1]), u.type)).mul(m.w);
 
   /** Altocumulus … altostratus at a pattern position of the middle layer: (p) → 0 gap … 1 cloud */
   const midField = (q, lod) => {
@@ -429,7 +429,7 @@ export async function create(ctx) {
           const under = view.origin.xz.add(flat.mul(mean)).toVar();
           const tone = weatherTex.sample(under.div(WEATHER_TILE / 5)).level(log2(max(mean.div(9000), 1))).g.mul(0.62)
             .add(weatherTex.sample(under.yx.div(vec2(WEATHER_TILE / 22, WEATHER_TILE / 14))).level(log2(max(mean.div(3000), 1))).g.mul(0.38)).toVar();
-          const through2 = mix(float(1), tone.mul(0.95).add(0.5), u.closed);
+          const through2 = mix(float(1), tone.mul(0.7).add(0.62), u.closed);
           const lit = light.mul(sum.x).add(white.mul(sum.y).mul(through2)).add(env.skyIrradiance.div(Math.PI).mul(sum.z).mul(through2).mul(0.9)).add(u.bounce.mul(sum.w));
           color.addAssign(lit.mul(through));
           weighted.addAssign(mean.mul(opacity).mul(through));
@@ -487,7 +487,11 @@ export async function create(ctx) {
         const bias = broad.sub(1).add(c.mul(1.1)).add(smoothstep(0.6, 1, c).mul(0.04)).toVar();
         const strands = a.r.mul(b.r.mul(1.1).add(0.45)).mul(e.r.mul(0.8).add(0.65)).add(a.a.mul(b.a).mul(0.25));
         const veil = smoothstep(0.55, 1.25, c.add(bias.sub(0.35).mul(0.75))).mul(0.24).mul(b.a.mul(0.7).add(0.65));
-        const depth = strands.mul(strands.mul(0.9).add(0.45)).mul(smoothstep(-0.12, 0.62, bias)).mul(1.3).add(veil).toVar();
+        // ice drifts as a soft veil; single fibres only show faintly in it, sharp all over they would look like strokes of a brush
+        const haze = highTex.sample(q.div(CIRRUS_TILE).add(vec2(0.07, 0.03))).level(log2(max(foot.div(CIRRUS_TILE / 1024), 1)).max(4.2)).toVar();
+        const soft = haze.r.mul(0.7).add(haze.a.mul(0.45)).toVar();
+        const body = soft.mul(soft).mul(strands.mul(0.75).add(0.5)).toVar();
+        const depth = body.mul(smoothstep(-0.12, 0.75, bias)).mul(0.95).add(veil).toVar();
         const slant = min(float(1).div(max(abs(mu), 0.1)), 6);
         const opacity = float(1).sub(exp(depth.mul(slant.mul(0.55).add(0.45)).negate())).mul(smoothstep(0, 1500, t)).mul(smoothstep(380000, 290000, t)).toVar();
         // ice crystals: strong forward scattering and the faint 22° halo in an even veil

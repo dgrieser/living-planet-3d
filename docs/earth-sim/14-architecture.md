@@ -165,6 +165,15 @@ x, z lies `(x² + z²) / (2 · 6 371 000)` m below the tangent plane of the area
   ≤ 256 array layers.
 - Temporal noise: `temporalNoise(env, salt)` (`core/noise.js`) – the temporal antialiasing averages it, so
   dithered fades (`alphaTest`/`discard` against noise) and few-sample effects are cheap and smooth. Cross-fade levels of detail that way.
+- Leaves and blades move by themselves, which the antialiasing cannot follow: averaged for long they run into brush strokes. The alpha
+  channel of the scene tells it which pixels they are (0 = plant near by, `crisp()` in `flora/nodes.js`; hedges in `props/materials.js`); it
+  then keeps the history for a shorter time. Everything else has to write alpha 1, which opaque materials do.
+- Leaves on a spray lie a little in front of and behind it (`depthNode` in `flora/materials.js`, with a reversed depth buffer only) and are lit
+  around the outside of the crown, so that neighbouring sprays interlock and none of them shows as a plate. `PlantMaterial(ctx, name, glow)`:
+  `glow` is the light that leaves pass on to each other, 1 in a crown, less among low plants.
+- Tarmac on roads and on the ground looks alike through `ctx.surfaces.tarmac()`; the patches of lawns through `mottled()` in `ground.js`, which
+  the grass on them takes from `ground.tint(cls, field, photo, p)`. Reed (`thatch*`) gets its lumps, bleached places and moss in
+  `houses/material.js`, plaster and painted brick their clouds, runs of rain and algae on the north side.
 - Few materials and draw calls: every draw costs CPU time (≈ 0.03 ms) in this renderer, also once per shadow cascade. Budget for a whole
   street view: ≤ 250 draws without shadows, ≤ 2.5 M triangles (desktop, `high`), a third of it on phones (`medium`). As built, streets and gardens
   exceed this: 2.0–2.4 M triangles with shadows on `medium`, 3–5 M on `high`; from the air and on the beach it is 0.7–1.7 M on `medium`.

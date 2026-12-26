@@ -1,7 +1,7 @@
 /** Materials of the drawn trees: sprays and wood of the grown models, and their shadow casters. */
 import * as THREE from 'three/webgpu';
 import {
-  Discard, Fn, If, attribute, cameraPosition, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, length, log2, max, mix, normalize, positionWorld, saturate, select, sin, smoothstep, sqrt,
+  Discard, Fn, If, attribute, cameraNear, cameraPosition, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, length, log2, luminance, max, mix, normalize, positionView, positionWorld, property, saturate, select, sin, smoothstep, sqrt,
   step, texture, uniformArray, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import { temporalNoise } from '../../core/noise.js';
@@ -50,6 +50,8 @@ export function createPlantMaterials(ctx, tables, wind) {
   const vOutward = varyingProperty('vec4', 'vPlantOutward'); // direction out of the crown, seen sky
   const vNormal = varyingProperty('vec4', 'vPlantNormal'); // blade normal, random
   const vSide = varyingProperty('vec3', 'vPlantSide');
+  /** the picture of the spray at a pixel: colour and petals · tilt, light through, occlusion · tilt, a number for the leaf, level */
+  const seen = { color: property('vec4', 'sprayColor'), leaf: property('vec4', 'sprayLeaf'), more: property('vec4', 'sprayMore') };
 
   /**
    * Which part of the picture a spray covers: crisp leaves close by; where a leaf is smaller than a pixel the filtered coverage is
@@ -79,7 +81,7 @@ export function createPlantMaterials(ctx, tables, wind) {
       vLayer.assign(vec4(s.layer, s.leaf, s.flower, fade));
       const mean = leaves.mean.element(int(s.layer));
       const hue = fract(v.random.mul(91.7)).sub(0.5);
-      const own = vec3(hue.mul(0.2).add(1), float(1).add(hue.mul(0.08)), float(1).sub(hue.mul(0.06))).mul(fract(v.random.mul(33.1)).mul(0.14).add(0.93));
+      const own = vec3(hue.mul(0.1).add(1), float(1).add(hue.mul(0.04)), float(1).sub(hue.mul(0.03))).mul(fract(v.random.mul(33.1)).mul(0.07).add(0.965));
       vColor.assign(vec4(select(s.leaf.greaterThan(0.5), s.color.mul(tint).mul(own).div(mean), vec3(0.72, 0.6, 0.54)), s.through));
       // in a closed stand little sky reaches the lower branches
       const deep = mix(float(1), smoothstep(-0.1, 0.95, local.y.div(height)).mul(0.75).add(0.25), crowd);
@@ -88,7 +90,8 @@ export function createPlantMaterials(ctx, tables, wind) {
       vSide.assign(turned(v.side, turn));
       return world;
     })();
-    material.colorNode = Fn(() => {
+    /** What the pixel shows of the spray's picture; drops the pixels between the leaves. → what both stages below need */
+    const look = () => {
       const layer = int(vLayer.x.add(0.5)).toVar();
       const cover = coverage(vUv, layer);
       const albedo = cover.color;
@@ -125,24 +128,56 @@ export function createPlantMaterials(ctx, tables, wind) {
 
       const n = texture(leaves.normal, vUv).depth(layer).level(cover.level).toVar();
       const xy = n.rg.mul(2).sub(1).mul(1.15).toVar();
+      // no two leaves are alike: their tilt in the picture tells them apart
+      const tone = fract(floor(xy.x.mul(4).add(8)).mul(0.37).add(floor(xy.y.mul(4).add(8)).mul(0.61)).add(vNormal.w)).toVar();
+      seen.color.assign(vec4(albedo.rgb, petal));
+      seen.leaf.assign(n);
+      seen.more.assign(vec4(xy, tone, cover.level));
+    };
+    // Sprays are flat, crowns are not: every leaf lies a little in front of or behind its spray, so that neighbouring sprays
+    // reach into each other leaf by leaf instead of ending at the outline of a picture.
+    if (ctx.renderer.reversedDepthBuffer) {
+      material.depthNode = Fn(() => {
+        look();
+        const z = positionView.z.negate().toVar();
+        const behind = seen.more.z.sub(0.35).mul(0.16).add(float(1).sub(seen.leaf.a).mul(0.2)).mul(vLayer.y).mul(smoothstep(90, 40, z)).mul(smoothstep(0.5, 3, z));
+        return cameraNear.div(z.add(behind));
+      })();
+    }
+    material.colorNode = Fn(() => {
+      if (!ctx.renderer.reversedDepthBuffer) look();
+      const albedo = seen.color;
+      const petal = seen.color.w;
+      const n = seen.leaf;
+      const { x: tiltX, y: tiltY, z: tone, w: level } = seen.more;
+      const xy = vec2(tiltX, tiltY).toVar();
+      const view = normalize(cameraPosition.sub(positionWorld)).toVar();
+      const blade = normalize(vNormal.xyz).toVar();
+      const slant = dot(blade, view).toVar();
       const flip = select(slant.lessThan(0), float(-1), float(1));
       const side = normalize(vSide);
       const up = normalize(cross(blade, side)).negate();
-      const detail = normalize(side.mul(xy.x).add(up.mul(xy.y)).add(blade.mul(flip).mul(sqrt(max(float(1).sub(dot(xy, xy)), 0.1))))).toVar();
-      const color = albedo.rgb.mul(vColor.rgb).toVar();
-      color.assign(mix(color, petals.element(int(vLayer.y)).xyz.mul(float(0.8).add(n.a.mul(0.25))), petal));
       const outward = normalize(vOutward.xyz).toVar();
+      // The leaves tilt around the outside of the crown rather than around the plane of their picture: that plane is not there in a real
+      // crown, and shaded as one surface it would show as a plate.
+      const flat = normalize(mix(blade.mul(flip), outward, vLayer.y.mul(0.72))).toVar();
+      const detail = normalize(side.mul(xy.x).add(up.mul(xy.y)).mul(1.7).add(flat.mul(sqrt(max(float(1).sub(dot(xy, xy)), 0.1))))).toVar();
+      const fine = saturate(float(1).sub(level.mul(0.4))).mul(vLayer.y).toVar();
+      const color = albedo.rgb.mul(vColor.rgb).mul(mix(vec3(1), mix(vec3(0.58, 0.7, 0.74), vec3(1.14, 1.3, 1.08), tone), fine)).toVar();
+      // (photos of the island: the greens of trees and bushes are duller than those of single leaves)
+      color.assign(mix(vec3(luminance(color)), color, 0.8));
+      color.assign(mix(color, petals.element(int(vLayer.y)).xyz.mul(float(0.8).add(n.a.mul(0.25))), petal));
       // where single leaves cannot be told apart, the crown shades as a whole and not spray by spray
-      const merge = saturate(cover.level.mul(0.3)).mul(0.45).add(0.2);
+      const merge = saturate(level.mul(0.3)).mul(0.45);
       surface.normal.assign(normalize(mix(detail, outward, merge)));
       surface.outward.assign(outward);
-      surface.sky.assign(vOutward.w.mul(n.a.mul(0.9).add(0.25)));
+      surface.sky.assign(vOutward.w.mul(n.a.mul(n.a).mul(1.25).add(0.14)));
       surface.leafy.assign(vLayer.y);
       // leaves under others on the same twig
-      surface.sun.assign(smoothstep(0.1, 0.62, n.a).mul(0.65).add(0.35));
+      surface.sun.assign(smoothstep(0.15, 0.75, n.a).mul(0.8).add(0.2));
       surface.gloss.assign(mix(float(0.3), float(1), vLayer.y).mul(n.a));
       // light passing a leaf loses its blue and most of its red
-      const pass = color.mul(vec3(1.08, 1.04, 0.52)).add(vec3(0.002, 0.005, 0)).mul(vColor.a).mul(n.b.mul(0.8).add(0.3)).mul(vLayer.y);
+      const pass = color.mul(vec3(1.02, 1.16, 0.38)).add(vec3(0.001, 0.005, 0)).mul(vColor.a).mul(n.b.mul(0.8).add(0.3)).mul(vLayer.y);
       surface.through.assign(mix(pass, color.mul(0.6), petal));
       color.mulAssign(mix(float(1), float(0.72), env.wetness));
       snowOn(color, detail.y.mul(0.5).add(blade.y.abs().mul(0.5)).add(vOutward.y.mul(0.3)), float(0.8), vNormal.w);
@@ -183,6 +218,7 @@ export function createPlantMaterials(ctx, tables, wind) {
 
   function woodMaterial() {
     const material = new PlantMaterial(ctx, 'wood');
+    material.outputNode = null; // trunks hardly move: they keep the whole antialiasing
     material.shadowNormalNode = normalize(wNormal);
     material.positionNode = Fn(() => {
       const { v, local, world, turn, fade, crowd, species, timing, height } = woodStage();

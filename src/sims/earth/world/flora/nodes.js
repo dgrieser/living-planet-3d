@@ -2,7 +2,7 @@
 import * as THREE from 'three/webgpu';
 import {
   abs, cameraViewMatrix, cos, cross, diffuseColor, dot, float, floor, fract, int, length, max, mix, normalize, pmremTexture, pow, property, saturate, select, sin, smoothstep,
-  sqrt, vec2, vec3, vec4, positionViewDirection, materialEnvIntensity,
+  sqrt, vec2, vec3, vec4, output, positionView, positionViewDirection, materialEnvIntensity,
 } from 'three/tsl';
 import { CARD_TEXELS, PATCH_TEXELS } from './grow.js';
 
@@ -158,9 +158,11 @@ export const surface = {
 };
 
 class PlantLighting extends THREE.LightingModel {
-  constructor(ctx) {
+  /** @param {number} glow how much light the leaves pass on to each other: 1 in a crown, less among low plants */
+  constructor(ctx, glow) {
     super();
     this.ctx = ctx;
+    this.glow = glow;
   }
 
   direct({ lightDirection, lightColor, reflectedLight }) {
@@ -174,11 +176,11 @@ class PlantLighting extends THREE.LightingModel {
     const lit = mix(saturate(facing), saturate(facing.mul(0.85).add(0.15)).mul(round), leafy);
     // a leaf lit from behind glows, most of all when one looks towards the light
     const ahead = saturate(dot(view, lightDirection).negate()).toVar();
-    const glow = saturate(facing.negate().mul(0.85).add(0.15)).mul(round.mul(0.5).add(0.5)).mul(pow(ahead, 3).mul(1.1).add(0.5));
+    const glow = saturate(facing.negate().mul(0.85).add(0.15)).mul(round.mul(0.5).add(0.5)).mul(pow(ahead, 2).mul(1.5).add(0.75)).mul(this.glow);
     const arriving = lightColor.mul(sun).toVar();
     reflectedLight.directDiffuse.addAssign(arriving.mul(diffuseColor.rgb.mul(lit).add(through.mul(glow))).div(Math.PI));
     const h = normalize(lightDirection.add(view));
-    const power = mix(float(18), float(120), env.wetness).toVar();
+    const power = mix(float(26), float(120), env.wetness).toVar();
     const fresnel = pow(float(1).sub(saturate(dot(h, view))), 5).mul(0.96).add(0.04);
     reflectedLight.directSpecular.addAssign(arriving.mul(pow(saturate(dot(n, h)), power)).mul(power.add(8).div(25.13)).mul(fresnel).mul(saturate(facing)).mul(gloss));
   }
@@ -192,25 +194,33 @@ class PlantLighting extends THREE.LightingModel {
     const open = mix(vec3(sky), pow(vec3(max(sky, 0.001)), vec3(1.12, 0.8, 1.35)), leafy);
     // sunlight that has passed one or two leaves fills the shade of the crown; the shadow maps know nothing of it
     const { env } = this.ctx;
-    const passed = env.lightColor.mul(vec3(0.05, 0.075, 0.022)).mul(pow(max(sky, 0.001), 0.7)).mul(dot(outward, env.lightDir).mul(0.35).add(0.65)).mul(leafy);
+    const passed = env.lightColor.mul(vec3(0.085, 0.108, 0.026).mul(this.glow)).mul(pow(max(sky, 0.001), 0.7)).mul(dot(outward, env.lightDir).mul(0.35).add(0.65)).mul(leafy);
     reflectedLight.indirectDiffuse.addAssign(above.mul(diffuseColor.rgb.add(through.mul(0.55))).mul(open).add(passed.mul(diffuseColor.rgb.add(through))));
     // the wax of the leaves mirrors a little of the bright sky, more at a flat angle
-    const grazing = pow(float(1).sub(saturate(dot(toView(normal), positionViewDirection).abs())), 4).mul(0.3).add(0.035);
+    const grazing = pow(float(1).sub(saturate(dot(toView(normal), positionViewDirection).abs())), 3).mul(0.34).add(0.045);
     reflectedLight.indirectSpecular.addAssign(above.mul(grazing).mul(gloss).mul(sky));
   }
 }
 const toView = (v) => cameraViewMatrix.mul(vec4(v, 0)).xyz;
 
+/**
+ * Output of a plant material: the alpha channel tells the temporal antialiasing (post/taa.js) how much of it the pixel can do without.
+ * Leaves and blades close by move in the wind and are little wider than a pixel: averaged over many frames they would run into brush strokes.
+ */
+export const crisp = (near = 25, far = 110) => vec4(output.rgb, smoothstep(near, far, positionView.z.negate()));
+
 /** Node material lit by PlantLighting; its colorNode fills in `surface`. Needs the environment map, so build it after the first frame. */
 export class PlantMaterial extends THREE.NodeMaterial {
   static get type() { return 'EarthPlantMaterial'; }
 
-  constructor(ctx, name) {
+  constructor(ctx, name, glow = 1) {
     super();
     this.name = name;
+    this.glow = glow;
     this.lights = true;
     this.ctx = ctx;
+    this.outputNode = crisp();
   }
 
-  setupLightingModel() { return new PlantLighting(this.ctx); }
+  setupLightingModel() { return new PlantLighting(this.ctx, this.glow); }
 }

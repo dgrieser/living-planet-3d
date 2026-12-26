@@ -18,9 +18,9 @@ const CHUNK = 1024;
  * soft = width (m) of the frayed transition at a free edge, photo = how much of the aerial photo's colour is taken.
  */
 const LOOK = [
-  { name: 'asphalt road', layer: 'asphalt', porosity: 0.55, puddles: 0.8, snow: 0.2, relief: 0.8, soft: 0.1, photo: 0.45 },
-  { name: 'worn asphalt', layer: 'asphalt_worn', porosity: 0.6, puddles: 0.9, snow: 0.55, relief: 0.9, soft: 0.13, photo: 0.6 },
-  { name: 'slabs', layer: 'paving_slabs', laid: 1, porosity: 0.6, puddles: 0.55, snow: 0.55, relief: 1, soft: 0, photo: 0.5, tone: 0.68 },
+  { name: 'asphalt road', layer: 'asphalt', porosity: 0.55, puddles: 0.8, snow: 0.2, relief: 0.8, soft: 0.05, photo: 0.45 },
+  { name: 'worn asphalt', layer: 'asphalt_worn', porosity: 0.6, puddles: 0.9, snow: 0.55, relief: 0.9, soft: 0.06, photo: 0.6, tone: 0.88 },
+  { name: 'slabs', layer: 'paving_slabs', laid: 1, porosity: 0.6, puddles: 0.55, snow: 0.55, relief: 1, soft: 0, photo: 0.22, tone: 0.7 },
   { name: 'clinker', layer: 'paving_blocks', laid: 1, porosity: 0.6, puddles: 0.6, snow: 0.5, relief: 1, soft: 0.02, photo: 0.75, tone: 0.86 },
   { name: 'cobbles', layer: 'cobblestone', laid: 1, porosity: 0.45, puddles: 0.7, snow: 0.55, relief: 1.1, soft: 0.05, photo: 0.6 },
   { name: 'gravel', layer: 'gravel_fine', porosity: 0.6, puddles: 0.8, snow: 0.85, relief: 1, soft: 0.42, photo: 0.6 },
@@ -208,6 +208,7 @@ export async function create(ctx) {
       If(isRoad.greaterThan(0.5).and(gutter.lessThan(0.5)), () => {
         // (here more, there less: even bands would shine like rails under a low sun)
         const trodden = wheel.mul(smoothstep(0.3, 0.75, n64.b.mul(0.7).add(n8.a.mul(0.35)))).toVar();
+        color.assign(kit.tarmac({ color, ratio: s.ratio, p, footprint, n2, n8, n64 }));
         color.mulAssign(trodden.mul(-0.12).add(1).mul(drip.mul(-0.16).add(1)).mul(0.86));
         roughness.subAssign(trodden.mul(0.03));
         // repairs: rectangles of younger asphalt with a sealed seam
@@ -234,8 +235,10 @@ export async function create(ctx) {
 
       // --- grit, leaves and moss gather along the edges
       const rim = min(free, kerb).toVar();
-      const dirt = float(1).sub(smoothstep(0.02, 0.55, rim.add(fray.sub(0.5).mul(0.5)))).mul(step(int(mat).toFloat(), 4.5)).toVar();
-      color.assign(mix(color, vec3(0.14, 0.115, 0.082).mul(n2.b.mul(0.5).add(0.75)), dirt.mul(0.5)));
+      // (in some places more, in others none: an even band would look like a cord)
+      const swept = smoothstep(0.3, 0.7, n8.g.mul(0.5).add(n64.g.mul(0.5))).toVar();
+      const dirt = float(1).sub(smoothstep(0.01, mix(float(0.12), float(0.5), swept), rim.add(fray.sub(0.5).mul(0.35)))).mul(step(int(mat).toFloat(), 4.5)).mul(swept.mul(0.7).add(0.3)).toVar();
+      color.assign(mix(color, vec3(0.118, 0.106, 0.086).mul(n2.b.mul(0.5).add(0.75)), dirt.mul(0.45)));
       const moss = dirt.mul(smoothstep(0.5, 0.72, n8.g.mul(0.6).add(n64.a.mul(0.4)))).mul(float(1).sub(height.mul(0.5)));
       color.assign(mix(color, vec3(0.05, 0.075, 0.02), moss.mul(0.6)));
       puddles.assign(mix(puddles, 1, float(1).sub(smoothstep(0.1, 0.5, kerb))));

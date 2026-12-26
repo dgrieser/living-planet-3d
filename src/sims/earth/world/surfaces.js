@@ -154,6 +154,22 @@ export function createSurfaces(ctx) {
     return lit;
   };
 
+  /**
+   * Tarmac: a grey of its own with grit, damp stains and paler worn places. The scans show it from half a metre; from eye level the grit is
+   * finer than a pixel and the ground would look like putty.
+   * @param {object} o { color, ratio (of the scan), p (m), footprint: size of a pixel on the ground (m), n2, n8, n64: noiseAt(p, 2 | 8 | 64) }
+   */
+  const tarmac = ({ color, ratio, p, footprint, n2, n8, n64 }) => {
+    const grit = noiseAt(p.yx.add(n8.rg.mul(0.2)), 1).b.sub(0.5).mul(smoothstep(0.03, 0.006, footprint)).toVar();
+    const coarse = n2.b.sub(0.5).mul(smoothstep(0.12, 0.02, footprint)).toVar();
+    const scan = pow(clamp(dot(ratio, vec3(0.3, 0.59, 0.11)), 0.3, 2.2), 0.3);
+    const stain = smoothstep(0.55, 0.68, n8.b.mul(0.55).add(n2.g.mul(0.3)).add(n64.b.mul(0.15))).toVar();
+    const worn = smoothstep(0.4, 0.75, n64.a.mul(0.5).add(n8.g.mul(0.5))).toVar();
+    const grey = dot(color, vec3(0.3, 0.59, 0.11));
+    return mix(vec3(grey).mul(vec3(0.755, 0.76, 0.8)), color.mul(0.76), 0.22).mul(scan).mul(grit.mul(1.0).add(coarse.mul(0.14)).add(1))
+      .mul(stain.mul(-0.2).add(1)).mul(worn.mul(0.16).add(0.92));
+  };
+
   /** Tangent normal of a material laid flat (u east, v south) on a surface with the unit normal n (x east, z south). */
   const layNormal = (n, t, strength = float(1)) => {
     const d = vec2(t.x, t.y.negate()).mul(strength);
@@ -224,7 +240,7 @@ export function createSurfaces(ctx) {
   const heading = (angle) => vec2(sin(angle), cos(angle).negate());
 
   return {
-    noise, noiseAt, dither, hash2, sampleScan, selfShade, layNormal, ripples, weather, heading,
+    noise, noiseAt, dither, hash2, sampleScan, selfShade, tarmac, layNormal, ripples, weather, heading,
     update({ time }) { rippleTime.value = time % 512; },
     dispose() { noise.dispose(); },
   };

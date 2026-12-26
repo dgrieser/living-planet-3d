@@ -59,8 +59,8 @@ export function createHouseMaterials(ctx, tables) {
   const scans = ctx.materials.get('facade');
   const signs = signTexture(ctx.areaId);
   const patterned = uniformArray(scans.names.map((n) => (PATTERNED.test(n) ? 1 : 0)), 'float');
-  /** how much of the scan's own light and dark is kept: painted plaster is more even than the scanned one; 2: bricks keep their own colours */
-  const smooth = uniformArray(scans.names.map((n) => (n === 'plaster_rough' ? 0.42 : n === 'plaster_smooth' ? 0.7 : /brick_(red|dark|yellow|old)/.test(n) ? 2 : 1)), 'float');
+  /** how much of the scan's own light and dark is kept: painted plaster is more even than the scanned one; 2: bricks keep their own colours; 3: reed */
+  const smooth = uniformArray(scans.names.map((n) => (n === 'plaster_rough' ? 0.42 : n === 'plaster_smooth' ? 0.7 : /brick_(red|dark|yellow|old)/.test(n) ? 2 : /^thatch/.test(n) ? 3 : 1)), 'float');
   const frames = uniformArray(FRAMES.map(linear), 'vec3');
   const leaves = uniformArray(DOORS.map(linear), 'vec3');
   const depths = uniformArray(Array.from({ length: 16 }, (_, i) => DEPTH[Object.keys(OPENING)[i]] ?? 0), 'float');
@@ -127,7 +127,7 @@ export function createHouseMaterials(ctx, tables) {
       // tinting a brick wall as a whole would dye the mortar: it takes the brightness of the tint and little of its hue
       const grey = vec3(0.3, 0.59, 0.11);
       const fired = s.color.mul(clamp(dot(tint, grey).div(dot(s.color.div(max(s.ratio, 1e-3)), grey)), 0.65, 1.6));
-      color.assign(mix(color, fired, select(smoothed.greaterThan(1.5), 0.72, 0)));
+      color.assign(mix(color, fired, select(is(smoothed, 2), 0.72, 0)));
       const bump = s.normal.toVar();
       const roughness = s.roughness.toVar();
       const ao = s.ao.toVar();
@@ -172,6 +172,18 @@ export function createHouseMaterials(ctx, tables) {
 
       If(isWall, () => {
         color.mulAssign(macro.r.mul(0.2).add(0.86).add(streaks.b.mul(0.06)));
+        // plaster and paint: clouded where they dry unevenly, dark runs where the rain comes down, algae on walls that never see the Sun
+        If(min(smoothed, 1).lessThan(0.95).and(boarded.not()), () => {
+          const age = hash(seed, 6).mul(0.65).add(0.35).toVar();
+          const cloud = kit.noiseAt(p, 5).toVar();
+          const runs = kit.noiseAt(vec2(p.x.add(cloud.r.mul(0.12)), p.y.mul(0.045)), 1.6).toVar();
+          const run = smoothstep(0.52, 0.8, runs.r.mul(0.65).add(macro.g.mul(0.35))).mul(smoothstep(0.25, 0.6, cloud.b)).mul(age).toVar();
+          color.mulAssign(cloud.b.mul(0.55).add(macro.b.mul(0.45)).sub(0.5).mul(age).mul(0.34).add(1));
+          color.mulAssign(mix(vec3(1), vec3(0.7, 0.68, 0.62), run.mul(0.75)));
+          const shaded = smoothstep(0.2, -0.7, N.z).mul(smoothstep(0.45, 0.72, macro.r.mul(0.6).add(runs.b.mul(0.4)))).mul(age);
+          color.mulAssign(mix(vec3(1), vec3(0.76, 0.82, 0.68), shaded.mul(0.55)));
+          bump.assign(normalize(bump.add(vec3(cloud.r.sub(0.5), cloud.g.sub(0.5), 0).mul(0.12))));
+        });
         // --- masonry around the openings
         const lintel = bits(b.w, 3, 2).toVar();
         const windowLike = has.and(type.lessThan(1.5).or(is(type, OPENING.french)).or(is(type, OPENING.church)).or(is(type, OPENING.shop)).or(is(type, OPENING.strip)).or(is(type, OPENING.round))).toVar();
@@ -261,7 +273,24 @@ export function createHouseMaterials(ctx, tables) {
         const flat = smoothstep(0.96, 0.99, N.y).toVar();
         color.mulAssign(mix(1, streaks.r.mul(0.5).add(0.74), flat.oneMinus().mul(0.7)));
         const moss = smoothstep(0.68, 0.92, macro.r.mul(0.55).add(macro.b.mul(0.3)).add(north).add(old.mul(0.24)).add(height.oneMinus().mul(0.12))).mul(flat.oneMinus()).toVar();
-        color.assign(mix(color, vec3(0.05, 0.06, 0.026), moss.mul(0.5)));
+        color.assign(mix(color, vec3(0.05, 0.06, 0.026), moss.mul(select(is(smoothed, 3), 0.12, 0.5))));
+        // old reed: bundles that have sunk in differently, grey where the sun bleached them, with cushions of moss and lichen
+        If(is(smoothed, 3), () => {
+          const lumps = kit.noiseAt(p, 8).toVar();
+          const tufts = kit.noiseAt(p.add(lumps.rg.mul(0.3)), 2).toVar();
+          const strands = kit.noiseAt(vec2(p.x.mul(5), p.y.mul(0.5)), 4).toVar();
+          const straw = dot(s.ratio, grey).toVar();
+          color.mulAssign(pow(clamp(straw, 0.25, 2.6), 0.75));
+          color.mulAssign(mix(float(0.5), float(1.42), smoothstep(0.24, 0.76, strands.b.mul(0.42).add(tufts.b.mul(0.38)).add(lumps.b.mul(0.2)))));
+          const bleached = smoothstep(0.42, 0.62, macro.g.mul(0.6).add(lumps.r.mul(0.4))).toVar();
+          color.assign(mix(color, vec3(dot(color, grey)).mul(vec3(1.12, 1.04, 0.95)).mul(1.2), bleached.mul(0.6)));
+          const cushion = smoothstep(0.5, 0.66, tufts.b.mul(0.45).add(lumps.b.mul(0.3)).add(macro.r.mul(0.25)).add(north.mul(0.4)).add(old.sub(0.5).mul(0.12))).toVar();
+          color.assign(mix(color, mix(vec3(0.07, 0.07, 0.026), vec3(0.17, 0.14, 0.055), tufts.g).mul(tufts.r.mul(0.9).add(0.5)), cushion.mul(mix(float(0.75), float(0.35), smoothstep(0.03, 0.12, foot.x)))));
+          const relief = vec2(tufts.r.sub(0.5), tufts.g.sub(0.5)).mul(1.1).add(vec2(strands.r.sub(0.5).mul(0.8), 0)).mul(smoothstep(0.05, 0.012, foot.x)).toVar();
+          bump.assign(normalize(vec3(bump.xy.mul(1.5).add(relief), bump.z)));
+          ao.mulAssign(smoothstep(0.2, 0.5, tufts.b.mul(0.5).add(strands.b.mul(0.5))).mul(0.45).add(0.55));
+          roughness.assign(1);
+        });
         // water stands on flat roofs and leaves its rings
         const pond = smoothstep(0.56, 0.6, far.r).mul(flat);
         color.mulAssign(mix(1, 0.8, pond));
@@ -511,7 +540,7 @@ export function createHouseMaterials(ctx, tables) {
           const plant = max(step(abs(at.x), at.y.mul(0.12).add(0.05)).mul(step(at.y, 0.11)).mul(step(0, at.y)), step(length(at.sub(vec2(0, 0.25)).mul(vec2(1.25, 1))), r1.mul(0.08).add(0.08).add(wobble.b.sub(0.5).mul(0.12)))).mul(pots).mul(smoothstep(0.05, 0.02, foot.x)).toVar();
 
           // --- by day the room is dark, the cloth takes the daylight
-          const depthFade = exp(hit.z.mul(-0.55)).mul(select(shop, 0.42, 0.1)).add(0.012);
+          const depthFade = exp(hit.z.mul(-0.55)).mul(select(shop, 0.75, 0.1)).add(0.012);
           const inside = mix(mix(room.mul(depthFade), cloth.mul(0.42), net), mix(vec3(0.02, 0.045, 0.012), vec3(0.2, 0.08, 0.04), step(at.y, 0.11)), plant).toVar();
           inside.assign(select(isRoof, mix(vec3(0.03, 0.035, 0.04), vec3(0.4), step(1.5, hang).mul(0.8)), inside));
           inside.assign(select(is(type, OPENING.glass), vec3(0.16, 0.19, 0.16), inside));
@@ -623,10 +652,24 @@ export function createHouseMaterials(ctx, tables) {
       const glow = vec3(0).toVar();
       If(code.lessThan(31.5), () => {
         const layer = int(code).toVar();
-        const s = kit.sampleScan(scans, layer, vec2(uv.x, uv.y.negate()), { regular: patterned.element(layer), random: kit.dither(3), dx: vec2(dx.x, dx.y.negate()), dy: vec2(dy.x, dy.y.negate()) });
+        // the sods of a ridge start again with their coordinates one after the other: reed and turf take theirs from the place instead
+        const reed = is(smooth.element(layer), 3).toVar();
+        const g = world.xz.add(env.anchorXZ).toVar();
+        const q = select(reed, vec2(g.x.add(g.y), world.y.mul(1.5).add(g.x.sub(g.y).mul(0.6))), vec2(uv.x, uv.y.negate())).toVar();
+        const gx = dFdx(world).toVar();
+        const gy = dFdy(world).toVar();
+        const slope = (d, own) => select(reed, vec2(d.x.add(d.z), d.y.mul(1.5).add(d.x.sub(d.z).mul(0.6))), vec2(own.x, own.y.negate()));
+        const s = kit.sampleScan(scans, layer, q, { regular: patterned.element(layer), random: kit.dither(3), dx: slope(gx, dx), dy: slope(gy, dy) });
         const T = select(abs(N.y).greaterThan(0.995), vec3(1, 0, 0), normalize(vec3(N.z, 0, N.x.negate().add(1e-5)))).toVar();
         normal.assign(normalize(T.mul(s.normal.x).add(cross(N, T).mul(s.normal.y)).add(N.mul(s.normal.z))));
         color.mulAssign(clamp(s.ratio, 0.2, 2.6));
+        If(reed, () => {
+          const tuft = kit.noiseAt(q, 2).toVar();
+          const patch = kit.noiseAt(q, 8).toVar();
+          color.mulAssign(smoothstep(0.25, 0.75, tuft.b.mul(0.6).add(patch.b.mul(0.4))).mul(0.95).add(0.45));
+          color.assign(mix(color, color.mul(vec3(0.72, 0.95, 0.6)), smoothstep(0.45, 0.65, patch.r)));
+          normal.assign(normalize(normal.add(vec3(tuft.r.sub(0.5), tuft.g.sub(0.5), patch.g.sub(0.5)).mul(0.9))));
+        });
         roughness.assign(s.roughness);
         ao.assign(s.ao);
         height.assign(s.height);

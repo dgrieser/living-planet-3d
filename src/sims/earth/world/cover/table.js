@@ -62,7 +62,7 @@ function mixture(cls, variant, day, shift, out) {
       add('lawn_0', 0.42 * (1 - tall) + 0.08, Math.min(0.15, m.height * 1.15)); add('lawn_1', 0.42 * (1 - tall) + 0.08, Math.min(0.14, m.height * 1.1));
       add('meadow', 0.36 * tall, m.height * 1.1); add('meadow_seeds', 0.2 * ramp(0.4, 0.52, m.height) * window4(d, 130, 142, 200, 230), m.height * 1.5);
       add('dandelion', 0.17 * m.dandelion * (variant % 3 ? 1 : 0.25), 0.2); add('dandelion_clock', 0.12 * window4(d, 122, 130, 138, 146), 0.24);
-      add('buttercup', 0.09 * tall * window4(d, 126, 138, 165, 185), 0.4); add('clover_red', 0.06 * window4(d, 140, 155, 235, 260), 0.24); add('clover_white', 0.05 * window4(d, 150, 170, 240, 265), 0.18);
+      add('buttercup', 0.09 * tall * window4(d, 126, 138, 165, 185), 0.4); add('clover_red', 0.03 * window4(d, 140, 155, 235, 260), 0.17); add('clover_white', 0.05 * window4(d, 150, 170, 240, 265), 0.18);
       if (m.hay > 0.05) add('withered', 0.3 * m.hay, 0.12);
       blades(m.height * 0.9, 1, 3.4, 0.5);
       out.turf = 1;
@@ -134,7 +134,7 @@ function mixture(cls, variant, day, shift, out) {
     }
     case 'grey_dune':
       // grey hair-grass, sand sedge and fescue; the mats of moss, lichen and crowberry are colours of the ground
-      add('withered', 0.3, 0.24, { own: 0.45 }); add('meadow', 0.2 * (1 - winter), 0.18);
+      add('withered', 0.3 - 0.17 * (1 - winter), 0.24, { own: 0.45 }); add('meadow', 0.34 * (1 - winter), 0.2);
       add('meadow_seeds', 0.12 * window4(d, 148, 172, 330, 360), 0.38, { own: 0.6, wide: 0.55 }); add('meadow_seeds', 0.08 * window4(d, 145, 165, 330, 360), 0.28, { own: 0.3, wide: 0.5 }); add('marram_1', 0.05, 0.55, { own: 0.6 }); add('marram_winter', 0.03, 0.5, { own: 0.6 }); add('thrift', 0.03 * window4(d, 135, 150, 185, 210), 0.16);
       blades(0.15, 0.8, 1.7, 0.8);
       out.clump = 0.26;

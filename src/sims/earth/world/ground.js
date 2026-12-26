@@ -115,12 +115,23 @@ export async function create(ctx) {
   /** Seasonal colour (rgb) and plant cover (a) of a class id and field id. */
   const seasonOf = (cls, field) => texture(seasons).load(ivec2(int(field.mul(7).add(5).mod(VARIANTS)), int(cls)));
 
+  /** A lawn is no carpet: lush and thin places a hand to a metre wide, clover and moss between the grass. `lod` for the vertex stage. */
+  const mottled = (cls, p, warp, color, amount, lod = null) => {
+    const spot = kit.noiseAt(p.add(warp.rg.mul(0.4)), 4);
+    const small = (lod === null ? spot : spot.level(lod)).toVar();
+    const lush = smoothstep(0.28, 0.72, small.b.mul(0.6).add(warp.b.mul(0.4)));
+    const grassy = select(cls.equal(10).or(cls.equal(11)), amount, float(0)).toVar();
+    const clover = smoothstep(0.52, 0.66, small.r.mul(0.55).add(warp.g.mul(0.45))).mul(grassy);
+    return mix(color.mul(mix(vec3(1), mix(vec3(1.26, 1.1, 0.94), vec3(0.68, 0.84, 0.76), lush), grassy.mul(0.85))), vec3(0.036, 0.078, 0.022).mul(small.b.add(0.5)), clover.mul(0.5));
+  };
+
   /** The colour of the land under a plant, from its class and field id and the photo there: what `build` draws, without the detail. */
-  const tint = (cls, field, photo) => {
+  const tint = (cls, field, photo, p) => {
     const season = seasonOf(cls, field).toVar();
     const mean = photoMean.element(int(cls)).toVar();
     const light = clamp(luminance(photo).div(max(luminance(mean), 0.01)), 0.25, 2.6);
-    return mix(season.rgb.mul(pow(light, 0.6)), photo.mul(clamp(season.rgb.div(max(mean, 0.01)), 0.2, 4)), lookA.element(int(cls)).x);
+    const color = mix(season.rgb.mul(pow(light, 0.6)), photo.mul(clamp(season.rgb.div(max(mean, 0.01)), 0.2, 4)), lookA.element(int(cls)).x);
+    return mottled(int(cls), p, kit.noiseAt(p, 8).level(0).toVar(), color, float(1), 0);
   };
 
   function build(tile) {
@@ -285,6 +296,18 @@ export async function create(ctx) {
         roughness.assign(s.roughness);
         ao.mulAssign(mix(1, s.ao, 0.85));
 
+        If(cls.equal(1).or(cls.equal(2)), () => {
+          color.assign(kit.tarmac({ color, ratio: s.ratio, p, footprint: max(length(dx), length(dy)), n2: kit.noiseAt(p, 2).toVar(), n8: warp, n64: kit.noiseAt(p, 64).toVar() }));
+        });
+        color.assign(mottled(cls, p, warp, color, float(1).sub(smoothstep(35, 160, distance))));
+        // blades and the gaps between them, where the scan is seen from too close to be sharp
+        If(cls.equal(10).or(cls.equal(11)).or(cls.equal(13)).or(cls.equal(15)), () => {
+          const pixel = max(length(dx), length(dy)).toVar();
+          const slanted = vec2(p.x.add(p.y), p.x.sub(p.y));
+          const blades = kit.noiseAt(slanted, 2).b.sub(0.5).mul(smoothstep(0.03, 0.005, pixel)).add(kit.noiseAt(p.yx, 1).b.sub(0.5).mul(smoothstep(0.03, 0.004, pixel)).mul(0.8));
+          color.mulAssign(clamp(blades.mul(1.35).add(1), 0.35, 1.9));
+        });
+
         // tufts: lit tops and dark gaps where the single plants are not drawn; at your feet the floor they stand on
         const tuft = tufts.element(cls).toVar();
         const swell = vec2(0).toVar();
@@ -295,14 +318,14 @@ export async function create(ctx) {
           const strength = tuft.x.mul(float(1).sub(single.mul(0.6))).mul(mix(float(1), float(0.45), over)).toVar();
           const straw = mix(vec3(0.88, 1.03, 0.98), vec3(1.16, 1.0, 0.86), smoothstep(0.3, 0.7, patches.b.mul(0.5).add(fine.r.mul(0.5))));
           color.mulAssign(mix(vec3(1), straw.mul(mix(float(0.5), float(1.3), top)), strength));
-          const sand = mix(vec3(0.4, 0.355, 0.27), vec3(0.24, 0.2, 0.135), smoothstep(0.3, 0.7, warp.b.mul(0.6).add(fine.r.mul(0.4)))).mul(clamp(detail, 0.6, 1.4));
+          const sand = mix(vec3(0.42, 0.392, 0.325), vec3(0.24, 0.21, 0.155), smoothstep(0.3, 0.7, warp.b.mul(0.6).add(fine.r.mul(0.4)))).mul(clamp(detail, 0.6, 1.4));
           color.assign(mix(color, sand, tuft.y.mul(single).mul(over.oneMinus())));
           swell.assign(vec2(fine.r.sub(0.5), fine.g.sub(0.5)).mul(strength).mul(0.8));
         });
 
-        // the sand of Fanø is greyer than the aerial photo and the scan show it
+        // the sand of Fanø is paler and greyer than the aerial photo and the scan show it, most of all where it is dry
         const beach = ctx.areaId === 'fanoe' ? step(42.5, cover.x).mul(step(cover.x, 45.5)).toVar() : float(0);
-        color.mulAssign(mix(vec3(1), vec3(0.83, 0.88, 0.96), beach));
+        color.mulAssign(mix(vec3(1), mix(vec3(1.05, 1.22, 1.42), vec3(0.95, 1.02, 1.1), smoothstep(44.4, 44.6, cover.x)), beach));
         // the dry beach is trodden, and cars drive on it
         If(ctx.areaId === 'fanoe' ? beach.greaterThan(0.5).and(distance.lessThan(260)) : step(1, 0).greaterThan(0.5), () => {
           const dry = smoothstep(1.0, 1.5, vHeight).toVar();

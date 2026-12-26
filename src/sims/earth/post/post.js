@@ -124,7 +124,8 @@ export function createPost(ctx) {
       const dir = ray.div(scale).toVar();
       const distance = select(isSky, float(1e9), cam.linear(depth).mul(scale)).toVar();
       const noise = temporalNoise(env).toVar();
-      const color = colorNode.sample(uv).rgb.toVar();
+      const pixel = colorNode.sample(uv).toVar();
+      const color = pixel.rgb.toVar();
       const mu = dot(dir, atmosphere.basis.up).toVar();
       const info = { dir, distance, isSky, uv, noise, mu, depth };
 
@@ -187,7 +188,7 @@ export function createPost(ctx) {
         const rods = float(1).sub(smoothstep(Math.log2(6e-6), Math.log2(1e-3), log2(max(seen, 1e-6).div(env.exposure)))).mul(smoothstep(...NIGHT_VISION, env.exposure)).mul(0.8);
         color.assign(mix(color, seen.mul(vec3(0.6, 0.94, 1.7)), rods));
       });
-      return vec4(min(max(color, 0), 6e4), 1);
+      return vec4(min(max(color, 0), 6e4), select(isSky, float(1), pixel.a)); // alpha: flora/nodes.js, crisp()
     })();
   }
   let compositePass = null;

@@ -75,7 +75,7 @@ function frame(batch, piece, ox, oz, flags) {
 const PROFILE = [[0.5, 0], [0.54, 0.3], [0.5, 0.68], [0.43, 0.9], [0.26, 1], [0, 1.03], [-0.26, 1], [-0.43, 0.9], [-0.5, 0.68], [-0.54, 0.3], [-0.5, 0]];
 const SIMPLE = [[0.5, 0], [0.5, 0.72], [0.3, 1], [-0.3, 1], [-0.5, 0.72], [-0.5, 0]];
 /** Sprays of leaves per square metre of a hedge close by. */
-const SPRAYS = 30;
+const SPRAYS = 34;
 
 const hedgeWidth = (piece) => min(1.5, 0.34 + 0.34 * piece.height) * (0.85 + piece.seed * 0.3);
 
@@ -219,7 +219,7 @@ function sprays(batch, f, piece, { along, normals, run, point, slant, extra, spa
     if (y0 < 0.02) continue;
     // young shoots above the cut, only seen close by: they break the straight outline
     const shoot = ny > 0.3 && random() < 0.3;
-    const size = shoot ? 0.24 + random() * 0.2 : 0.13 + random() * 0.13;
+    const size = shoot ? 0.16 + random() * 0.16 : 0.09 + random() * 0.09;
     // the stem's direction: outwards and up, in all directions along the hedge
     let us = (random() * 1.6 - 0.8) * (shoot ? 0.5 : 1);
     let uy = 0.3 + ny * 0.6 + random() * 0.4 + (shoot ? 0.6 : 0);

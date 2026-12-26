@@ -49,17 +49,23 @@ export function createTaa({ renderer, cam, depthNode, colorNode }) {
     const m1 = vec3(0).toVar();
     const m2 = vec3(0).toVar();
     const current = vec3(0).toVar();
+    /** 0 … 1 leaves and grass nearby, whose own motion the history does not know */
+    const plant = float(0).toVar();
     for (let y = -1; y <= 1; y++) {
       for (let x = -1; x <= 1; x++) {
-        const c = toYCoCg(squash(max(colorNode.sample(uv.add(vec2(x, y).mul(u.texel))).rgb, 0))).toVar();
-        if (!x && !y) current.assign(c);
+        const pixel = colorNode.sample(uv.add(vec2(x, y).mul(u.texel))).toVar();
+        const c = toYCoCg(squash(max(pixel.rgb, 0))).toVar();
+        if (!x && !y) {
+          current.assign(c);
+          plant.assign(saturate(float(1).sub(pixel.a)));
+        }
         m1.addAssign(c);
         m2.addAssign(c.mul(c));
       }
     }
     const mean = m1.div(9);
     const sigma = max(m2.div(9).sub(mean.mul(mean)), 0).sqrt();
-    const spread = mix(float(1.35), float(0.8), saturate(motion.div(20)));
+    const spread = mix(mix(float(1.35), float(0.8), saturate(motion.div(20))), float(0.9), plant);
 
     // Catmull–Rom in five taps keeps the history sharp
     const pos = prevUv.div(u.texel);
@@ -87,7 +93,7 @@ export function createTaa({ renderer, cam, depthNode, colorNode }) {
     const over = max(unit.x, max(unit.y, unit.z));
     const clipped = select(over.greaterThan(1), mean.add(offset.div(over)), old);
     const onScreen = prevUv.greaterThan(0).all().and(prevUv.lessThan(1).all());
-    const weight = select(onScreen.and(u.valid.greaterThan(0.5)), clamp(float(0.055).add(motion.mul(0.004)), 0.055, 0.2), float(1));
+    const weight = select(onScreen.and(u.valid.greaterThan(0.5)), mix(clamp(float(0.055).add(motion.mul(0.004)), 0.055, 0.2), float(0.4), plant), float(1));
     return vec4(expand(toRgb(mix(clipped, current, weight))), 1);
   })());
 

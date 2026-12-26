@@ -295,26 +295,27 @@ export function createImpostors(ctx, tables, wind) {
       const leaf = smoothstep(0.1, 0.45, leafy).toVar();
       const petal = saturate(leafy.sub(0.55).mul(2.4)).toVar();
       const mixed = temporalNoise(env, 4);
-      const detail = a.r.mul(2);
+      const detail = pow(a.r.mul(2), 1.35);
       const upwards = s.point.y.mul(0.5).add(0.5).toVar();
       const foliage = mix(vEarly.rgb, vLate.rgb, mixed).toVar();
       const wood = mix(vBark.rgb, vBarkLow.rgb, smoothstep(vBark.w.mul(1.25), vBark.w.mul(0.75), upwards)).toVar();
       // the bark of twigs is darker and redder than that of the trunk
       wood.mulAssign(mix(vec3(1), vec3(0.94, 0.9, 0.9), saturate(leafy.mul(13))));
       const color = mix(wood, foliage, leaf).mul(detail).toVar();
+      color.assign(mix(color, mix(vec3(luminance(color)), color, 0.8), leaf)); // as in materials.js
       color.assign(mix(color, petals.element(int(vLook.w.add(0.5))).xyz.mul(0.9), petal));
       const n = s.normal;
       const normal = normalize(vec3(n.x.mul(vTurn.x).add(n.z.mul(vTurn.y)), n.y, n.z.mul(vTurn.x).sub(n.x.mul(vTurn.y)))).toVar();
       const deep = mix(float(1), smoothstep(-0.1, 0.95, upwards).mul(0.75).add(0.25), vLook.z).toVar();
       surface.normal.assign(normal);
       surface.outward.assign(normal);
-      surface.sky.assign(a.b.mul(deep).mul(0.88));
+      surface.sky.assign(pow(a.b, 1.35).mul(deep).mul(0.98));
       surface.leafy.assign(leaf);
       // direct light inside the crown and under the neighbours; the shadow maps do not resolve it out here
-      const depth = pow(a.b, 0.8);
+      const depth = pow(a.b, 1.3).mul(1.12);
       surface.sun.assign(depth.mul(mix(float(1), smoothstep(0.1, 0.9, upwards), vLook.z.mul(0.85))).mul(1.05));
       surface.gloss.assign(leaf.mul(0.25));
-      surface.through.assign(color.mul(vec3(1.08, 1.04, 0.52)).add(vec3(0.002, 0.005, 0)).mul(vEarly.w).mul(0.7).mul(leaf));
+      surface.through.assign(color.mul(vec3(1.02, 1.16, 0.38)).add(vec3(0.001, 0.005, 0)).mul(vEarly.w).mul(0.7).mul(leaf));
       color.mulAssign(mix(float(1), mix(float(0.7), float(0.74), leaf), env.wetness));
       const amount = saturate(env.snow.mul(9)).toVar();
       const cover = smoothstep(float(0.95).sub(amount.mul(0.85)), float(1.25).sub(amount.mul(0.5)), normal.y.mul(0.8).add(detail.mul(0.2))).mul(step(0.0001, amount));

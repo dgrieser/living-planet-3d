@@ -64,7 +64,7 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
    */
   function cardMaterial(ring) {
     const range = uniform(new THREE.Vector4(...ring.range)).setGroup(renderGroup);
-    const material = new PlantMaterial(ctx, `cover ${ring.name}`);
+    const material = new PlantMaterial(ctx, `cover ${ring.name}`, 0.5);
     material.side = THREE.DoubleSide;
     material.shadowNormalNode = vec3(0, 3, 0);
     material.positionNode = Fn(() => {
@@ -129,7 +129,7 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
           const mirrored = select(vary.greaterThan(0.5), corner.x, corner.x.negate()).mul(0.985).add(0.5);
           vUv.assign(vec4(c0.x.add(mirrored.mul(c0.z)), c0.y.add(float(1).sub(y.mul(0.985)).sub(0.004).mul(c0.w)), c1.w, s0.w));
           const photo = terrain.window.photo(xz, float(2));
-          vTint.assign(vec4(tint(o.cover.x, o.cover.y, photo).mul(vary.mul(0.22).add(0.9)), y));
+          vTint.assign(vec4(tint(o.cover.x, o.cover.y, photo, o.p).mul(vary.mul(0.22).add(0.9)), y));
           vMean.assign(vec4(c2.rgb, r));
           vKind.assign(vec2(c2.w, habit.z));
           vNormal.assign(vec4(n, plantHeight));
@@ -154,12 +154,14 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
       const green = saturate(a.g.sub(max(a.r, a.b)).mul(30));
       a.rgb.assign(mix(a.rgb, a.rgb.mul(vec3(1.14, 0.9, 1.15)).add(vec3(0.005, 0.003, 0.005)), green));
       // dead bracken is rust-brown, and rain darkens it
-      a.rgb.mulAssign(mix(vec3(1), mix(vec3(0.5, 0.4, 0.37), vec3(0.32, 0.245, 0.22), env.wetness), vKind.x));
+      a.rgb.mulAssign(mix(vec3(1), mix(vec3(0.4, 0.38, 0.4), vec3(0.27, 0.235, 0.23), env.wetness), vKind.x));
       const n = texture(set.normal, uv).depth(layer).level(level).toVar();
       const ratio = a.rgb.div(max(vMean.rgb, vec3(0.01))).toVar();
       // plants of the ground's own colour keep the light and dark of their picture and part of its hues
       const light = max(luminance(ratio), 0.05).toVar();
       const color = mix(vTint.rgb.mul(mix(vec3(light), ratio, 0.55)).mul(1.3), a.rgb, vUv.w).toVar();
+      // scanned fronds and herbs are more colourful than a stand of them in the shade
+      color.assign(mix(color, mix(vec3(luminance(color)), color, 0.78).mul(0.88), green.mul(vUv.w)));
       const y = vTint.w;
       const view = normalize(cameraPosition.sub(positionWorld)).toVar();
       const up = normalize(vNormal.xyz).toVar();
@@ -195,7 +197,7 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
   /** Single blades around the feet of the camera. */
   function bladeMaterial(ring) {
     const range = uniform(new THREE.Vector2(...ring.range)).setGroup(renderGroup);
-    const material = new PlantMaterial(ctx, 'cover blades');
+    const material = new PlantMaterial(ctx, 'cover blades', 0.7);
     material.side = THREE.DoubleSide;
     material.shadowNormalNode = vec3(0, 3, 0);
     material.positionNode = Fn(() => {
@@ -240,9 +242,9 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
           out.assign(ground.add(spine).add(side.mul(corner.x.mul(width))).sub(vec3(0, 0.008, 0)));
           const n = terrain.window.normal(xz).xyz.toVar();
           const photo = terrain.window.photo(xz, float(2));
-          const base = tint(o.cover.x, o.cover.y, photo).toVar();
+          const base = tint(o.cover.x, o.cover.y, photo, o.p).toVar();
           // some blades are dry, the young ones are lighter
-          const dry = step(mix(float(0.86), float(0.66), habit.z), fract(q.mul(17.3))).mul(0.75);
+          const dry = step(mix(float(0.86), float(0.78), habit.z), fract(q.mul(17.3))).mul(0.75);
           vTint.assign(vec4(mix(base.mul(s.mul(0.5).add(1.05)), vec3(0.27, 0.22, 0.11), dry), y));
           vNormal.assign(vec4(n, tall));
           vKind.assign(vec2(0, habit.z));
