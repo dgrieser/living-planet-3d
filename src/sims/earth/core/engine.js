@@ -13,6 +13,7 @@ import { createEnv } from './env.js';
 import { createFrame } from './frame.js';
 import { tierOf } from './quality.js';
 import { createAtmosphere } from '../sky/atmosphere.js';
+import { createEnclosure } from '../sky/enclosure.js';
 import { createEnvironment } from '../sky/environment.js';
 import { createSunLight } from '../sky/shadows.js';
 import { createLight } from '../sky/light.js';
@@ -60,10 +61,10 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
   const ctx = { renderer, scene, world, camera, env, frame, quality, state, view, area, areaId, container };
   ctx.atmosphere = createAtmosphere(ctx);
   ctx.light = createLight(ctx);
-  scene.environmentIntensity = 1.45; // real skies are never as clean as the model: haze and thin cloud fill the shadows
   const sun = createSunLight(ctx);
   scene.add(sun.light, sun.light.target);
   ctx.shadow = sun.shadow;
+  ctx.enclosure = sun.shadow.enclosure = createEnclosure(ctx);
   ctx.environment = createEnvironment(ctx);
   [ctx.sources, ctx.materials] = await Promise.all([createSources(areaId), createMaterials(ctx)]);
   ctx.surfaces = createSurfaces(ctx);
@@ -94,6 +95,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
   let last = 0;
   let size = { width: 0, height: 0 };
   const up = new THREE.Vector3();
+  const forward = new THREE.Vector3();
   const stats = { cpu: 0, frame: 0, fps: 0 };
   let failures = 0;
 
@@ -120,6 +122,21 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     tick.lon = e.lon;
     tick.lat = e.lat;
     return e.h;
+  }
+
+  /** Share of woodland around the eye when it is below the crowns, 0 … 1. */
+  let wooded = 0;
+  function lookForTrees(eye, agl) {
+    if (frames % 8 && !cut) return;
+    wooded = 0;
+    if (agl > 14) return;
+    for (let k = 0; k < 9; k++) {
+      const r = k ? 14 : 0;
+      const cls = ctx.terrain.coverAt(eye.x + Math.cos(k * 0.785) * r, eye.z + Math.sin(k * 0.785) * r);
+      if (cls === 31) wooded += 1 / 9;
+      else if (cls === 30 || cls === 32) wooded += (0.3 + 0.7 * env.leaves.value) / 9;
+    }
+    wooded *= 1 - THREE.MathUtils.smoothstep(agl, 7, 14);
   }
 
   function step(now, forcedDt) {
@@ -180,7 +197,10 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     wo.set(m(wo.x + env.wind.value.x * dt * state.timeScale), m(wo.y + env.wind.value.y * dt * state.timeScale));
 
     const spaceBlend = THREE.MathUtils.smoothstep(height, 60000, 400000);
-    tick.light = ctx.light.update({ date: state.date, eye, height: Math.max(0, groundHeight), spaceBlend, dt: cut ? 10 : dt, ev: state.ev });
+    lookForTrees(eye, tick.agl);
+    tick.light = ctx.light.update({ date: state.date, eye, height: Math.max(0, groundHeight), spaceBlend, wooded, dt: cut ? 10 : dt, ev: state.ev });
+    // real skies are never as clean as the model: haze and thin cloud fill the shadows
+    scene.environmentIntensity = 1.12 * tick.light.fill;
     const light = sun.light;
     light.color.copy(env.lightColor.value);
     light.intensity = 1;
@@ -190,6 +210,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     sun.shadow.anchor.copy(anchor);
     sun.shadow.distance = THREE.MathUtils.clamp(tick.agl * 7, 420, 14000);
     sun.shadow.nearSplit = THREE.MathUtils.clamp(tick.agl * 0.9, 18, 1500);
+    sun.shadow.agl = tick.agl;
 
     up.copy(eye).sub(center);
     ctx.atmosphere.update({ cameraFromCenter: up, height, groundRadius: up.length() - height });
@@ -201,6 +222,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     ctx.lamps.update(tick);
     ctx.terrain.update({ eye, anchor, camera, focal, center, shadowDistance: sun.shadow.distance * 1.6 });
     for (const mod of modules) attempt(mod, 'update', tick);
+    ctx.enclosure.update({ eye, anchor, forward: forward.set(0, 0, -1).applyQuaternion(camera.quaternion), agl: tick.agl, ground: eye.y - tick.agl });
 
     // draw with the sub-pixel shift, resolve without it
     const jitter = ctx.post.taa.jitter();
@@ -252,6 +274,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
       ctx.materials.dispose();
       ctx.surfaces.dispose();
       ctx.lamps.dispose();
+      ctx.enclosure.dispose();
       ctx.post.dispose();
       ctx.environment.dispose();
       ctx.atmosphere.dispose();

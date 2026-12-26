@@ -17,7 +17,9 @@ const NIGHT_KLUX = { luebbecke: 0.000016, fanoe: 0.000007 };
 const STRAY = 0.035;
 /** no camera opens further than this */
 const MAX_EXPOSURE = 5000;
-const SUN_COLOR = [1.03, 1, 0.96];
+/** warmer than it is measured, as pictures show it next to the blue shade; low down the air sees to that */
+const SUN_COLOR = [1.08, 1, 0.88];
+const LOW_SUN_COLOR = [1.02, 1, 0.97];
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
@@ -67,9 +69,9 @@ export function createLight(ctx) {
     /** The sky as drawn is `ratio` times as bright as the formula below has it, which said `at`. */
     correct(ratio, at) { Object.assign(measured, { ratio: Math.min(6, Math.max(0.25, ratio)), at }); },
     /**
-     * @param {{ date: Date, eye: THREE.Vector3 (area frame), height: number, spaceBlend: number, dt: number }} s
+     * @param {{ date: Date, eye: THREE.Vector3 (area frame), height: number, spaceBlend: number, wooded: number (0 … 1 below the crowns of trees), dt: number }} s
      */
-    update({ date, eye, height, spaceBlend, dt, ev = 0 }) {
+    update({ date, eye, height, spaceBlend, wooded = 0, dt, ev = 0 }) {
       const matrix = eqjToEcefMatrix(date);
       const s = bodyEcef('sun', date, matrix);
       const m = bodyEcef('moon', date, matrix);
@@ -113,7 +115,11 @@ export function createLight(ctx) {
       // what was measured under another sky says little about this one
       const same = measured.at > 0 ? Math.exp(-2 * Math.max(0, Math.abs(Math.log((estimate + 1e-9) / (measured.at + 1e-9))) - 0.2)) : 0;
       gain += (1 + (measured.ratio - 1) * same - gain) * (1 - Math.exp(-dt / 0.7));
-      const eSky = estimate * mix(1, gain, smooth(-6, -3, sun.altitude) * (1 - spaceBlend));
+      const drawnSky = estimate * mix(1, gain, smooth(-6, -3, sun.altitude) * (1 - spaceBlend));
+      // The clouds are drawn brighter than thin ones are, so that they stand out from the blue. As long as the Sun shines, its shadows
+      // must not drown in their light: most of what they add does not count.
+      const full = estimate * 1.15;
+      const eSky = drawnSky > full ? mix(full + (drawnSky - full) * 0.25, drawnSky, smooth(0.45, 0.85, overcast)) : drawnSky;
       const eMoon = moonE0 * moon.transmittance[1] * Math.max(0, muMoon) * direct;
       env.night.value = 1 - smooth(-5, 0.5, sun.altitude - overcast * 2);
       // in the shadow of a cloud the camera opens a little, as a photographer's does
@@ -124,9 +130,10 @@ export function createLight(ctx) {
       // a low Sun lights the sky around it and everything upright far more than the level ground measured here
       const lowSun = smooth(-7, -1, sun.altitude) * (1 - smooth(8, 26, sun.altitude)) * (1 - smooth(0.6, 1, overcast));
       // overcast days look dull, fresh snow needs a shorter exposure, a moonlit night stays deep blue
-      const dull = (1 - (0.52 + 0.08 * smooth(0.2, 3, env.rain.value)) * smooth(0.7, 1, overcast) * (1 - env.night.value)) * (1 - 0.3 * smooth(0.004, 0.05, env.snow.value)) * (1 - 0.3 * smooth(0.00001, 0.0001, eMoon) * env.night.value);
+      const dull = (1 - (0.36 + 0.16 * smooth(0.2, 3, env.rain.value)) * smooth(0.7, 1, overcast) * (1 - env.night.value)) * (1 - 0.3 * smooth(0.004, 0.05, env.snow.value)) * (1 - 0.3 * smooth(0.00001, 0.0001, eMoon) * env.night.value);
       const blueHour = smooth(-0.5, -4, sun.altitude) * smooth(-13, -8, sun.altitude);
-      const target = Math.log(mix(Math.min(MAX_EXPOSURE, exposureFor(total) * dull * (1 - 0.52 * lowSun) * (1 - 0.4 * blueHour * (1 - 0.7 * overcast))), exposureFor(100) * 0.9, spaceBlend)) + ev * Math.LN2;
+      // … and below trees the aperture opens
+      const target = Math.log(mix(Math.min(MAX_EXPOSURE, exposureFor(total) * dull * (1 + 1.1 * wooded * (1 - env.night.value)) * (1 - 0.38 * lowSun) * (1 - 0.4 * blueHour * (1 - 0.7 * overcast))), exposureFor(100) * 0.9, spaceBlend)) + ev * Math.LN2;
       adapted = adapted && dt < 1 ? adapted + (target - adapted) * (1 - Math.exp(-dt / 0.7)) : target;
       const exposure = Math.exp(adapted);
 
@@ -144,14 +151,16 @@ export function createLight(ctx) {
       env.lightDir.value.copy(body.dir);
       const t = body.transmittance;
       const k = e0 * direct * exposure;
-      env.lightColor.value.setRGB(t[0] * k * SUN_COLOR[0], t[1] * k * SUN_COLOR[1], t[2] * k * SUN_COLOR[2]);
+      const high = smooth(8, 32, body.altitude);
+      const hue = SUN_COLOR.map((c, i) => mix(LOW_SUN_COLOR[i], c, high));
+      env.lightColor.value.setRGB(t[0] * k * hue[0], t[1] * k * hue[1], t[2] * k * hue[2]);
       // hue of the sky light: blue under a clear sky, grey when overcast, dim at night
       const low = 1 - smooth(-3, 12, sun.altitude);
       const grey = smooth(0.3, 0.95, overcast);
       // clouds throw the towns' light back
       const ek = (eSky + night * (1 + overcast * 2.5)) * exposure;
       env.skyIrradiance.value.setRGB(ek * mix(0.72 + low * 0.1, 0.96, grey), ek * mix(0.98 - low * 0.02, 1, grey), ek * mix(1.5, 1.08, grey));
-      return { eSun, eSky, eMoon, total: eSun + eSky + eMoon + night, /** the clouds' mean dimming contained in lightColor */ direct };
+      return { eSun, eSky, eMoon, total: eSun + eSky + eMoon + night, /** the clouds' mean dimming contained in lightColor */ direct, /** share of the light of the drawn sky that counts */ fill: eSky / Math.max(drawnSky, 1e-12) };
     },
   };
 }

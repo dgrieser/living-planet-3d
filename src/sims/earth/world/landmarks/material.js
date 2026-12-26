@@ -139,7 +139,7 @@ export function createLandmarkMaterial(ctx, sheet = null) {
   material.colorNode = shade.element(0).xyz;
   material.normalNode = normalize(cameraViewMatrix.mul(vec4(shade.element(1).xyz, 0)).xyz);
   material.roughnessNode = shade.element(0).w;
-  material.aoNode = shade.element(1).w;
+  material.aoNode = shade.element(1).w.mul(ctx.enclosure.at());
   material.metalnessNode = shade.element(2).w;
   material.receivedShadowNode = (shadow) => shadow.mul(shade.element(3).x);
   material.emissiveNode = shade.element(2).xyz;

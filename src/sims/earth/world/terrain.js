@@ -495,7 +495,7 @@ export function createTerrain(ctx, sources) {
       const w = lookup(xz, 0);
       const e = w.load(1).toVar();
       const s = sampleSurface(max(e.x, 0), uvOf(e, w.uv)).toVar();
-      return select(e.x.greaterThanEqual(0), vec4(unpackNormal(s), s.z.mul(63.75)), vec4(0, 1, 0, 0));
+      return select(w.inside.and(e.x.greaterThanEqual(0)), vec4(unpackNormal(s), s.z.mul(63.75)), vec4(0, 1, 0, 0));
     }),
     /** Linear photo colour. */
     photo: Fn(([xz, level]) => {

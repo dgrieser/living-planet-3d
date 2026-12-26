@@ -56,7 +56,12 @@ terrain, materials, surfaces, lamps, post, modules, stats, cut(), add()`.
   (rain, puddles, snow), `noiseAt(p, size)`, `dither(salt)`.
 - `ctx.lamps.set(name, [{ x, y, z, color, kcd }])` – artificial light: every lit material is lit by the lamps near it at night.
 - `ctx.shadow` – cascades: `distance`, `nearSplit`. `castShadow = true` as usual. Casters that should only appear in the shadow maps:
-  `mesh.layers.set(SHADOW_LAYER)` (`sky/shadows.js`). Far cascades redraw every few frames.
+  `mesh.layers.set(SHADOW_LAYER)` (`sky/shadows.js`). Far cascades redraw every few frames. A place takes its shadow from the finest cascade
+  that contains it, and from above the slices start where the view first meets the ground. Posts thinner than a texel lose their shadow:
+  street furniture is widened by `shadowTexel(size)` in `castShadowPositionNode`.
+- `ctx.enclosure.at(position, normal)` – share of the sky light that reaches a place between houses and trees (`sky/enclosure.js`): the scene
+  drawn from straight above as heights, the horizon found in 3 sectors. Multiply it into `aoNode`. The ground reads it per vertex, because its
+  material already uses the 16 textures WebGPU allows for fragments. Off on `low` and more than 900 m above the ground.
 - `ctx.post.addLayer({ order, before(renderer), sky(info), apply(color, info) })` – hooks into the composite pass.
 - `ctx.environment.addLayer((dir, color) => color)` – what the ambient light sees (clouds); `ground` = colour of the ground bounce.
 - `ctx.state` – `date` (Date), `ev` (exposure compensation), `hero` (camera near the area), `fast` (load without frame budget; captures).
@@ -86,7 +91,12 @@ texture must divide it. Three times a second the shadow map is read at the camer
 - By day the picture is graded like that of a camera (`grade.daylight` in `post/post.js`): steeper contrast, a lift, and a local exposure that
   opens shaded places from the blurred picture of the bloom. The lights are stretched up to white, the white balance is a little cooler, and the
   blue of sky and sea is lighter and stronger, as cameras show it: the values were set by the skies of a dozen photos of Fanø. The last three
-  fade out with a low sun, the blue also from 300 m to 4 km above the ground. None of it applies at night or from space.
+  fade out with a low sun, the blue also from 300 m to 4 km above the ground. `hold` darkens bright surroundings more than the local exposure
+  does, so that the sky beside the Sun keeps its blue and its clouds; it ends 2.5 km above the ground. None of it applies at night or from space.
+- Sun against sky decides whether a picture has shadows at all. On level ground (July, Sun 47° high) it is
+  4.4 : 1 under a clear sky and 3.4 : 1 under a veil. The drawn clouds are brighter than real thin ones, so most of what they
+  add to the sky light does not count while the Sun shines: `fill` from `sky/light.js` scales `scene.environmentIntensity`. Below the crowns of
+  a wood the exposure opens (`wooded`).
 
 ### Houses (`world/houses/`)
 

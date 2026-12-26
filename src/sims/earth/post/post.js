@@ -241,12 +241,14 @@ export function createPost(ctx) {
     bloom: uniform(0.045), contrast: uniform(1.32), saturation: uniform(1.26), vignette: uniform(0.16), sharpen: uniform(0.35),
     /** how far bright and dark parts of the picture are brought together (local exposure), and the lift of the whole (EV) */
     local: uniform(0), lift: uniform(0),
+    /** how much more than that the bright parts are held back, so that a sky around the Sun keeps its blue and its clouds */
+    hold: uniform(0),
     fade: uniform(1), // 0 black … 1 picture, for cuts
     balance: uniform(new THREE.Vector3(1, 1, 1)), // white balance, set in render()
     /** stretch of the lights up to white, and how much stronger and lighter a camera shows the blue of sky and sea */
     white: uniform(0), blue: uniform(0),
     /** what sunlight adds: deep shadows and bright walls, like the picture of a camera */
-    daylight: { contrast: 0.55, saturation: -0.14, local: 0.14, lift: 0.82, white: 0.4, blue: 0.55, cool: 0.045 },
+    daylight: { contrast: 0.5, saturation: -0.2, local: 0.2, hold: 0.28, lift: 0.84, white: 0.4, blue: 0.55, cool: 0.02 },
   };
   const picture = texture(composite.texture);
   const bloomNode = texture(upTargets[0].texture);
@@ -291,7 +293,8 @@ export function createPost(ctx) {
     c.assign(clamp(c.add(c.mul(4).sub(n).sub(w).sub(e).sub(t).mul(grade.sharpen.mul(0.5))), lo, hi));
     c.assign(mix(c, bloomNode.sample(uv).rgb.div(LEVELS * 0.62), grade.bloom));
     const around = log2(max(luminance(broadNode.sample(uv).rgb).div(BROAD), 1e-4)).toVar();
-    c.mulAssign(exp2(clamp(float(-2.2).sub(around).mul(grade.local), -1.1, 1.1).add(grade.lift)));
+    const off = float(-2.2).sub(around).toVar();
+    c.mulAssign(exp2(clamp(off.mul(grade.local).add(min(off.add(1.6), 0).mul(grade.hold)), -1.8, 1.1).add(grade.lift)));
     const q = uv.sub(0.5);
     c.mulAssign(float(1).sub(dot(q, q).mul(grade.vignette).mul(2)));
     const display = toSrgb(saturate(agx(c.mul(grade.balance)))).toVar();
@@ -359,18 +362,23 @@ export function createPost(ctx) {
       const closed = THREE.MathUtils.smoothstep(1 - (1 - low) * (1 - mid * 0.85), 0.55, 0.95);
       const open = 1 - closed;
       // strong contrast suits daylight; at night it would swallow what the lamps leave in the dark
-      const lit = THREE.MathUtils.smoothstep(sun, 0, 0.2) * (1 - THREE.MathUtils.smoothstep(env.cameraHeight.value, 60000, 400000));
+      const day = THREE.MathUtils.smoothstep(sun, 0, 0.2);
+      const space = THREE.MathUtils.smoothstep(env.cameraHeight.value, 60000, 400000);
+      const lit = day * (1 - space);
+      // what holds a bright sky back near the ground only dulls the land seen from high above
+      const near = 1 - THREE.MathUtils.smoothstep(env.cameraHeight.value, 400, 2500);
       const d = grade.daylight;
-      grade.contrast.value = 1.32 - 0.2 * env.night.value + d.contrast * lit;
-      grade.saturation.value = 1.26 + d.saturation * lit;
+      grade.contrast.value = 1.32 - 0.2 * env.night.value + d.contrast * lit * (1 - 0.5 * closed) + 0.12 * day * space;
+      grade.saturation.value = 1.26 + d.saturation * lit * (0.55 + 0.45 * near);
       grade.local.value = d.local * lit;
-      grade.lift.value = d.lift * lit;
+      grade.hold.value = d.hold * lit * near;
+      grade.lift.value = d.lift * lit + 0.55 * day * space; // clouds in full sunlight are white from out there
       // a low sun keeps its warm light, and from high above the blue would lie on the land as well, with the haze
       const noon = lit * THREE.MathUtils.smoothstep(sun, 0.1, 0.45);
       grade.white.value = d.white * noon;
       grade.blue.value = d.blue * noon * (1 - THREE.MathUtils.smoothstep(env.cameraHeight.value, 300, 4000));
       const cool = d.cool * noon;
-      grade.balance.value.set(1 - cool * 0.6 - (0.07 * dusk + 0.13 * deep) * open - 0.05 * deep * closed, 1 + (0.1 * dusk + 0.045 * deep) * open, 1 + cool + (0.04 * deep - 0.07 * dusk) * open + 0.09 * deep * closed);
+      grade.balance.value.set(1 - cool * 0.6 - (0.09 * dusk + 0.34 * deep) * open - 0.08 * deep * closed, 1 + (0.1 * dusk + 0.09 * deep) * open, 1 + cool + (0.04 * deep - 0.07 * dusk) * open + 0.09 * deep * closed);
       compositePass ??= createPass('composite', buildComposite());
       steps.value = quality.aerialSteps;
       aoOn.value = quality.ao ? 1 : 0;

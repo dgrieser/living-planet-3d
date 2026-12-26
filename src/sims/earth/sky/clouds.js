@@ -212,8 +212,8 @@ export async function create(ctx) {
       return saturate(body).toVar();
     };
   };
-  /** … and its optical depth: thin at the rim, thick in the middle of a cell */
-  const midDepth = (body) => body.mul(body.mul(0.75).add(0.25)).mul(mix(float(4), float(MID_DEPTH), smoothstep(0.5, 1, u.cover.y)));
+  /** … and its optical depth: thin at the rim, thick in the middle of a cell. The few flakes of an almost empty layer are wisps, not scraps of paper. */
+  const midDepth = (body) => body.mul(body.mul(0.75).add(0.25)).mul(mix(float(4), float(MID_DEPTH), smoothstep(0.5, 1, u.cover.y))).mul(smoothstep(0.03, 0.32, u.cover.y));
 
   // --- rays ---------------------------------------------------------------------------------------------------------------
 
@@ -481,18 +481,22 @@ export async function create(ctx) {
         const b = highTex.sample(q.div(CIRRUS_TILE / 3).add(vec2(0.31, 0.62))).level(log2(max(foot.div(CIRRUS_TILE / 3072), 1))).toVar();
         const e = highTex.sample(q.div(CIRRUS_TILE / 9).add(vec2(0.73, 0.12))).level(log2(max(foot.div(CIRRUS_TILE / 9216), 1))).toVar();
         const c = u.cover.z;
-        const broad = highTex.sample(q.div(WRAP / 1.0).add(0.23)).level(0).b;
-        const bias = broad.sub(1).add(c.mul(1.1)).add(smoothstep(0.6, 1, c).mul(0.35)).toVar();
+        // banks some 10 km wide with thinner places between them, where the blue shows
+        const banks = highTex.sample(q.div(WRAP / 4).add(vec2(0.61, 0.17))).level(0).b;
+        const broad = highTex.sample(q.div(WRAP / 1.0).add(0.23)).level(0).b.add(banks.sub(0.5).mul(0.75)).toVar();
+        const bias = broad.sub(1).add(c.mul(1.1)).add(smoothstep(0.6, 1, c).mul(0.04)).toVar();
         const strands = a.r.mul(b.r.mul(1.1).add(0.45)).mul(e.r.mul(0.8).add(0.65)).add(a.a.mul(b.a).mul(0.25));
-        const veil = smoothstep(0.55, 1.15, c.add(bias.mul(0.4))).mul(0.32).mul(b.a.mul(0.4).add(0.8));
-        const depth = strands.mul(smoothstep(-0.12, 0.62, bias)).mul(1.15).add(veil).toVar();
+        const veil = smoothstep(0.55, 1.25, c.add(bias.sub(0.35).mul(0.75))).mul(0.24).mul(b.a.mul(0.7).add(0.65));
+        const depth = strands.mul(strands.mul(0.9).add(0.45)).mul(smoothstep(-0.12, 0.62, bias)).mul(1.3).add(veil).toVar();
         const slant = min(float(1).div(max(abs(mu), 0.1)), 6);
-        const opacity = float(1).sub(exp(depth.mul(slant.mul(0.55).add(0.45)).negate())).mul(smoothstep(0, 1500, t)).mul(smoothstep(380000, 150000, t)).toVar();
+        const opacity = float(1).sub(exp(depth.mul(slant.mul(0.55).add(0.45)).negate())).mul(smoothstep(0, 1500, t)).mul(smoothstep(380000, 290000, t)).toVar();
         // ice crystals: strong forward scattering and the faint 22° halo in an even veil
         const angle = acos(clamp(cosLight, -1, 1)).mul(180 / Math.PI).toVar();
         const halo = smoothstep(21.2, 22.3, angle).mul(exp(max(angle.sub(22.3), 0).mul(-0.32))).mul(veil).mul(0.55);
         const direct = hg(cosLight, 0.78).mul(0.62).add(hg(cosLight, 0.2).mul(0.7)).add(0.075).add(halo).mul(exp(depth.mul(-0.35)));
-        const lit = lightAt(height, muLightAt(t)).mul(direct).add(env.skyIrradiance.div(Math.PI).mul(0.55)).add(u.bounce.mul(0.3));
+        const lit = lightAt(height, muLightAt(t)).mul(direct).add(env.skyIrradiance.div(Math.PI).mul(0.55)).add(u.bounce.mul(0.3)).toVar();
+        // yellow light from the sun and blue from the sky would add up to violet: by day ice is white
+        lit.assign(mix(lit, vec3(0.985, 1, 1.03).mul(dot(lit, vec3(...LUMA))), smoothstep(0.12, 0.45, env.lightDir.y).mul(0.8)));
         over(lit.mul(opacity), opacity, t);
       });
     };

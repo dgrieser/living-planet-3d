@@ -102,6 +102,9 @@ export async function create(ctx) {
       // some of the small steps between two surfaces look into the ground: nobody can see them from there
       const toEye = cameraPosition.sub(position);
       flat.assign(select(abs(flat.y).lessThan(0.5).and(dot(flat, toEye).lessThan(0)), flat.negate(), flat));
+      // where the road follows the ground, the ground knows its slope better than the rounded corners of the triangles do
+      const land = ctx.terrain.window.normal(position.xz).xyz.toVar();
+      flat.assign(normalize(mix(flat, land, smoothstep(0.9965, 0.999, dot(flat, land)))));
       const random = kit.dither(5).toVar();
       const a = lookA.element(mat).toVar();
       const b = lookB.element(mat).toVar();
@@ -194,7 +197,7 @@ export async function create(ctx) {
       const keepSnow = a.z.toVar();
       const puddles = a.y.toVar();
       const relief = a.w.mul(float(1).sub(smoothstep(60, 260, distance).mul(0.7))).toVar();
-      color.mulAssign(n64.r.mul(0.3).add(n8.g.mul(0.14)).add(0.78));
+      color.mulAssign(n64.r.mul(0.44).add(n8.g.mul(0.3)).add(n64.b.mul(n8.a).mul(0.2)).add(0.58));
 
       // --- traffic: every lane has two polished tracks and a dark line of oil between them
       const wide = step(4.6, w);
@@ -203,8 +206,10 @@ export async function create(ctx) {
       const drip = float(1).sub(smoothstep(0.05, 0.4, lane)).mul(ribbon).mul(step(2.6, w)).mul(n64.b.mul(0.8)).toVar();
       const isRoad = step(int(mat).toFloat(), 1.5).toVar();
       If(isRoad.greaterThan(0.5).and(gutter.lessThan(0.5)), () => {
-        color.mulAssign(wheel.mul(-0.1).add(1).mul(drip.mul(-0.16).add(1)));
-        roughness.subAssign(wheel.mul(0.1));
+        // (here more, there less: even bands would shine like rails under a low sun)
+        const trodden = wheel.mul(smoothstep(0.3, 0.75, n64.b.mul(0.7).add(n8.a.mul(0.35)))).toVar();
+        color.mulAssign(trodden.mul(-0.12).add(1).mul(drip.mul(-0.16).add(1)).mul(0.86));
+        roughness.subAssign(trodden.mul(0.03));
         // repairs: rectangles of younger asphalt with a sealed seam
         const at = vec2(v.div(14.5), u.div(max(w.mul(0.5), 2.2))).toVar();
         const cell = floor(at).toVar();
@@ -335,7 +340,7 @@ export async function create(ctx) {
     material.colorNode = shade.element(0).xyz;
     material.normalNode = normalize(cameraViewMatrix.mul(vec4(shade.element(1).xyz, 0)).xyz);
     material.roughnessNode = shade.element(0).w;
-    material.aoNode = shade.element(1).w;
+    material.aoNode = shade.element(1).w.mul(ctx.enclosure.at());
     material.metalnessNode = shade.element(2).x;
     material.receivedShadowNode = (shadow) => shadow.mul(shade.element(2).y);
     return material;

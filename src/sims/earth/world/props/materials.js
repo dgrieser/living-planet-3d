@@ -7,6 +7,7 @@ import {
   Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, length, mat4, max, min, mix, normalize, positionLocal, positionWorld, renderGroup, saturate,
   select, sin, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
+import { shadowTexel } from '../../sky/shadows.js';
 import { AFLOAT, FARTHEST, M, rangeCode } from './shape.js';
 
 /** By kind: roughness, metalness, facade scan ('' = none) and its strength, dirt 0 … 1, snow that stays 0 … 1. */
@@ -83,7 +84,7 @@ export function createPropMaterial(ctx, signs) {
   };
 
   // leaves tremble in the wind, boats and buoys ride on the tide and the swell
-  material.positionNode = Fn(() => {
+  const placed = Fn(() => {
     const at = positionLocal.toVar();
     const kind = kindOf().toVar();
     If(kind.equal(M.leaf), () => {
@@ -95,7 +96,10 @@ export function createPropMaterial(ctx, signs) {
       at.y.addAssign(env.seaLevel.add(sin(env.time.mul(info.y.mul(0.4).add(0.9)).add(info.y.mul(40))).mul(min(env.waveHeight, 1.5)).mul(0.05)));
     });
     return at;
-  })();
+  });
+  material.positionNode = placed();
+  // posts and signs are thinner than the cells of the wider shadow maps and would lose their shadows there
+  material.castShadowPositionNode = placed().add(attribute('normal', 'vec3').mul(min(shadowTexel(ctx.quality.shadowSize).mul(0.6), 0.14)));
 
   /** 1 where the thing is there: fades with the distance, holes of the patterned kinds. */
   const present = Fn(() => {
@@ -267,7 +271,7 @@ export function createPropMaterial(ctx, signs) {
   material.colorNode = shade.element(0).xyz;
   material.normalNode = normalize(cameraViewMatrix.mul(vec4(shade.element(1).xyz, 0)).xyz);
   material.roughnessNode = shade.element(0).w;
-  material.aoNode = shade.element(1).w;
+  material.aoNode = shade.element(1).w.mul(ctx.enclosure.at());
   material.metalnessNode = shade.element(2).w;
   material.emissiveNode = shade.element(2).xyz;
 

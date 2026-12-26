@@ -115,6 +115,9 @@ export function createSurfaces(ctx) {
     const at = uv.add(shift).toVar();
     const grad = [dx.div(tile), dy.div(tile)];
     const s = set.sample(index, at, grad);
+    // a laid pattern has to repeat; the stains on it need not, and from a distance they are all one sees of it
+    const broad = texture(set.albedo, at).depth(index).level(Math.log2(set.size) - 2.6).rgb;
+    s.color = s.color.mul(mix(vec3(1), clamp(set.mean.element(index).div(max(broad, vec3(0.004))), 0.6, 1.7), regular.mul(0.9))).toVar();
     return { ...s, lookup: { set, index, at, grad, tile }, ratio: s.color.div(max(set.mean.element(index), vec3(0.004))) };
   }
 

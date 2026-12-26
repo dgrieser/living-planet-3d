@@ -127,6 +127,8 @@ export async function create(ctx) {
     const material = new GroundMaterial({ metalness: 0 });
     material.name = 'ground';
     const vHeight = varying(tile.height, 'vGroundHeight');
+    // from the vertices: the fragments have used up their 16 textures
+    const vOpen = varying(ctx.enclosure.at(tile.base.add(tile.up.mul(tile.height)), vec3(0, 1, 0)), 'vGroundOpen');
     // Beyond the range of the single trees the forest is a raised, rough canopy.
     const canopy = Fn(() => {
       const d = length(tile.base.sub(cameraPosition));
@@ -154,6 +156,8 @@ export async function create(ctx) {
       const normal = base.toVar();
       const roughness = float(0.92).toVar();
       const ao = surface.w.toVar();
+      /** 1 on the floor of a wood */
+      const woods = float(0).toVar();
       const height = float(0.5).toVar();
       /** direct light that the relief of the ground lets through */
       const own = float(1).toVar();
@@ -213,6 +217,7 @@ export async function create(ctx) {
         // forests: what lies on the floor near the camera, the crowns beyond the single trees
         const crowns = b.z.mul(smoothstep(treeRange.mul(0.86), treeRange, distance.add(random.sub(0.5).mul(treeRange).mul(0.08)))).toVar();
         const floorOnly = b.z.mul(float(1).sub(crowns)).toVar();
+        woods.assign(floorOnly);
         const light = clamp(luminance(photo).div(max(luminance(mean), 0.01)), 0.25, 2.6).toVar();
         // sunlit paving is overexposed in the photo: it takes only a little of its light and dark
         const paved = step(cover.x, 9.5).add(step(59.5, cover.x).mul(step(cover.x, 60.5)));
@@ -395,13 +400,14 @@ export async function create(ctx) {
       const out = kit.weather({ color, normal, roughness, ao }, { p, height, porosity: look.y, puddles: look.z, keepSnow: look.w.mul(float(1).sub(max(tidal, flats))).mul(float(1).sub(smoothstep(60000, 200000, distance))), distance });
       // rain and the tide leave a skin of water that mirrors
       const mirror = max(max(shine, damp.mul(0.6)), max(film, smoothstep(0.75, 0.4, out.roughness)));
-      return mat4(vec4(out.color, out.roughness), vec4(out.normal, out.ao), vec4(glow, mirror), vec4(mix(own, 1, film), 0, 0, 0));
+      return mat4(vec4(out.color, out.roughness), vec4(out.normal, out.ao), vec4(glow, mirror), vec4(mix(own, 1, film), woods, 0, 0));
     })().toVar();
 
     material.colorNode = shade.element(0).xyz;
     material.normalNode = normalize(cameraViewMatrix.mul(vec4(shade.element(1).xyz, 0)).xyz);
     material.roughnessNode = shade.element(0).w;
-    material.aoNode = shade.element(1).w;
+    // leaves let through what they take from the sky
+    material.aoNode = shade.element(1).w.mul(mix(vOpen, 1.6, shade.element(3).y));
     material.emissiveNode = shade.element(2).xyz;
     material.shineNode = shade.element(2).w;
     material.receivedShadowNode = (shadow) => shadow.mul(shade.element(3).x);
