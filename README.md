@@ -852,6 +852,7 @@ These things in the tree are **not** covered by that grant and keep their own te
     [(13)](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2813%29.jpg) and [(19)](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2819%29.jpg)
     by Ragnar1904, [Konsulen](https://commons.wikimedia.org/wiki/File:Konsulen%2C_Hovedgaden_25A%2C_Nordby%2C_Fan%C3%B8.jpg) by Thomas Dahlstrøm Nielsen,
     [Fanø Navigationsskole](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_Navigationsskole.jpg) by Mojnsen.
-  - `models/`: the paint of the ferry, drawn by `tools/earth-pipeline/steps/ferry_paint.py`.
+  - `models/`: the paint of the ferry and of the house at the quay of Nordby, drawn by `tools/earth-pipeline/steps/ferry_paint.py` and
+    `danibo_paint.py`. The names on them belong to their owners; both are shown as they stand there.
 - `three` and the other npm dependencies, which ship under their own licences
   (Three.js is MIT).

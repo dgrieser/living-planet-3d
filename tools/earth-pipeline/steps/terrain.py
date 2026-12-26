@@ -38,7 +38,8 @@ from rasterio.transform import from_origin
 from rasterio.vrt import WarpedVRT
 from rasterio.windows import Window
 from scipy import ndimage as ndi
-from shapely.geometry import shape
+from shapely import covers, points
+from shapely.geometry import Polygon, shape
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from lp.config import CACHE, area as get_area  # noqa: E402
@@ -494,6 +495,38 @@ def sample(a, g, e, n, f):
     return cv2.remap(a, x, y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
 
+#: Ground below models that bring their own terraces, walls and steps. The survey smears a wall over 1.5 m, and so would the tiles: a slope
+#: in front of every wall. Below such a model the ground is cut away instead, down to what shows in front of the wall, and some metres behind
+#: it too, because the mesh on the screen is coarser than the tiles.
+#: area → [corner of the model (x, z in the area frame), its axis along the front, [polygon (m along the front, m out from it), greatest
+#: height above the sea], …]
+LEVELS = {'fanoe': [
+    # house and forecourt at the quay of Nordby, src/sims/earth/world/landmarks/danibo.js
+    ((108.05, -5407.25), (0.12358735, -0.9923337), [
+        ([(-9.9, -1.5), (12.4, -1.5), (12.4, 9.2), (-9.9, 9.2)], 2.29),      # terrace, walk, steps and the street in front of them
+        ([(-13, 4.6), (-9.9, 4.6), (-9.9, 9.2), (-13, 9.2)], 2.29),          # the end of the walk; beside the terrace lies a garden as high as it is
+        ([(-13.3, -1.5), (-9.9, -1.5), (-9.9, 4.6), (-13.3, 4.6)], 4.36),    # that end of the terrace itself: just below its lawn
+        ([(12.4, -0.5), (13.5, -0.5), (13.5, 1.8), (12.4, 1.8)], 2.95), ([(12.4, 1.8), (13.5, 1.8), (13.5, 7), (12.4, 7)], 2.62),   # beside the bed
+    ]),
+]}
+
+
+def cut(area_id, lon, lat, h):
+    """Heights h with the ground below the models of LEVELS cut away."""
+    x, _, y = Frame(get_area(area_id)).from_lonlat(lon, lat)
+    for (x0, z0), (ax, az), parts in LEVELS.get(area_id, ()):
+        near = np.hypot(x - x0, y - z0) < 60
+        if not near.any():
+            continue
+        dx, dz = x[near] - x0, y[near] - z0
+        at = points(dx * ax + dz * az, -dx * az + dz * ax)
+        low = h[near]
+        for ring, level in parts:
+            low = np.where(covers(Polygon(ring), at), np.minimum(low, level), low)
+        h[near] = low
+    return h
+
+
 def height_tile(job):
     area_id, z, x, y = job
     g = Grid(area_id)
@@ -502,7 +535,10 @@ def height_tile(job):
     level = max(0, min(3, 16 - z))   # sample spacing 0.7 m at z17, 1.4 m at z16, 2.9 m at z15 …
     h, v = _pyr[level]
     f = 1 << level
-    return (z, x, y), encode_height(sample(h, g, e, n, f), sample(v, g, e, n, f).astype(np.float32) / 4)
+    h = sample(h, g, e, n, f)
+    if z >= 15:
+        h = cut(area_id, lon, lat, h)
+    return (z, x, y), encode_height(h, sample(v, g, e, n, f).astype(np.float32) / 4)
 
 
 def bake(area_id):

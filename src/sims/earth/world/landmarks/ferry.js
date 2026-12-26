@@ -16,8 +16,8 @@ const DARK = { color: [0.03, 0.03, 0.032] };
 const ORANGE = { color: [0.75, 0.16, 0.02] };
 const RED = { color: [0.55, 0.015, 0.02] };
 const LAMP = { color: [1, 0.93, 0.78], kind: KIND.lamp };
-const SHEET = { color: [1, 1, 1], kind: KIND.sheet };
-const RAIL = { color: [1, 1, 1], kind: KIND.rail };
+const SHEET = { color: [0, 0, 0], kind: KIND.sheet }; // red = the least roughness
+const RAIL = { color: [0, 0, 0], kind: KIND.rail };
 
 /** Where the parts are in the painted sheet: x, y (pixels), height (m), pixels per metre, metres at the lower left corner. */
 const SIZE = [4096, 2048];

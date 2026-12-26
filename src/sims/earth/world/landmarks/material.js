@@ -1,6 +1,6 @@
 /**
  * The material of the landmarks: scanned stone, brick, slate and felt, paint, metal, leaded glass that glows in the evening, floodlight.
- * With a `sheet` (texture) also painted steel: RGB = albedo, alpha = glass (on railings: solid).
+ * With a `sheet` (texture) also painted steel and plaster: RGB = albedo, alpha = glass (on railings and lettering: solid).
  */
 import * as THREE from 'three/webgpu';
 import {
@@ -21,6 +21,9 @@ export function createLandmarkMaterial(ctx, sheet = null) {
   const uvl = varying(attribute('aUv', 'vec3'));
   const look = varying(attribute('aLook', 'vec4'));
   const local = varying(normalLocal);
+
+  /** 1 while people are up: until about 23 h, from half past five (a new node for every use, the branches do not share variables) */
+  const evening = () => smoothstep(1395, 1365, env.localMinutes).mul(step(720, env.localMinutes)).add(smoothstep(330, 345, env.localMinutes).mul(step(env.localMinutes, 720)));
 
   /** m – size of a pixel of the sheet */
   const SHEET_PIXEL = 1 / 80;
@@ -87,8 +90,17 @@ export function createLandmarkMaterial(ctx, sheet = null) {
       color.assign(vec3(0.02, 0.024, 0.026).mul(tint).mul(float(1).sub(lead.mul(0.6))));
       rough.assign(mix(float(0.06), float(0.6), lead));
       bump.assign(normalize(vec3(h.xy.sub(0.5).mul(0.06).mul(leaded), 1)));
-      const evening = smoothstep(1395, 1365, env.localMinutes).mul(step(720, env.localMinutes)).add(smoothstep(330, 345, env.localMinutes).mul(step(env.localMinutes, 720)));
-      glow.assign(tint.mul(vec3(1, 0.7, 0.42)).mul(look.b).mul(env.night).mul(evening).mul(float(1).sub(lead.mul(0.9))).mul(h.y.mul(0.5).add(0.7)));
+      glow.assign(tint.mul(vec3(1, 0.7, 0.42)).mul(look.b).mul(env.night).mul(evening()).mul(float(1).sub(lead.mul(0.9))).mul(h.y.mul(0.5).add(0.7)));
+    }).ElseIf(kind.equal(KIND.picture), () => {
+      // the scan's height tells the glass from the frame; look: r = glow of the room at night (kcd/m²), g = share of the sky in the panes that is kept
+      const s = scans.sample(int(uvl.z.add(0.5)), uv, [dx, dy]);
+      const glass = smoothstep(0.35, 0.65, s.height).toVar();
+      color.assign(s.color.mul(mix(1, look.g, glass)));
+      rough.assign(mix(s.roughness, 0.05, glass));
+      bump.assign(normalize(mix(s.normal, vec3(0, 0, 1), glass)));
+      ao.assign(0.95);
+      porosity.assign(0.05);
+      glow.assign(vec3(1, 0.74, 0.46).mul(look.r).mul(glass).mul(env.night).mul(evening()).mul(stains.g.mul(0.8).add(0.6)));
     }).ElseIf(sheet ? kind.greaterThanEqual(KIND.sheet) : bool(false), () => {
       if (!sheet) return;
       const s = texture(sheet, uv).grad(dx, dy).toVar();
@@ -96,14 +108,18 @@ export function createLandmarkMaterial(ctx, sheet = null) {
       Discard(isRail.and(s.a.lessThan(temporalNoise(env, 3).mul(0.86).add(0.07))));
       const glass = select(isRail, float(0), s.a).toVar();
       color.assign(s.rgb.mul(float(1).sub(glass.mul(0.25))));
-      rough.assign(mix(stains.b.mul(0.22).add(streaks.g.mul(0.12)).add(0.26), float(0.04), glass));
+      // look.r = the least roughness: about 0 for the plates of a ship, 0.8 for plaster
+      const matt = smoothstep(0.3, 0.6, look.r).toVar();
+      rough.assign(mix(max(stains.b.mul(0.22).add(streaks.g.mul(0.12)).add(0.26), look.r), float(0.04), glass));
+      color.mulAssign(mix(1, stains.r.mul(0.16).add(streaks.g.mul(0.14)).add(0.85), matt.mul(float(1).sub(glass))));
       // plates between the frames are never quite flat
       const at = uv.mul(vec2(4096, 2048)).mul(SHEET_PIXEL).toVar();
       const plate = sin(at.mul(vec2(Math.PI * 2 / 0.75, Math.PI * 2 / 1.1))).mul(stains.rg.mul(1.4).sub(0.2)).mul(0.012);
-      bump.assign(normalize(vec3(plate.add(stains.gb.sub(0.5).mul(0.02)).mul(float(1).sub(glass.mul(0.8))), 1)));
-      porosity.assign(0.02);
+      bump.assign(normalize(vec3(plate.mul(float(1).sub(matt)).add(stains.gb.sub(0.5).mul(0.02)).mul(float(1).sub(glass.mul(0.8))), 1)));
+      porosity.assign(mix(0.02, 0.5, matt));
+      // on board the lamps burn all night; look.b = 1: the room of a house, with one lamp left on and dark when people sleep
       const inside = smoothstep(0.5, 0.95, glass);
-      glow.assign(s.rgb.mul(vec3(1, 0.84, 0.62)).mul(inside).mul(env.night).mul(0.16));
+      glow.assign(s.rgb.mul(vec3(1, 0.84, 0.62)).mul(inside).mul(env.night).mul(mix(0.16, evening().mul(0.025), look.b)));
     }).Else(() => {
       // lamps: colour × radiance (kcd/m²)
       glow.assign(look.rgb.mul(env.night));
@@ -113,7 +129,7 @@ export function createLandmarkMaterial(ctx, sheet = null) {
     const strength = saturate(float(1.6).sub(distance.div(400)));
     const bent = normalize(right.mul(bump.x.mul(strength)).add(up.mul(bump.y.mul(strength))).add(n.mul(bump.z))).toVar();
     const normal = normalize(modelWorldMatrix.mul(vec4(bent, 0)).xyz).toVar();
-    const out = surfaces.weather({ color, normal, roughness: rough, ao }, { p, height, porosity, keepSnow: select(kind.equal(KIND.glass).or(kind.equal(KIND.rail)), 0, 1), distance });
+    const out = surfaces.weather({ color, normal, roughness: rough, ao }, { p, height, porosity, keepSnow: select(kind.equal(KIND.glass).or(kind.equal(KIND.rail)).or(kind.equal(KIND.picture)), 0, 1), distance });
     // floodlights at the foot shine up the walls
     const lit = flood.mul(env.night).mul(exp(positionLocal.y.negate().div(26))).mul(clamp(float(0.85).sub(normal.y.mul(0.8)), 0, 1)).mul(smoothstep(1410, 1380, env.localMinutes).mul(step(720, env.localMinutes)).add(step(env.localMinutes, 720).mul(smoothstep(300, 330, env.localMinutes))));
     glow.addAssign(out.color.mul(vec3(1, 0.76, 0.5)).mul(lit).mul(0.318));
@@ -128,7 +144,7 @@ export function createLandmarkMaterial(ctx, sheet = null) {
   material.receivedShadowNode = (shadow) => shadow.mul(shade.element(3).x);
   material.emissiveNode = shade.element(2).xyz;
   if (sheet) {
-    material.maskShadowNode = Fn(() => look.w.lessThan(KIND.rail - 0.5).or(texture(sheet, uvl.xy).a.greaterThan(temporalNoise(env, 3).mul(0.86).add(0.07))))();
+    material.maskShadowNode = Fn(() => look.w.sub(KIND.rail).abs().greaterThan(0.5).or(texture(sheet, uvl.xy).a.greaterThan(temporalNoise(env, 3).mul(0.86).add(0.07))))();
   }
   return material;
 }

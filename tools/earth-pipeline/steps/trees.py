@@ -878,6 +878,32 @@ def off_the_marsh(a, z):
     return z[keep]
 
 
+#: Planted by hand where the survey takes something else for a tree or the ground has changed below them (terrain.py, `LEVELS`).
+#: area → [corner (x, z in the area frame), axis along the front, box to clear (m along the front, m out from it: u0, v0, u1, v1),
+#: [m along, m out, height of the foot above the sea, height, radius of the crown, species, tint], …]
+BY_HAND = {'fanoe': [
+    # the forecourt of the house at the quay of Nordby (landmarks/danibo.js): limes on the walk, shrubs in the bed and in three tubs
+    ((108.05, -5407.25), (0.12358735, -0.9923337), (-12.6, 0, 13, 7), [
+        *((u, 6.15, 3.5, h, 0.85, 'lime', t) for u, h, t in ((-12.2, 3.6, 120), (-8.1, 3.9, 128), (-4.1, 3.7, 112), (-0.2, 4.0, 133), (3.9, 3.8, 121))),
+        *((u, v, 4.35, h, r, 'evergreen_shrub', t) for u, v, h, r, t in (
+            (9.0, 1.3, 1.3, 0.75, 118), (9.9, 2.5, 1.5, 0.8, 131), (10.4, 1.1, 1.1, 0.8, 124), (11.1, 3.7, 1.3, 0.75, 112), (11.5, 2.3, 1.2, 0.7, 127))),
+        *((u, v, 3.95, 1.0, 0.42, 'evergreen_shrub', t) for u, v, t in ((-4.6, 4.6, 140), (1.6, 4.6, 126), (7.3, 2.3, 146))),
+    ]),
+]}
+
+
+def by_hand(a, x, z):
+    """→ which of the plants at (x, z) stay; columns x, y, z, height, radius, species, tint of the ones that are added"""
+    keep, new = np.ones(len(x), bool), []
+    for (x0, z0), (ax, az), (u0, v0, u1, v1), plants in BY_HAND.get(a.id, ()):
+        u, v = (x - x0) * ax + (z - z0) * az, -(x - x0) * az + (z - z0) * ax
+        keep &= ~((u > u0) & (u < u1) & (v > v0) & (v < v1))
+        for u, v, foot, h, r, kind, tint in plants:
+            px, pz = x0 + u * ax - v * az, z0 + u * az + v * ax
+            new.append((px, foot - (px * px + pz * pz) / (2 * 6371000), pz, h, r, SP[kind], tint))   # the area frame is flat, the sea is not
+    return keep, np.array(new, float).reshape(-1, 7).T
+
+
 def write(a, only=()):
     v = Vectors(a)
     frame = Frame(a)
@@ -907,6 +933,9 @@ def write(a, only=()):
     ground = ndi.map_coordinates(np.where(dem < -50, 0, dem), [(z[:, 1] - t.f) / t.e - 0.5, (z[:, 0] - t.c) / t.a - 0.5], order=1, mode='nearest')
     del dem
     x, y, zz = frame.from_utm(z[:, 0], z[:, 1], ground)
+    keep, new = by_hand(a, x, zz)
+    x, y, zz, h, r, ids, tint = (np.concatenate([old[keep], add]) for old, add in zip((x, y, zz, h, r, ids, tint), new))
+    ids, flags = ids.astype(np.uint8), np.concatenate([flags[keep], np.full(new.shape[1], FL['urban'], flags.dtype)])
     cx, cz = (np.asarray(q).astype(int) for q in chunk_of(x, zz, a.chunk))
     out = a.out / 'trees'
     out.mkdir(exist_ok=True)

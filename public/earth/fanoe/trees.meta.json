@@ -1,6 +1,6 @@
 {
  "product": "trees",
- "created": "2026-12-25",
+ "created": "2026-12-26",
  "sources": [
   {
    "name": "Danmarks Højdemodel, GeoDanmark, spring orthophoto",
@@ -16,16 +16,16 @@
   }
  ],
  "stats": {
-  "plants": 1326589,
-  "bytes": 9506394,
+  "plants": 1326600,
+  "bytes": 9506497,
   "species": {
    "oak": 28243,
    "scots_pine": 30384,
    "birch": 46785,
    "ash": 7129,
-   "maple": 14370,
+   "maple": 14369,
    "alder": 30140,
-   "lime": 1538,
+   "lime": 1543,
    "poplar": 7925,
    "willow": 39823,
    "hawthorn": 14501,
@@ -34,8 +34,8 @@
    "lodgepole_pine": 81164,
    "broadleaf": 49990,
    "hedge": 103698,
-   "dune_shrub": 267911,
-   "evergreen_shrub": 120360
+   "dune_shrub": 267910,
+   "evergreen_shrub": 120368
   }
  }
 }

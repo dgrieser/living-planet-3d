@@ -1730,10 +1730,17 @@ def fences_luebbecke(d, P):
 
 # ------------------------------------------------------------------------------------------------------------- gardens, graves, places
 
+#: x, z in the area frame, height of the foot above the sea, height of the pole, flag: poles beside a wall or a tree, which no rule below finds
+POLES = [(111.22, -5418.14, 4.43, 7.9, 'national_flag')]   # in the bed of the house at the quay of Nordby
+
+
 def flagpoles(d, P):
     """Fanø's garden flagpoles: mapped ones, then thin lonely spikes in the 0.4 m LiDAR surface, then a rule for every third garden."""
     if not d.dk:
         return
+    for x, z, y, tall, flag in POLES:
+        e, n = d.F.lonlat_to_utm(*d.F.to_lonlat(x, z))
+        P.add('flagpole', e, n, 0, tall, flag, y=y, mapped=True)
     have = [(p[1], p[2]) for p in P.p if POINT_KINDS[p[0]] == 'flagpole']
     lamp = cKDTree([(p[1], p[2]) for p in P.p if POINT_KINDS[p[0]] in ('street_lamp', 'mast', 'power_tower', 'buoy')])
     trees = d.gd('Trae').geometry.values

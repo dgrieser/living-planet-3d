@@ -20,7 +20,7 @@ Contract between the pipeline (Python, `tools/earth-pipeline/`) and the client (
 
 | File | Zooms | Content |
 |---|---|---|
-| `height.pmtiles` (13–16), `height-17.pmtiles` | 13–16 everywhere in the box, 17 in the focus zones | 259² lossless WebP: H (land *and* sea floor, bare earth), B = vegetation height |
+| `height.pmtiles` (13–16), `height-17.pmtiles` | 13–16 everywhere in the box, 17 in the focus zones | 259² lossless WebP: H (land *and* sea floor, bare earth; cut away below models with terraces of their own, `LEVELS` in `terrain.py`), B = vegetation height |
 | `class.pmtiles` | 13–17 (17 = 0.37 m px in the whole box; sea-only tiles may stop at 14) | 512² lossless WebP: class id, field id (0 = none; also on slivers along field edges, < 0.2 % of the crops), row direction. Lower zooms by majority |
 | `ortho.pmtiles` (split into `ortho-<n>.pmtiles` if > 48 MB, listed in `ortho.json`) | 13–17 everywhere on land, 18 focus zones, 19 village / town cores; open water ≤ 15 | 512² WebP photo, colour-calibrated |
 | `around.pmtiles` (Fanø) | 10–12, x10 534–536, y10 319–322 | heights around the box, encoded as in `height.pmtiles`, but B = share of sea floor (0–255). `height.meta.json` lists it under `around` |
@@ -157,6 +157,9 @@ point from the left / bottom of the cell).
 `ferry.webp` (step `ferry_paint.py`, drawn from nothing but the measurements in the script): the painted sides, front, tower, deck, seats and
 railings of the ferry on one sheet of 4096 × 2048. RGB albedo sRGB; alpha 1 = glass, 0 = paint, on the railings 1 = solid, 0 = air. The table `REGIONS` with
 the place and size of every part is the same in the step and in `world/landmarks/ferry.js`.
+
+`danibo.webp` (step `danibo_paint.py`, drawn from scratch as well): lettering, frieze and rooms behind the large panes of the house at the quay of
+Nordby, 2048 × 1024. Alpha as above; on the lettering 1 = paint, 0 = bare wall. `REGIONS` is the same in the step and in `world/landmarks/danibo.js`.
 
 ## `global/` – the planet away from the hero areas
 

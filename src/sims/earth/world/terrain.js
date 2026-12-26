@@ -694,8 +694,19 @@ export function createTerrain(ctx, sources) {
 
   // --- CPU lookups ----------------------------------------------------------------------------------------------------
   const FINEST = 17;
-  /** Finest loaded terrain height (m) at area-frame x, z – or at a longitude / latitude with heightAtLonLat. */
+  /** floors of models that stand higher than the ground below them: (x, z) in the area frame → height above the sea or −Infinity */
+  const floors = new Set();
+  const spot = [0, 0, 0];
+  /** Finest loaded height (m) of the ground, or of the terrace built over it, at area-frame x, z – or at a longitude / latitude. */
   function heightAtLonLat(lon, lat) {
+    const ground = groundAtLonLat(lon, lat);
+    if (!floors.size) return ground;
+    const [x, , z] = frame.fromLonLat(lon, lat, 0, spot);
+    let height = ground;
+    for (const floor of floors) height = Math.max(height, floor(x, z));
+    return height;
+  }
+  function groundAtLonLat(lon, lat) {
     const [tx, ty] = lonLatToTile(lon, lat, FINEST);
     for (let z = FINEST; z >= ROOT_ZOOM; z--) {
       const k = 2 ** (FINEST - z);
@@ -732,7 +743,7 @@ export function createTerrain(ctx, sources) {
   }
 
   return {
-    pools, addSurface, update, heightAt, heightAtLonLat, coverAt, window, stats, sampleHeight, upAt, orient,
+    pools, floors, addSurface, update, heightAt, heightAtLonLat, coverAt, window, stats, sampleHeight, upAt, orient,
     /** xz of the drawing frame at the current fragment / vertex */
     worldXZ: positionWorld.xz,
     /** true when nothing is loading any more */

@@ -6,8 +6,11 @@ import * as THREE from 'three/webgpu';
 
 const { ShapeUtils, Vector2 } = THREE;
 
-/** What a face shows; `aLook.w`. sheet, rail = a place in a painted picture of the whole model, the second with see-through gaps */
-export const KIND = Object.freeze({ scan: 0, paint: 1, glass: 2, lamp: 3, metal: 4, sheet: 5, rail: 6 });
+/**
+ * What a face shows; `aLook.w`. sheet, rail = a place in a painted picture of the whole model, the second with see-through gaps;
+ * picture = one of the photographed windows of the facade materials.
+ */
+export const KIND = Object.freeze({ scan: 0, paint: 1, glass: 2, lamp: 3, metal: 4, sheet: 5, rail: 6, picture: 7 });
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -15,11 +18,16 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const normalize = (a) => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
-/** Outline of an opening, counter-clockwise from the lower left corner; x, y = middle of the sill. */
-export function openingOutline({ x, y, w, h, arch = 'flat' }, inset = 0, steps = 10) {
+/** Outline of an opening, counter-clockwise from the lower left corner; x, y = middle of the sill. `rise`: height of the gable on top */
+export function openingOutline({ x, y, w, h, arch = 'flat', rise: gable = w / 2 }, inset = 0, steps = 10) {
   const r = w / 2 - inset;
   const points = [[x - r, y + inset], [x + r, y + inset]];
   if (arch === 'flat') points.push([x + r, y + h - inset], [x - r, y + h - inset]);
+  else if (arch === 'gable') {
+    const slope = (2 * gable) / w;
+    const down = inset * Math.hypot(1, slope); // an even border along the slopes
+    points.push([x + r, y + h - down - slope * r], [x, y + h - down], [x - r, y + h - down - slope * r]);
+  }
   else if (arch === 'round') {
     const spring = y + h - w / 2;
     for (let i = 0; i <= steps; i++) { const a = (Math.PI * i) / steps; points.push([x + r * Math.cos(a), spring + r * Math.sin(a)]); }
@@ -144,15 +152,16 @@ export class Model {
     const up = cross(side, dir);
     const o = (p, i, j) => p.map((v, k) => v + side[k] * i * width * 0.5 + up[k] * j * height * 0.5);
     const c = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-    c.forEach((q, i) => { const r = c[(i + 1) % 4]; this.quad(o(a, ...q), o(a, ...r), o(b, ...r), o(b, ...q), material); });
-    this.quad(...c.map((q) => o(b, ...q)), material);
-    this.quad(...[...c].reverse().map((q) => o(a, ...q)), material);
+    c.forEach((q, i) => { const r = c[(i + 1) % 4]; this.quad(o(a, ...r), o(a, ...q), o(b, ...q), o(b, ...r), material); });
+    this.quad(...[...c].reverse().map((q) => o(b, ...q)), material);
+    this.quad(...c.map((q) => o(a, ...q)), material);
     return this;
   }
 
   /**
    * Outline (x, y) standing in the plane z = 0, facing +z, with openings. Every opening is cut with its reveal and closed by glass, a door or
-   * louvres: { x, y, w, h, arch, depth, fill: material, reveal, frame: material, mullions, transoms, surround }.
+   * louvres: { x, y, w, h, arch, depth, fill: material, reveal, frame: material, mullions, transoms, surround }. A fill with
+   * `at: (x, y) => uv` shows a picture: x, y = 0 … 1 from the lower left corner of the opening.
    * `radius`: the wall is one facet of a round tower and shades smoothly; `along`: where its texture starts.
    */
   wall(outline, material, openings = [], { depth = 0.35, radius = 0, along = 0 } = {}) {
@@ -171,7 +180,8 @@ export class Model {
         const b = ring[(i + 1) % n];
         this.quad(to3(a), to3(b), to3(b, -deep), to3(a, -deep), i === 0 ? (o.sill ?? o.reveal ?? material) : (o.reveal ?? material));
       }
-      this.face(ring.map((p) => to3(p, -deep)), o.fill);
+      const picture = o.fill.at && { uv: ring.map(([x, y]) => o.fill.at((x - o.x) / o.w + 0.5, (y - o.y) / o.h)) };
+      this.face(ring.map((p) => to3(p, -deep)), o.fill, picture);
       const frame = o.frame;
       if (frame) {
         const t = o.frameWidth ?? 0.07;
@@ -188,7 +198,7 @@ export class Model {
           this.box([x - t / 2, o.y, -deep], [x + t / 2, top(x) - t * 0.5, z + 0.01], frame, 'yYz');
         }
         for (let i = 1; i <= (o.transoms ?? 0); i++) {
-          const y = o.y + ((o.arch === 'flat' || !o.arch ? o.h : o.h - o.w * 0.5) * i) / (o.arch === 'flat' || !o.arch ? o.transoms + 1 : o.transoms);
+          const y = o.y + (o.transomAt ?? ((o.arch === 'flat' || !o.arch ? o.h : o.h - o.w * 0.5) * i) / (o.arch === 'flat' || !o.arch ? o.transoms + 1 : o.transoms));
           this.box([o.x - o.w / 2, y - t / 2, -deep], [o.x + o.w / 2, y + t / 2, z], frame, 'xXz');
         }
       }
@@ -287,7 +297,7 @@ export class Model {
       const up = cross(side, dir);
       const ring = (p, i) => { const a = (i / sides) * Math.PI * 2; return p.map((v, j) => v + (side[j] * Math.cos(a) + up[j] * Math.sin(a)) * radius); };
       const n = (i) => { const a = (i / sides) * Math.PI * 2; return side.map((v, j) => v * Math.cos(a) + up[j] * Math.sin(a)); };
-      for (let i = 0; i < sides; i++) this.face([ring(points[k], i), ring(points[k], i + 1), ring(points[k + 1], i + 1), ring(points[k + 1], i)], material, { normals: [n(i), n(i + 1), n(i + 1), n(i)] });
+      for (let i = 0; i < sides; i++) this.face([ring(points[k], i + 1), ring(points[k], i), ring(points[k + 1], i), ring(points[k + 1], i + 1)], material, { normals: [n(i + 1), n(i), n(i), n(i + 1)] });
     }
     return this;
   }

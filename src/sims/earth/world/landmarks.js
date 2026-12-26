@@ -8,18 +8,23 @@ import { andreas, nordby, sonderho } from './landmarks/churches.js';
 import { mill, wartturm } from './landmarks/mills.js';
 import { FERRY, createRoute, ferry, timetable } from './landmarks/ferry.js';
 import { harbour } from './landmarks/harbour.js';
+import { DANIBO, danibo, forecourtAt } from './landmarks/danibo.js';
 import { createLandmarkMaterial } from './landmarks/material.js';
 import { DATA_URL } from '../data/sources.js';
 
 const MILLS = new Set(['sonderho_mill', 'koenigsmuehle', 'struckhof']);
-/** the square of the ferry in Nordby: a model without a name on the map, seen from nearby only */
-const HARBOUR = { id: 'harbour', model: 'harbour', x: 170, y: 0, z: -5550, range: 1800 };
-HARBOUR.y = -(HARBOUR.x ** 2 + HARBOUR.z ** 2) / (2 * 6371000); // its heights are above the sea, and the sea falls away from the flat frame of the area
-/** model → { build, flood: floodlight at the foot (klux) } */
+/** models without a name on the map, seen from nearby only: the square of the ferry in Nordby, the house at the quay */
+const HARBOUR = { id: 'harbour', model: 'harbour', x: 170, z: -5550, range: 1800 };
+const UNNAMED = [HARBOUR, { id: 'danibo', model: 'danibo', x: DANIBO.x, z: DANIBO.z, rot: -DANIBO.turn, range: 5000 }]
+  .map((p) => ({ ...p, y: -(p.x ** 2 + p.z ** 2) / (2 * 6371000) })); // their heights are above the sea, and the sea falls away from the flat frame of the area
+/** model → { build, flood: floodlight at the foot (klux), sheet: painted picture on some of its faces, floor: (x, z) → what one stands on } */
 const MODELS = {
   andreas: { build: andreas, flood: 0.004 }, nordby: { build: nordby, flood: 0.001 }, sonderho: { build: sonderho, flood: 0.0015 }, wartturm: { build: wartturm, flood: 0 },
   harbour: { build: (m) => m.at([-HARBOUR.x, 0, -HARBOUR.z], 0, () => harbour(m)), flood: 0 },
+  danibo: { build: danibo, flood: 0, sheet: 'danibo', floor: forecourtAt },
 };
+/** painted sheets in models/: size, colour if the picture does not arrive (the ship is white all over then and has no railings) */
+const SHEETS = { ferry: { size: [4096, 2048], blank: [214, 214, 206, 0] }, danibo: { size: [2048, 1024], blank: [190, 188, 180, 0] } };
 /** m – top of the models above the ground, for their labels */
 const HEIGHTS = { andreas: 58, nordby: 19, sonderho: 11.5, wartturm: 10.5, sonderho_mill: 21, koenigsmuehle: 23, struckhof: 21 };
 /** names of the buildings in the baked house data → model that replaces them */
@@ -43,7 +48,7 @@ export async function create(ctx) {
   const route = ctx.areaId === 'fanoe' ? await fetch(`${ctx.sources.base}ferry-route.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null) : null;
   for (const p of places) p.top = HEIGHTS[p.model];
   const named = places;
-  if (ctx.areaId === 'fanoe') places = [...places, { ...HARBOUR }];
+  if (ctx.areaId === 'fanoe') places = [...places, ...UNNAMED.map((p) => ({ ...p }))];
   if (!places.length && !route) return { list: [], draws: () => false, dispose() {} };
 
   const { env } = ctx;
@@ -54,6 +59,8 @@ export async function create(ctx) {
   ctx.world.add(group);
   const models = new Set(places.map((p) => p.model));
   const lamps = [];
+  const floors = places.map((p) => MODELS[p.model]?.floor).filter(Boolean);
+  for (const f of floors) ctx.terrain.floors.add(f);
 
   const mesh = (build, flood, paint = material) => {
     const m = new Model((name) => scans.index(name));
@@ -65,6 +72,37 @@ export async function create(ctx) {
     out.userData.lamps = m.lamps;
     return out;
   };
+
+  // --- painted sheets --------------------------------------------------------------------------------------------------------
+  /** name → null (on its way) or { sheet, material that shows it } */
+  const paints = {};
+  let gone = false;
+  function loadPaint(name) {
+    paints[name] = null;
+    const { size, blank } = SHEETS[name];
+    const use = (sheet, options) => {
+      Object.assign(sheet, { name, flipY: false, colorSpace: THREE.SRGBColorSpace, needsUpdate: true, ...options });
+      paints[name] = { sheet, material: createLandmarkMaterial(ctx, sheet) };
+    };
+    const load = async () => {
+      const res = await fetch(`${DATA_URL}models/${name}.webp`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const small = ctx.quality.materialSize < 1024 ? { resizeWidth: size[0] / 2, resizeHeight: size[1] / 2, resizeQuality: 'high' } : {};
+      const image = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...small });
+      if (gone) { image.close(); return; }
+      use(new THREE.Texture(image), { anisotropy: ctx.quality.anisotropy, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
+    };
+    load().catch((error) => {
+      console.warn(`earth ${name}:`, error);
+      if (!gone) use(new THREE.DataTexture(new Uint8Array(blank), 1, 1), {});
+    });
+  }
+  /** true when the sheet of the model is there; asks for it the first time */
+  function painted({ sheet }) {
+    if (!sheet) return true;
+    if (!(sheet in paints)) loadPaint(sheet);
+    return !!paints[sheet];
+  }
 
   function build(place) {
     const root = new THREE.Group();
@@ -85,8 +123,10 @@ export async function create(ctx) {
       place.sails = sails;
       place.angle = 0.4 + place.x * 0.01;
       place.speed = 0;
-    } else root.add(mesh(MODELS[place.model].build, MODELS[place.model].flood));
-    root.traverse((o) => { for (const l of o.userData.lamps ?? []) lamps.push({ ...l, x: l.x + place.x, y: l.y + place.y, z: l.z + place.z }); });
+    } else root.add(mesh(MODELS[place.model].build, MODELS[place.model].flood, paints[MODELS[place.model].sheet]?.material));
+    root.updateMatrixWorld(); // (has no parent yet: positions in the area)
+    const at = new THREE.Vector3();
+    root.traverse((o) => { for (const l of o.userData.lamps ?? []) { at.set(l.x, l.y, l.z).applyMatrix4(o.matrixWorld); lamps.push({ ...l, x: at.x, y: at.y, z: at.z }); } });
     if (lamps.length) ctx.lamps.set('landmarks', lamps);
     group.add(root);
     place.root = root;
@@ -96,28 +136,7 @@ export async function create(ctx) {
   const course = route && createRoute(route.points);
   const ships = [];
   const where = {};
-  /** the painted sheet of the ferries and the material that shows it, once it has arrived */
-  let paint = null;
-  let gone = false;
-  if (course) {
-    loadSheet().catch((error) => {
-      console.warn('earth ferry:', error);
-      // without its paint the ship is white all over and has no railings
-      if (!gone) use(new THREE.DataTexture(new Uint8Array([214, 214, 206, 0]), 1, 1), {});
-    });
-  }
-  function use(sheet, options) {
-    Object.assign(sheet, { name: 'ferry', flipY: false, colorSpace: THREE.SRGBColorSpace, needsUpdate: true, ...options });
-    paint = { sheet, material: createLandmarkMaterial(ctx, sheet) };
-  }
-  async function loadSheet() {
-    const res = await fetch(`${DATA_URL}models/ferry.webp`);
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const small = ctx.quality.materialSize < 1024 ? { resizeWidth: 2048, resizeHeight: 1024, resizeQuality: 'high' } : {};
-    const image = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...small });
-    if (gone) { image.close(); return; }
-    use(new THREE.Texture(image), { anisotropy: ctx.quality.anisotropy, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
-  }
+  if (course) loadPaint('ferry');
   function sail({ eye, date, time }) {
     const minutes = env.localMinutes.value + date.getUTCSeconds() / 60 + date.getUTCMilliseconds() / 60000;
     for (let i = 0; i < 2; i++) {
@@ -126,12 +145,12 @@ export async function create(ctx) {
       // ships pass each other port to port
       const aside = 26 * Math.min(1, where.way * 8, (1 - where.way) * 8) * where.direction;
       const [x, z] = [where.x - where.dz * aside, where.z + where.dx * aside];
-      const near = Math.hypot(x - eye.x, z - eye.z) < RANGE && !!paint; // (no wake without a ship)
+      const near = Math.hypot(x - eye.x, z - eye.z) < RANGE && !!paints.ferry; // (no wake without a ship)
       env.ships.array[i].set(x, z, near ? where.moving : 0, near ? FERRY.length / 2 : 0);
       env.shipCourses.array[i].set(where.dx * where.direction, where.dz * where.direction, 0, 0);
       if (!ships[i]) {
         if (!near) continue;
-        ships[i] = ships[1 - i]?.clone() ?? mesh(ferry, 0, paint.material);
+        ships[i] = ships[1 - i]?.clone() ?? mesh(ferry, 0, paints.ferry.material);
         ships[i].name = `ferry ${i}`;
         ships[i].castShadow = ships[i].receiveShadow = true;
         ships[i].userData.flood = 0;
@@ -154,7 +173,7 @@ export async function create(ctx) {
     list: named,
     /** true when a building of the house data is drawn here instead */
     draws: (name) => models.has(REPLACES[name]),
-    get idle() { return (!course || !!paint) && places.every((p) => p.root || p.far); },
+    get idle() { return (!course || !!paints.ferry) && places.every((p) => p.root || p.far); },
     update(tick) {
       const { dt, eye, date, cut } = tick;
       if (course) sail(tick);
@@ -164,7 +183,7 @@ export async function create(ctx) {
       for (const p of places) {
         const distance = Math.hypot(p.x - eye.x, p.z - eye.z, p.y - eye.y);
         p.far = distance > (p.range ?? RANGE);
-        if (!p.root && !p.far && budget-- > 0) build(p);
+        if (!p.root && !p.far && painted(MODELS[p.model] ?? {}) && budget-- > 0) build(p);
         if (!p.root) continue;
         p.root.visible = !p.far;
         if (!p.cap || p.far) continue;
@@ -180,13 +199,16 @@ export async function create(ctx) {
     },
     dispose() {
       ctx.lamps.set('landmarks', []);
+      for (const f of floors) ctx.terrain.floors.delete(f);
       group.removeFromParent();
       group.traverse((o) => o.geometry?.dispose());
       material.dispose();
       gone = true;
-      paint?.material.dispose();
-      paint?.sheet.image.close?.();
-      paint?.sheet.dispose();
+      for (const paint of Object.values(paints)) {
+        paint?.material.dispose();
+        paint?.sheet.image.close?.();
+        paint?.sheet.dispose();
+      }
     },
   };
 }

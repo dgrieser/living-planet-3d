@@ -1,6 +1,6 @@
 {
  "product": "props",
- "created": "2026-12-25",
+ "created": "2026-12-26",
  "sources": [
   {
    "name": "GeoDanmark",
@@ -28,11 +28,11 @@
   }
  ],
  "stats": {
-  "bytes": 1373061,
+  "bytes": 1372856,
   "points": {
    "street_lamp": {
-    "count": 11673,
-    "mapped": 11673
+    "count": 11672,
+    "mapped": 11672
    },
    "bench": {
     "count": 473,
@@ -43,12 +43,12 @@
     "mapped": 229
    },
    "traffic_sign": {
-    "count": 2047,
-    "mapped": 811
+    "count": 2039,
+    "mapped": 807
    },
    "traffic_light": {
-    "count": 647,
-    "mapped": 647
+    "count": 646,
+    "mapped": 646
    },
    "bus_shelter": {
     "count": 59,
@@ -64,7 +64,7 @@
    },
    "flagpole": {
     "count": 1413,
-    "mapped": 453
+    "mapped": 454
    },
    "mast": {
     "count": 92,

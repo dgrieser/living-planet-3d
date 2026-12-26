@@ -34,6 +34,7 @@ Every step runs from this directory, resumes where it stopped, and ends with a c
 | Roads, ferry route | `steps/roads.py <area>` (after land cover) | `roads/`, `ferry-route.json` |
 | Street furniture, fences | `steps/props.py <area>` (after roads) | `props.bin.gz` |
 | Landmarks and labels | `steps/landmarks.py <area>` | `landmarks.json` |
+| Painted sheets of the ferry and of the house at the quay | `steps/ferry_paint.py`, `steps/danibo_paint.py` | `models/` |
 | Globe | `steps/global_layers.py` | `global/` |
 | Textures and plant pictures | `steps/materials.py`, `steps/materials_foliage.py` | `materials/` |
 | Tide constants | `node tools/earth-pipeline/fit-tides.mjs` (from the repository root) | `src/sims/earth/model/tideConstants.js` |

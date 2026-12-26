@@ -44,7 +44,8 @@ terrain, materials, surfaces, lamps, post, modules, stats, cut(), add()`.
   drawn again after a jump in time or weather. Light that comes through a closed cloud cover loses its colour (`u.closed` in `clouds.js`), and
   the colour balance of dusk in `post.js` differs for an open and a closed sky.
 - `ctx.quality` – tier figures (`core/quality.js`); read them at creation: another tier starts a new engine at the same place.
-- `ctx.terrain` – `heightAt(x, z)`, `heightAtLonLat(lon, lat)`, `coverAt(x, z)` on the CPU (area frame, finest loaded tile);
+- `ctx.terrain` – `heightAt(x, z)`, `heightAtLonLat(lon, lat)`, `coverAt(x, z)` on the CPU (area frame, finest loaded tile; heights include
+  `terrain.floors`, functions (x, z) → height above the sea or −∞ of terraces that models build over the ground);
   `terrain.window.cover / height / normal / photo(positionWorld.xz)` in shaders: land cover (class id, field id, row direction), ground
   height, normal + vegetation height, photo colour around the camera (zoom 17: ± 2 tiles ≈ 370 m; cover also zoom 15 to 750 m and zoom 13 to 6 km).
   `terrain.addSurface({ name, segments, accept, build(tile) → material })` draws another surface over the selected quadtree tiles
@@ -109,7 +110,12 @@ fade into the ground they stand on. Four rings: blades (≈ 8 m), cards (24 m), 
 are functions that build with it. One material serves all. `landmarks.json` places them; `draws(name)` tells `buildings.js` which houses of the
 survey to leave out. Sails turn with the wind of the simulation. The ferries follow `ferry-route.json` by a timetable that is a pure function
 of the local time, so replay and time lapse show them where they belong. The ferry has a painted sheet of its own (`models/ferry.webp`), a second
-material from the same function. `harbour.js` furnishes the square in front of it. Their place and speed are in `env.ships` for the wakes in the sea.
+material from the same function. Their place and speed are in `env.ships` for the wakes in the sea.
+
+Two models have no label. `harbour.js` furnishes the square of the ferry. `danibo.js` is the house at the quay where summer houses are let out,
+with its terrace, walls, steps and paved walk; its lettering, frieze and the rooms behind the large panes come from `models/danibo.webp`.
+Height tiles cannot show a wall: they would draw a slope in front of it. So `LEVELS` in `steps/terrain.py` cuts the ground away below the
+forecourt, the model covers it, and `forecourtAt` in `terrain.floors` tells the camera what it stands on.
 
 ### Around the area (`world/satellite.js`, `around.pmtiles`)
 
