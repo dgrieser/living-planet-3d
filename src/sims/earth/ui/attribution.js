@@ -28,8 +28,8 @@ export const SOURCES = Object.freeze([
   { id: 'satellite', short: 'EUMETSAT', name: 'Meteosat', licence: 'EUMETSAT data policy', credit: 'Contains modified EUMETSAT Meteosat data', href: 'https://view.eumetsat.int/' },
   { id: 'dmi', area: 'fanoe', short: 'DMI', name: 'DMI: Esbjerg, Nordby', licence: 'CC BY 4.0', credit: 'Danmarks Meteorologiske Institut (DMI)', href: 'https://opendatadocs.dmi.govcloud.dk/' },
   { id: 'materials', name: 'ambientCG, Poly Haven', licence: 'CC0 1.0', credit: 'ambientCG.com, polyhaven.com', href: 'https://polyhaven.com' },
-  // (cut-outs of these photos are the windows, doors and reed roofs; the files are listed in materials.json and in the README)
-  { id: 'photos', name: 'Wikimedia Commons: Fanø', licence: 'CC BY-SA 4.0', credit: 'Ragnar1904, Thomas Dahlstrøm Nielsen, Mojnsen (cropped, straightened, evened out)', href: 'https://commons.wikimedia.org/wiki/Category:Fan%C3%B8' },
+  // (cut-outs of these photos are the windows, doors, old bricks and reed roofs; the files are listed in materials.json and in the README)
+  { id: 'photos', name: 'Wikimedia Commons: Fanø', licence: 'CC BY-SA 4.0', credit: 'Ragnar1904, PHE77, Thomas Dahlstrøm Nielsen, Mojnsen (cropped, straightened, evened out)', href: 'https://commons.wikimedia.org/wiki/Category:Fan%C3%B8' },
   { id: 'astronomy', name: 'Astronomy Engine', licence: 'MIT', credit: 'Don Cross', href: 'https://github.com/cosinekitty/astronomy' },
 ]);
 

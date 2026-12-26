@@ -84,7 +84,9 @@ texture must divide it. Three times a second the shadow map is read at the camer
 - `ctx.environment.look` mixes the albedo of the land around the camera into the light from below: a beach lights the eaves, a lawn hardly does.
 - Ambient occlusion reaches 3 m. In corners it takes on the colour of the surface, as light does that bounces between walls.
 - By day the picture is graded like that of a camera (`grade.daylight` in `post/post.js`): steeper contrast, a lift, and a local exposure that
-  opens shaded places from the blurred picture of the bloom. None of it applies at night or from space.
+  opens shaded places from the blurred picture of the bloom. The lights are stretched up to white, the white balance is a little cooler, and the
+  blue of sky and sea is lighter and stronger, as cameras show it: the values were set by the skies of a dozen photos of Fanø. The last three
+  fade out with a low sun, the blue also from 300 m to 4 km above the ground. None of it applies at night or from space.
 
 ### Houses (`world/houses/`)
 
@@ -92,8 +94,11 @@ A worker plans every house of a chunk from the surveyed volume: `parse` → `men
 and colours) → `analyseRoofs` → `planFacades` → `planArch` → `planDormers`. The shell is one mesh and visible for kilometres; whatever closes the
 volume belongs there. Two levels of detail add the rest near by. `arch.js` builds the round gable over the door of the old thatched houses of
 Fanø: it takes the openings behind it out of the wall and cuts the eave (`pieces` of a roof surface), so its structure is part of the shell.
-Windows and doors of old houses on Fanø are photographed ones (`windows_*`, `doors`), chosen by the size of the opening. `known.js` lists the houses
-at the ferry with the colours they really have.
+Windows and doors of old houses on Fanø are photographed ones (`windows_*`, `doors`), chosen by the size of the opening.
+`known.js` lists town houses with the colours they really have. `captains.js` does it for the low houses of the captains: about 70 of them stand
+in it by their place, as their photos on Wikimedia Commons show them (paint, boards in the gable, jambs, door, chimney). The others draw
+these things by lot, with the shares counted in the photos of the same village. Paints are paler there than in the photos, because the curve of
+the picture deepens strong colours. `kvist.js` builds the gables over the doors where the laser scanner saw one.
 
 ### Ground cover (`world/grass.js`, `world/cover/`)
 
@@ -112,10 +117,14 @@ survey to leave out. Sails turn with the wind of the simulation. The ferries fol
 of the local time, so replay and time lapse show them where they belong. The ferry has a painted sheet of its own (`models/ferry.webp`), a second
 material from the same function. Their place and speed are in `env.ships` for the wakes in the sea.
 
-Two models have no label. `harbour.js` furnishes the square of the ferry. `danibo.js` is the house at the quay where summer houses are let out,
+Some models have no label. `quay.js` is the edge of the harbour of Nordby: sheet piles, kerb, lower walk and wall. `bunkers.js` raises blocks of
+stained concrete on the footprints in `bunkers.json`, all those of a square of 1.5 km as one mesh. `harbour.js` furnishes the square of the ferry. `danibo.js` is the house at the quay where summer houses are let out,
 with its terrace, walls, steps and paved walk; its lettering, frieze and the rooms behind the large panes come from `models/danibo.webp`.
 Height tiles cannot show a wall: they would draw a slope in front of it. So `LEVELS` in `steps/terrain.py` cuts the ground away below the
 forecourt, the model covers it, and `forecourtAt` in `terrain.floors` tells the camera what it stands on.
+
+`kites.js` flies two dozen kites over the beach at Rindby, by day from spring to autumn, in a fair breeze and without rain. They are one draw: every
+vertex knows its peg, the length and elevation of its line and whether it belongs to cloth, line or a turning windsock; the shader does the rest.
 
 ### Around the area (`world/satellite.js`, `around.pmtiles`)
 

@@ -57,7 +57,9 @@ Per surface `s…`: `sKind` u8 (0 wall · 1 pitched roof · 2 flat roof · 3 par
 `sRingCount` u8. Per ring: `rFirstVert` u32, `rCount` u16 (not closed; first ring outer, the rest holes). Vertices
 `v` i16×3 in **2 cm** relative to the building origin `(bx, by, bz)`. Rings are planar and **counter-clockwise seen from
 outside** (outward normal by the right-hand rule in the x-east / y-up / z-south frame). Walls reach down to `by` − 0.5 m.
-Optional (Fanø, seen by the laser scanner): chimneys with `cOwner` u32 (building) and `cTop` f32×3 (middle of the top, relative to the building origin).
+Optional (Fanø, seen by the laser scanner): chimneys with `cOwner` u32 (building) and `cTop` f32×3 (middle of the top, relative to the building origin);
+round gables over the doors of thatched houses with `dOwner` u32 (building) and `dAt` f32×6: x and z of the middle at the wall, width, depth
+of the swelling into the roof, height of its foot and of its top (m, relative to the building origin).
 
 ## `satellite.webp`
 
@@ -133,6 +135,11 @@ The meta holds the tables: `pointKinds`, `lineKinds`, `variants` (names per kind
 
 `[{ "id", "name": {"en","de"}, "x", "y", "z", "rot", "model", "info": {"en","de"} }]` – places with their own model or label.
 
+## `bunkers.json` (Fanø)
+
+`[{ "x", "y", "z", "high", "ring": [x, z, …] }]` – bunkers that stand out of the sand: middle, lowest ground beside it, height above that, outline
+relative to the middle (counter-clockwise seen from above, 0.9 m larger than in the map to stand clear of the mound the terrain keeps of it).
+
 ## `materials/`
 
 `materials.json` (steps `materials.py`, `materials_foliage.py`, `materials_photos.py`) lists the sets `ground`, `facade` (walls and roofs), `bark`, `leaves` (twig cards
@@ -145,7 +152,7 @@ Every layer is a pair of 1024² WebPs, `<set>/<name>_a.webp` and `<set>/<name>_n
 | ground, facade, bark | albedo RGB sRGB, A = height | RG = tangent normal x, y (OpenGL, y up), B = roughness, A = ambient occlusion |
 | leaves, plants, litter | albedo RGB sRGB, A = coverage | RG = card normal x, y, B = light transmission, A = ambient occlusion |
 
-Windows, doors and reed roofs of Fanø (`materials_photos.py`) are cut from photos on Wikimedia Commons under CC BY-SA 4.0: the results keep that
+Windows, doors, old brickwork and reed roofs of Fanø (`materials_photos.py`) are cut from photos on Wikimedia Commons under CC BY-SA 4.0: the results keep that
 licence, `source` names photo and author. In the
 pictures of windows and doors the height channel holds the share of glass (1 = pane, 0 = frame) instead of a height.
 

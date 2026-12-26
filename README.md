@@ -716,6 +716,7 @@ behind the work-in-progress flask in the header (`#/sim/earth`). Plan and data s
 - **Everything that stands on it is baked from survey data**: buildings from LoD2 models and laser scans with procedural
   facades that follow age and region, every single tree, roads with kerbs and markings, street furniture, hedges, streams
   and ponds. Churches, windmills and the Fanø ferries are modelled by hand in code (`world/landmarks/`).
+  About 70 old houses of Nordby and Sønderho look as in their photos, and kites fly over the beach at Rindby.
 - **Ground cover** grows in the vertex shader from the land-cover map: lawns, meadows, dune grass, heath, reed, and crops
   that are drilled, grow, ripen and are harvested on 16 different schedules.
 - **Water**: the North Sea with the measured or modelled tide at Fanø, flats that fall dry, canal, bog pools and streams.
@@ -847,10 +848,13 @@ These things in the tree are **not** covered by that grant and keep their own te
   - `global/`: NASA (Earth Observatory, GIBS, Scientific Visualization Studio), GEBCO 2026 Grid (public domain, not for
     navigation), EMODnet (**CC BY 4.0**), ESA Ocean Colour CCI, NSIDC sea ice, the Bright Star Catalogue, Mapterhorn relief.
   - `materials/`: scanned surfaces and plants under **CC0**, listed one by one in `materials.json` – except `facade/windows_*`, `facade/doors*`,
+    `facade/brick_old*`,
     `facade/thatch_moss*` and `facade/thatch_grey*`. These are cut from photos of houses on Fanø, straightened and evened out, and stay under
     [**CC BY-SA 4.0**](https://creativecommons.org/licenses/by-sa/4.0/): Fanø – Sønderho [(1)](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%281%29.jpg),
+    [(5)](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%285%29.jpg),
     [(13)](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2813%29.jpg) and [(19)](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2819%29.jpg)
-    by Ragnar1904, [Konsulen](https://commons.wikimedia.org/wiki/File:Konsulen%2C_Hovedgaden_25A%2C_Nordby%2C_Fan%C3%B8.jpg) by Thomas Dahlstrøm Nielsen,
+    by Ragnar1904, [Barkvej 5](https://commons.wikimedia.org/wiki/File:Barkvej_5%2C_Nordby.jpg) by PHE77,
+    [Konsulen](https://commons.wikimedia.org/wiki/File:Konsulen%2C_Hovedgaden_25A%2C_Nordby%2C_Fan%C3%B8.jpg) by Thomas Dahlstrøm Nielsen,
     [Fanø Navigationsskole](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_Navigationsskole.jpg) by Mojnsen.
   - `models/`: the paint of the ferry and of the house at the quay of Nordby, drawn by `tools/earth-pipeline/steps/ferry_paint.py` and
     `danibo_paint.py`. The names on them belong to their owners; both are shown as they stand there.

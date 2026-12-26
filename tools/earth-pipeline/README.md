@@ -33,6 +33,7 @@ Every step runs from this directory, resumes where it stopped, and ends with a c
 | Trees and hedges | `steps/trees.py <area>` | `trees/` |
 | Roads, ferry route | `steps/roads.py <area>` (after land cover) | `roads/`, `ferry-route.json` |
 | Street furniture, fences | `steps/props.py <area>` (after roads) | `props.bin.gz` |
+| Bunkers on Fanø (before the last part, `bake`, of its buildings) | `steps/bunkers.py` | `bunkers.json` |
 | Landmarks and labels | `steps/landmarks.py <area>` | `landmarks.json` |
 | Painted sheets of the ferry and of the house at the quay | `steps/ferry_paint.py`, `steps/danibo_paint.py` | `models/` |
 | Globe | `steps/global_layers.py` | `global/` |
