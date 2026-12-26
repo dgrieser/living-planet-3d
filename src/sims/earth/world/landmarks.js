@@ -4,10 +4,13 @@
  */
 import * as THREE from 'three/webgpu';
 import { Model } from './landmarks/kit.js';
+import { QUAY, quay } from './landmarks/quay.js';
 import { andreas, nordby, sonderho } from './landmarks/churches.js';
 import { mill, wartturm } from './landmarks/mills.js';
 import { FERRY, createRoute, ferry, timetable } from './landmarks/ferry.js';
 import { harbour } from './landmarks/harbour.js';
+import { bunkers } from './landmarks/bunkers.js';
+import { createKites } from './landmarks/kites.js';
 import { DANIBO, danibo, forecourtAt } from './landmarks/danibo.js';
 import { createLandmarkMaterial } from './landmarks/material.js';
 import { DATA_URL } from '../data/sources.js';
@@ -15,18 +18,22 @@ import { DATA_URL } from '../data/sources.js';
 const MILLS = new Set(['sonderho_mill', 'koenigsmuehle', 'struckhof']);
 /** models without a name on the map, seen from nearby only: the square of the ferry in Nordby, the house at the quay */
 const HARBOUR = { id: 'harbour', model: 'harbour', x: 170, z: -5550, range: 1800 };
-const UNNAMED = [HARBOUR, { id: 'danibo', model: 'danibo', x: DANIBO.x, z: DANIBO.z, rot: -DANIBO.turn, range: 5000 }]
+const UNNAMED = [HARBOUR, { id: 'danibo', model: 'danibo', x: DANIBO.x, z: DANIBO.z, rot: -DANIBO.turn, range: 5000 }, QUAY]
   .map((p) => ({ ...p, y: -(p.x ** 2 + p.z ** 2) / (2 * 6371000) })); // their heights are above the sea, and the sea falls away from the flat frame of the area
 /** model → { build, flood: floodlight at the foot (klux), sheet: painted picture on some of its faces, floor: (x, z) → what one stands on } */
 const MODELS = {
   andreas: { build: andreas, flood: 0.004 }, nordby: { build: nordby, flood: 0.001 }, sonderho: { build: sonderho, flood: 0.0015 }, wartturm: { build: wartturm, flood: 0 },
   harbour: { build: (m) => m.at([-HARBOUR.x, 0, -HARBOUR.z], 0, () => harbour(m)), flood: 0 },
+  quay: { build: quay, flood: 0 },
+  bunkers: { build: (m, place) => bunkers(m, place.bunkers), flood: 0 },
   danibo: { build: danibo, flood: 0, sheet: 'danibo', floor: forecourtAt },
 };
 /** painted sheets in models/: size, colour if the picture does not arrive (the ship is white all over then and has no railings) */
 const SHEETS = { ferry: { size: [4096, 2048], blank: [214, 214, 206, 0] }, danibo: { size: [2048, 1024], blank: [190, 188, 180, 0] } };
+/** m – bunkers are drawn by squares of this size */
+const BUNKER_FIELD = 1500;
 /** m – top of the models above the ground, for their labels */
-const HEIGHTS = { andreas: 58, nordby: 19, sonderho: 11.5, wartturm: 10.5, sonderho_mill: 21, koenigsmuehle: 23, struckhof: 21 };
+const HEIGHTS = { andreas: 58, nordby: 19, sonderho: 13.5, wartturm: 10.5, sonderho_mill: 21, koenigsmuehle: 23, struckhof: 21 };
 /** names of the buildings in the baked house data → model that replaces them */
 const REPLACES = {
   'St.-Andreas-Kirche': 'andreas', Wartturm: 'wartturm', 'Königsmühle': 'koenigsmuehle', 'Windmühle Struckhof': 'struckhof',
@@ -37,6 +44,19 @@ const RANGE = 14000; // m
 const turnTowards = (from, to, most) => { const d = ((((to - from) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI; return from + Math.max(-most, Math.min(most, d)); };
 
 export async function create(ctx) {
+  /** Neighbouring bunkers are one model. */
+  async function bunkerFields() {
+    const list = await fetch(`${ctx.sources.base}bunkers.json`).then((r) => (r.ok ? r.json() : [])).catch(() => []);
+    const fields = new Map();
+    for (const b of list) {
+      const key = `${Math.floor(b.x / BUNKER_FIELD)}_${Math.floor(b.z / BUNKER_FIELD)}`;
+      if (!fields.has(key)) fields.set(key, { id: `bunkers ${key}`, model: 'bunkers', x: b.x, y: 0, z: b.z, range: 4500, bunkers: [] });
+      const field = fields.get(key);
+      field.bunkers.push({ ...b, x: b.x - field.x, z: b.z - field.z });
+    }
+    return [...fields.values()];
+  }
+
   let places = [];
   try {
     const res = await fetch(`${ctx.sources.base}landmarks.json`);
@@ -49,6 +69,7 @@ export async function create(ctx) {
   for (const p of places) p.top = HEIGHTS[p.model];
   const named = places;
   if (ctx.areaId === 'fanoe') places = [...places, ...UNNAMED.map((p) => ({ ...p }))];
+  if (ctx.areaId === 'fanoe') places.push(...await bunkerFields());
   if (!places.length && !route) return { list: [], draws: () => false, dispose() {} };
 
   const { env } = ctx;
@@ -58,6 +79,7 @@ export async function create(ctx) {
   group.name = 'landmarks';
   ctx.world.add(group);
   const models = new Set(places.map((p) => p.model));
+  const kites = ctx.areaId === 'fanoe' ? createKites(ctx) : null;
   const lamps = [];
   const floors = places.map((p) => MODELS[p.model]?.floor).filter(Boolean);
   for (const f of floors) ctx.terrain.floors.add(f);
@@ -123,7 +145,7 @@ export async function create(ctx) {
       place.sails = sails;
       place.angle = 0.4 + place.x * 0.01;
       place.speed = 0;
-    } else root.add(mesh(MODELS[place.model].build, MODELS[place.model].flood, paints[MODELS[place.model].sheet]?.material));
+    } else root.add(mesh((m) => MODELS[place.model].build(m, place), MODELS[place.model].flood, paints[MODELS[place.model].sheet]?.material));
     root.updateMatrixWorld(); // (has no parent yet: positions in the area)
     const at = new THREE.Vector3();
     root.traverse((o) => { for (const l of o.userData.lamps ?? []) { at.set(l.x, l.y, l.z).applyMatrix4(o.matrixWorld); lamps.push({ ...l, x: at.x, y: at.y, z: at.z }); } });
@@ -177,6 +199,7 @@ export async function create(ctx) {
     update(tick) {
       const { dt, eye, date, cut } = tick;
       if (course) sail(tick);
+      kites?.update(tick);
       let budget = ctx.state.fast ? Infinity : 1;
       const wind = env.wind.value;
       const speed = wind.length();
@@ -199,6 +222,7 @@ export async function create(ctx) {
     },
     dispose() {
       ctx.lamps.set('landmarks', []);
+      kites?.dispose();
       for (const f of floors) ctx.terrain.floors.delete(f);
       group.removeFromParent();
       group.traverse((o) => o.geometry?.dispose());

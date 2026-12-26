@@ -86,9 +86,10 @@ export class Model {
 
   /**
    * One flat polygon (or smooth, with own normals). `material` = { scan, color, kind }: a scanned surface tinted with `color` (linear albedo
-   * the face should have on average; default as scanned) or paint in that colour.
+   * the face should have on average; default as scanned) or paint in that colour. `turned`: the scan lies on its side.
+   * `colors`: one per point instead, blended in between.
    */
-  face(points, material, { holes = [], normals = null, flip = false, uv = null } = {}) {
+  face(points, material, { holes = [], normals = null, flip = false, uv = null, colors = null } = {}) {
     const m = this.stack.at(-1);
     const v = new THREE.Vector3();
     const place = (p) => { v.set(...p).applyMatrix4(m); return [v.x, v.y, v.z]; };
@@ -112,8 +113,8 @@ export class Model {
         this.position.push(...p);
         if (normals) { v.set(...normals[k]).applyMatrix3(nm).normalize(); this.normal.push(v.x, v.y, v.z); } else this.normal.push(...n);
         const at = uv ? uv[k] : [dot(p, right), dot(p, up)];
-        this.uv.push(at[0], at[1], layer);
-        this.look.push(...color, kind);
+        this.uv.push(...(material.turned ? [at[1], at[0]] : at), layer);
+        this.look.push(...(colors?.[k] ?? color), kind);
         k++;
       }
     }

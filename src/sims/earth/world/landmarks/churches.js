@@ -14,7 +14,6 @@ const OAK = { scan: 'wood_planks', color: [0.09, 0.05, 0.028] };
 const LOUVRES = { scan: 'wood_planks', color: [0.05, 0.047, 0.042] };
 const LEADED = { color: [0.13, 0.75, 0.16], kind: KIND.glass };
 const COPPER = { scan: 'metal_corrugated', color: [0.16, 0.3, 0.24] };
-const WHITE = { scan: 'plaster_smooth', color: [0.72, 0.71, 0.67] };
 const PAINT = { color: [0.72, 0.71, 0.68] };
 const CLEAR = { color: [0, 0, 0.12], kind: KIND.glass };
 const TAR = { color: [0.012, 0.012, 0.013] };
@@ -166,7 +165,7 @@ export function andreas(m) {
 
 /** Nordby Kirke: brick meeting house of 1786 under a hipped roof with a copper turret. */
 export function nordby(m) {
-  const BRICK = { scan: 'brick_red', color: [0.31, 0.15, 0.095] };
+  const BRICK = { scan: 'brick_old', color: [0.26, 0.14, 0.098] };
   const TILES = { scan: 'roof_tiles_dark', color: [0.032, 0.034, 0.04] };
   const RIDGE = { color: [0.55, 0.54, 0.5] };
   m.at([-0.8, 0, 0], -15.7 * DEG, () => {
@@ -212,35 +211,55 @@ export function nordby(m) {
   });
 }
 
-/** Sønderho Kirke: broad whitewashed church of 1782 between two shaped gables. */
+/** Sønderho Kirke: broad hall of 1782, bare brick, on both gables a small arch for the bell under a cross (photos on Wikimedia Commons). */
 export function sonderho(m) {
   const ROOF = { scan: 'slate', color: [0.105, 0.115, 0.13] };
+  const BRICK = { scan: 'brick_old', color: [0.2, 0.105, 0.078] };
+  const LIME = { scan: 'plaster_smooth', color: [0.62, 0.6, 0.55] };
   m.at([1.15, 0, -1.45], 8 * DEG, () => {
-    const [l, w] = [13, 8.75];
-    const [eave, ridge] = [3.35, 9.45];
-    const window = (x) => ({ x, y: 1.15, w: 1.05, h: 1.75, arch: 'round', depth: 0.3, fill: CLEAR, reveal: WHITE, frame: PAINT, frameWidth: 0.055, mullions: 1, transoms: 2 });
-    const wall = (xs) => (len) => m.wall(plain(len, eave), WHITE, xs.map(window));
+    const [l, w] = [13, 8.6];
+    const [eave, ridge] = [4.2, 9.7];
+    const iron = { fill: CLEAR, reveal: BRICK, frame: IRON, frameWidth: 0.05, arch: 'round', depth: 0.22 };
+    const window = (x) => ({ ...iron, x, y: 1.2, w: 0.82, h: 1.75, mullions: 2, transoms: 4 });
+    const wall = (xs) => (len) => m.wall(plain(len, eave), BRICK, xs.map(window));
     around(m, [-l, l], [-w, w], { south: wall([-10.8, 2.2, 5.6, 9.2]), north: wall([-10, -6, -2, 2, 6, 10]) });
-    saddle(m, [-l + 0.4, l - 0.4], [-w, w], eave, ridge, ROOF, { over: 0.35, thickness: 0.16, edge: PAINT });
+    saddle(m, [-l + 0.4, l - 0.4], [-w, w], eave, ridge, ROOF, { over: 0.3, thickness: 0.14, edge: PAINT });
+    const disc = (x, y, r, z, material) => m.face(Array.from({ length: 20 }, (_, i) => [x + Math.cos((i / 10) * Math.PI) * r, y + Math.sin((i / 10) * Math.PI) * r, z]), material);
     for (const s of [-1, 1]) {
       m.at([l * s, 0, 0], s > 0 ? Math.PI / 2 : -Math.PI / 2, () => {
-        const shape = [[-w - 0.1, 0], [w + 0.1, 0], [w + 0.1, eave + 0.35], [w - 0.7, eave + 0.55], [1.1, ridge + 0.55], [1.1, ridge + 1.25], [0.55, ridge + 1.95], [-0.55, ridge + 1.95], [-1.1, ridge + 1.25], [-1.1, ridge + 0.55], [-w + 0.7, eave + 0.55], [-w - 0.1, eave + 0.35]];
-        const holes = [window(-5), window(5), { ...window(0), y: 5.4, w: 0.8, h: 1.3 }];
-        if (s < 0) holes.push({ x: 0, y: 0.1, w: 1.7, h: 2.6, arch: 'round', depth: 0.45, fill: { scan: 'wood_planks', color: [0.05, 0.1, 0.075] }, reveal: WHITE });
-        m.wall(shape, WHITE, holes);
-        m.at([0, 0, -0.55], Math.PI, () => m.face(shape.map(([x, y]) => [x, y, 0]), WHITE));
-        shape.slice(2).forEach((p, i) => { const q = shape[(i + 3) % shape.length]; if (i < shape.length - 3) { m.quad([p[0], p[1], 0.06], [p[0], p[1], -0.6], [q[0], q[1], -0.6], [q[0], q[1], 0.06], { scan: 'roof_tiles_dark', color: [0.06, 0.062, 0.068] }, { flip: false }); } });
+        const [half, knee, foot, top] = [w + 0.12, eave + 1.35, ridge + 0.35, ridge + 2.65];
+        const shape = [[-half, 0], [half, 0], [half, knee], [half - 0.95, knee], [1.05, foot], [1.05, top - 0.55], [0, top], [-1.05, top - 0.55], [-1.05, foot], [-half + 0.95, knee], [-half, knee]];
+        const small = { ...iron, w: 0.66, h: 1.25, y: 5.15, mullions: 1, transoms: 3 };
+        m.wall(shape, BRICK, [
+          ...[-6.1, -2.05, 2.05, 6.1].map(window),
+          { ...small, x: -1.25, frame: PAINT }, { ...small, x: 1.25, frame: PAINT }, { ...small, x: 0, h: 1.1 }, { ...small, x: 0, y: 7.1, w: 0.75, h: 1.3 },
+          { x: 0, y: foot + 0.35, w: 1.05, h: 1.55, arch: 'round', depth: 0.6, reveal: BRICK, fill: { color: [0.42, 0.55, 0.75] } },
+        ]);
+        m.at([0, 0, -0.6], Math.PI, () => m.wall(shape, BRICK, [{ x: 0, y: foot + 0.35, w: 1.05, h: 1.55, arch: 'round', depth: 0.05, reveal: BRICK, fill: { color: [0.42, 0.55, 0.75] } }]));
+        for (const x of [-3.8, 3.8]) { disc(x, 5.75, 0.62, 0.01, { scan: 'brick_old', color: [0.17, 0.09, 0.07] }); disc(x, 5.75, 0.5, 0.02, PAINT); }
+        for (const x of [-1.3, 1.3]) { disc(x, 7.6, 0.36, 0.01, { scan: 'brick_old', color: [0.17, 0.09, 0.07] }); disc(x, 7.6, 0.27, 0.02, PAINT); }
+        // white coping along the top
+        for (let i = 2; i < shape.length - 1; i++) {
+          const [p, q] = [shape[i], shape[i + 1]];
+          if (p[0] === q[0]) continue;
+          m.beam([p[0], p[1] + 0.05, -0.3], [q[0], q[1] + 0.05, -0.3], 0.78, 0.12, LIME);
+        }
+        // iron anchors of the beams
+        for (const x of [-7.2, -4.1, 0, 4.1, 7.2]) m.beam([x, 3.9, 0.04], [x, 4.6, 0.04], 0.06, 0.04, IRON);
+        m.beam([0, top, -0.3], [0, top + 1.15, -0.3], 0.09, 0.09, IRON);
+        m.beam([-0.34, top + 0.78, -0.3], [0.34, top + 0.78, -0.3], 0.09, 0.09, IRON);
       });
     }
     m.box([-l - 0.05, 0, -w - 0.05], [l + 0.05, 0.35, w + 0.05], TAR);
     // south porch
-    m.at([-4.9, 0, w + 4.6], 0, () => {
-      const [h, e, p] = [2.1, 2.45, 4.7];
-      m.wall(gable(h * 2, e + 0.2, p + 0.25), WHITE, [{ x: 0, y: 0.1, w: 1.4, h: 2.25, arch: 'round', depth: 0.35, fill: { scan: 'wood_planks', color: [0.05, 0.1, 0.075] }, reveal: WHITE }]);
+    m.at([-4.9, 0, w + 5.7], 0, () => {
+      const [h, e, p] = [2.7, 3.45, 5.3];
+      m.wall(gable(h * 2, e + 0.2, p + 0.25), BRICK, [{ x: 0, y: 0.1, w: 1.5, h: 2.4, arch: 'round', depth: 0.35, fill: { scan: 'wood_planks', color: [0.05, 0.1, 0.075] }, reveal: LIME }]);
       for (const s of [-1, 1]) {
-        m.face([[h * s, 0, 0], [h * s, 0, -4.6], [h * s, e, -4.6], [h * s, e, 0]], WHITE, { flip: s < 0 });
-        const q = [[0, p, -0.25], [0, p, -7.4], [(h + 0.25) * s, e - 0.2, -7.4], [(h + 0.25) * s, e - 0.2, -0.25]];
+        m.face([[h * s, 0, 0], [h * s, 0, -5.7], [h * s, e, -5.7], [h * s, e, 0]], BRICK, { flip: s < 0 });
+        const q = [[0, p, -0.25], [0, p, -8.5], [(h + 0.25) * s, e - 0.2, -8.5], [(h + 0.25) * s, e - 0.2, -0.25]];
         m.face(s > 0 ? [q[0], q[3], q[2], q[1]] : q, ROOF);
+        m.beam([h * s * 1.02, e + 0.25, -0.1], [0, p + 0.3, -0.1], 0.42, 0.1, LIME);
       }
     });
   });
