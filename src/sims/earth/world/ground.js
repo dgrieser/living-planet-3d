@@ -295,8 +295,11 @@ export async function create(ctx) {
           swell.assign(vec2(fine.r.sub(0.5), fine.g.sub(0.5)).mul(strength).mul(0.8));
         });
 
+        // the sand of Fanø is greyer than the aerial photo and the scan show it
+        const beach = ctx.areaId === 'fanoe' ? step(42.5, cover.x).mul(step(cover.x, 45.5)).toVar() : float(0);
+        color.mulAssign(mix(vec3(1), vec3(0.83, 0.88, 0.96), beach));
         // the dry beach is trodden, and cars drive on it
-        If(ctx.areaId === 'fanoe' ? step(42.5, cover.x).mul(step(cover.x, 45.5)).greaterThan(0.5).and(distance.lessThan(260)) : step(1, 0).greaterThan(0.5), () => {
+        If(ctx.areaId === 'fanoe' ? beach.greaterThan(0.5).and(distance.lessThan(260)) : step(1, 0).greaterThan(0.5), () => {
           const dry = smoothstep(1.0, 1.5, vHeight).toVar();
           const near = float(1).sub(smoothstep(30, 90, distance));
           const steps = kit.noiseAt(p, 4).toVar();

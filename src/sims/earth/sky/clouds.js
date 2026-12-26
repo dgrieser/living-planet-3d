@@ -491,7 +491,7 @@ export async function create(ctx) {
         // ice crystals: strong forward scattering and the faint 22° halo in an even veil
         const angle = acos(clamp(cosLight, -1, 1)).mul(180 / Math.PI).toVar();
         const halo = smoothstep(21.2, 22.3, angle).mul(exp(max(angle.sub(22.3), 0).mul(-0.32))).mul(veil).mul(0.55);
-        const direct = hg(cosLight, 0.78).mul(0.62).add(hg(cosLight, 0.2).mul(0.7)).add(0.045).add(halo).mul(exp(depth.mul(-0.35)));
+        const direct = hg(cosLight, 0.78).mul(0.62).add(hg(cosLight, 0.2).mul(0.7)).add(0.075).add(halo).mul(exp(depth.mul(-0.35)));
         const lit = lightAt(height, muLightAt(t)).mul(direct).add(env.skyIrradiance.div(Math.PI).mul(0.55)).add(u.bounce.mul(0.3));
         over(lit.mul(opacity), opacity, t);
       });

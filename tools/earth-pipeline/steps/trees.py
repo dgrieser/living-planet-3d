@@ -148,7 +148,7 @@ class Vectors:
         c = config.CACHE / a.id
         osm_l = pyogrio.read_dataframe(c / 'osm.gpkg', layer='lines', columns=['highway', 'width', 'tunnel', 'bridge', 'barrier', 'natural', 'power', 'waterway', 'railway', 'man_made', 'height'])
         osm_a = pyogrio.read_dataframe(c / 'osm.gpkg', layer='areas', columns=['building', 'natural', 'water', 'amenity', 'landuse', 'leisure', 'leaf_type', 'barrier', 'man_made', 'power', 'tags'])
-        osm_p = pyogrio.read_dataframe(c / 'osm.gpkg', layer='points', columns=['natural', 'power', 'man_made', 'genus', 'species', 'leaf_type', 'highway'])
+        osm_p = pyogrio.read_dataframe(c / 'osm.gpkg', layer='points', columns=['natural', 'power', 'man_made', 'genus', 'species', 'leaf_type', 'highway', 'tags'])
         for d in (osm_l, osm_a, osm_p):
             d.set_geometry(shapely.force_2d(d.geometry.values), inplace=True)
         r = osm_l[osm_l.highway.isin(list(ROAD_HALF)) & ~osm_l.tunnel.isin(['yes', 'building_passage', 'culvert'])]
@@ -160,6 +160,8 @@ class Vectors:
         major = np.concatenate([major, np.ones(len(rail), bool)])
         buildings = [osm_a[osm_a.building.notna()].geometry.values]
         p = osm_p[osm_p.power.isin(['tower', 'pole', 'portal', 'generator']) | osm_p.man_made.isin(['mast', 'chimney', 'tower', 'crane', 'silo', 'water_tower', 'communications_tower', 'storage_tank'])]
+        wind = p.tags.fillna('').str.contains(r'"generator:source":\s*"wind"')
+        self.turbines = shapely.get_coordinates(p[wind].geometry.values)
         line = osm_l[osm_l.power == 'line'].geometry.values
         minor = osm_l[osm_l.power == 'minor_line'].geometry.values
         towers = p[p.power.isin(['tower', 'portal']) | p.man_made.notna()].geometry.values
@@ -892,6 +894,16 @@ BY_HAND = {'fanoe': [
 ]}
 
 
+def off_the_rotor(z, v):
+    """Drops the tall thin trees around a wind turbine: they are echoes of its blades."""
+    if not len(v.turbines):
+        return z
+    d = np.sqrt(((z[:, None, :2] - v.turbines[None]) ** 2).sum(2)).min(1)
+    blades = (d < 40) & (z[:, C['h']] > 9)
+    log(f'dropped at wind turbines: {blades.sum()}')
+    return z[~blades]
+
+
 def by_hand(a, x, z):
     """→ which of the plants at (x, z) stay; columns x, y, z, height, radius, species, tint of the ones that are added"""
     keep, new = np.ones(len(x), bool), []
@@ -913,7 +925,7 @@ def write(a, only=()):
     w, s, e, n = a.bbox_lonlat()
     z = place(z[(lon > w) & (lon < e) & (lat > s) & (lat < n)], v)
     if a.id == 'fanoe':
-        z = off_the_marsh(a, z)
+        z = off_the_rotor(off_the_marsh(a, z), v)
     log(f'write: {len(z)} plants')
     kind, h, r = z[:, C['kind']], z[:, C['h']], z[:, C['r']]
     rng = np.random.default_rng(5)

@@ -71,7 +71,9 @@ function mixture(cls, variant, day, shift, out) {
     case 'rough_grass': case 'clearing': case 'scrub': {
       const h = 0.22 + 0.4 * window4(d, 100, 160, 300, 350);
       const dry = Math.max(winter, 0.5 * window4(d, 195, 235, 340, 360));
-      add('meadow', 0.3 * (1 - winter), h); add('meadow_seeds', 0.16 * window4(d, 145, 165, 330, 360), h * 1.35); add('withered', 0.08 + 0.34 * dry, 0.42);
+      add('meadow', 0.3 * (1 - winter), h); add('withered', 0.1 + 0.34 * dry, 0.42);
+      // fescue, bent and hair-grass: fine heads, some of them reddish brown, some straw
+      add('meadow_seeds', 0.13 * window4(d, 145, 165, 330, 360), h * 1.2, { own: 0.62, wide: 0.55 }); add('meadow_seeds', 0.12 * window4(d, 150, 172, 330, 360), h * 0.95, { own: 0.25, wide: 0.5 });
       add('lawn_0', 0.12, 0.14); add('nettle', (cover === 'rough_grass' ? 0.045 : 0.08) * window4(d, 95, 140, 285, 315), 0.85); add('cow_parsley', 0.05 * window4(d, 122, 134, 160, 178), 0.95);
       add('buttercup', 0.03 * window4(d, 126, 138, 165, 185), 0.42); add('clover_red', 0.025 * window4(d, 140, 155, 235, 260), 0.28);
       if (cover !== 'rough_grass') { add('bramble', 0.09, 0.75); add('bracken', 0.05 * window4(d, 130, 155, 265, 285), 0.95); add('bracken_dead', 0.05 * (1 - window4(d, 130, 155, 265, 285)), 0.55); }
@@ -132,7 +134,8 @@ function mixture(cls, variant, day, shift, out) {
     }
     case 'grey_dune':
       // grey hair-grass, sand sedge and fescue; the mats of moss, lichen and crowberry are colours of the ground
-      add('withered', 0.3, 0.22, { own: 0.4 }); add('meadow', 0.2 * (1 - winter), 0.16); add('meadow_seeds', 0.07 * (1 - winter), 0.3, { own: 0.3 }); add('marram_1', 0.05, 0.55, { own: 0.6 }); add('marram_winter', 0.03, 0.5, { own: 0.6 }); add('thrift', 0.03 * window4(d, 135, 150, 185, 210), 0.16);
+      add('withered', 0.3, 0.24, { own: 0.45 }); add('meadow', 0.2 * (1 - winter), 0.18);
+      add('meadow_seeds', 0.12 * window4(d, 148, 172, 330, 360), 0.38, { own: 0.6, wide: 0.55 }); add('meadow_seeds', 0.08 * window4(d, 145, 165, 330, 360), 0.28, { own: 0.3, wide: 0.5 }); add('marram_1', 0.05, 0.55, { own: 0.6 }); add('marram_winter', 0.03, 0.5, { own: 0.6 }); add('thrift', 0.03 * window4(d, 135, 150, 185, 210), 0.16);
       blades(0.15, 0.8, 1.7, 0.8);
       out.clump = 0.26;
       out.waxy = 0.6;

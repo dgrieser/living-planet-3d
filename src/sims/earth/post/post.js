@@ -243,8 +243,10 @@ export function createPost(ctx) {
     local: uniform(0), lift: uniform(0),
     fade: uniform(1), // 0 black … 1 picture, for cuts
     balance: uniform(new THREE.Vector3(1, 1, 1)), // white balance, set in render()
+    /** stretch of the lights up to white, and how much stronger and lighter a camera shows the blue of sky and sea */
+    white: uniform(0), blue: uniform(0),
     /** what sunlight adds: deep shadows and bright walls, like the picture of a camera */
-    daylight: { contrast: 0.55, saturation: -0.14, local: 0.14, lift: 0.82 },
+    daylight: { contrast: 0.55, saturation: -0.14, local: 0.14, lift: 0.82, white: 0.4, blue: 0.55, cool: 0.045 },
   };
   const picture = texture(composite.texture);
   const bloomNode = texture(upTargets[0].texture);
@@ -265,7 +267,13 @@ export function createPost(ctx) {
     const y = x4.mul(x2).mul(15.5).sub(x4.mul(x).mul(40.14)).add(x4.mul(31.96)).sub(x2.mul(x).mul(6.868)).add(x2.mul(0.4298)).add(x.mul(0.1191)).sub(0.00232).toVar();
     // look: a little punch
     const luma = dot(y, vec3(0.2126, 0.7152, 0.0722));
-    const punch = pow(max(luma.add(y.sub(luma).mul(grade.saturation)), 0), vec3(grade.contrast));
+    const punch = pow(max(luma.add(y.sub(luma).mul(grade.saturation)), 0), vec3(grade.contrast)).toVar();
+    // the curve ends far above the brightest cloud: by day the lights go up to white, the middle stays
+    const p2 = punch.mul(punch).toVar();
+    punch.mulAssign(p2.mul(p2).mul(grade.white).add(1));
+    const blue = saturate(punch.z.sub(punch.x).sub(0.02).mul(3.6)).mul(smoothstep(0, 0.05, punch.y.sub(punch.x))).mul(grade.blue).toVar();
+    const grey = dot(punch, vec3(0.2126, 0.7152, 0.0722)).toVar();
+    punch.assign(grey.mul(blue.mul(0.36).add(1)).add(punch.sub(grey).mul(vec3(0.62, 1.9, 0.72).mul(blue).add(1))));
     return pow(max(rows(AGX_OUT, punch), 0), vec3(2.2));
   });
   const toSrgb = (c) => select(c.lessThanEqual(vec3(0.0031308)), c.mul(12.92), pow(max(c, 1e-6), vec3(1 / 2.4)).mul(1.055).sub(0.055));
@@ -357,7 +365,12 @@ export function createPost(ctx) {
       grade.saturation.value = 1.26 + d.saturation * lit;
       grade.local.value = d.local * lit;
       grade.lift.value = d.lift * lit;
-      grade.balance.value.set(1 - (0.07 * dusk + 0.13 * deep) * open - 0.05 * deep * closed, 1 + (0.1 * dusk + 0.045 * deep) * open, 1 + (0.04 * deep - 0.07 * dusk) * open + 0.09 * deep * closed);
+      // a low sun keeps its warm light, and from high above the blue would lie on the land as well, with the haze
+      const noon = lit * THREE.MathUtils.smoothstep(sun, 0.1, 0.45);
+      grade.white.value = d.white * noon;
+      grade.blue.value = d.blue * noon * (1 - THREE.MathUtils.smoothstep(env.cameraHeight.value, 300, 4000));
+      const cool = d.cool * noon;
+      grade.balance.value.set(1 - cool * 0.6 - (0.07 * dusk + 0.13 * deep) * open - 0.05 * deep * closed, 1 + (0.1 * dusk + 0.045 * deep) * open, 1 + cool + (0.04 * deep - 0.07 * dusk) * open + 0.09 * deep * closed);
       compositePass ??= createPass('composite', buildComposite());
       steps.value = quality.aerialSteps;
       aoOn.value = quality.ao ? 1 : 0;
