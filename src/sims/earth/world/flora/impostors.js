@@ -11,10 +11,11 @@ import {
   sqrt, texture, uniform, varyingProperty, vec2, vec3, vec4, uniformArray, step,
 } from 'three/tsl';
 import { createPass, createTarget } from '../../core/pass.js';
-import { temporalNoise } from '../../core/noise.js';
+import { shadowNoise, temporalNoise } from '../../core/noise.js';
 import { PlantMaterial, TAU, sprayState, sprayVertex, surface, woodVertex } from './nodes.js';
 import { sprayGeometry, woodGeometry } from './materials.js';
 import { SPECIES } from './species.js';
+import { CANOPY_BLEND, TREE_BLEND } from '../lod.js';
 
 const OVERSAMPLE = 4;
 /** Depth of the photographed box along the view: half its diagonal. */
@@ -54,7 +55,7 @@ export function createImpostors(ctx, tables, wind) {
     target.texture.mipmapsAutoUpdate = false;
     return target;
   });
-  const photo = createTarget('impostor photo', FRAME * OVERSAMPLE, FRAME * OVERSAMPLE, { type: THREE.UnsignedByteType, filter: THREE.NearestFilter });
+  const photo = createTarget('impostor photo', FRAME * OVERSAMPLE, FRAME * OVERSAMPLE, { type: THREE.UnsignedByteType, filter: THREE.LinearFilter });
   photo.depthBuffer = true;
 
   // --- photographing -------------------------------------------------------------------------------------------------------------
@@ -138,10 +139,11 @@ export function createImpostors(ctx, tables, wind) {
   const shrink = createPass('impostor shrink', Fn(() => {
     const at = fract(screenCoordinate.xy.div(FRAME)).toVar();
     const sum = vec4(0).toVar();
-    for (let y = 0; y < OVERSAMPLE; y++) {
-      for (let x = 0; x < OVERSAMPLE; x++) sum.addAssign(texture(photo.texture, at.add(vec2((x + 0.5) / OVERSAMPLE - 0.5, (y + 0.5) / OVERSAMPLE - 0.5).div(FRAME))).level(0));
+    // Each bilinear tap averages a 2×2 block of the 4×4 source texels.
+    for (const y of [-0.25, 0.25]) {
+      for (const x of [-0.25, 0.25]) sum.addAssign(texture(photo.texture, at.add(vec2(x, y).div(FRAME))).level(0));
     }
-    return sum.div(OVERSAMPLE * OVERSAMPLE);
+    return sum.mul(0.25);
   })());
   shrink.material.blending = THREE.NoBlending;
 
@@ -184,7 +186,6 @@ export function createImpostors(ctx, tables, wind) {
     renderer.setRenderTarget(target);
     renderer.setClearColor(keepColor, alpha);
     if (job.view < GRID * GRID) return false;
-    for (const atlas of atlases) renderer.backend.generateMipmaps(atlas.texture);
     if (model.impostor !== job.layer) {
       model.impostor = job.layer;
       tables.writeInfo(model);
@@ -199,6 +200,7 @@ export function createImpostors(ctx, tables, wind) {
   };
   /** Share of the chunk's trees that are drawn: distant chunks leave out some and draw the others larger. */
   const keep = uniform(1).onObjectUpdate(({ object }) => object.userData.keep ?? 1);
+  const fade = uniform(1).onObjectUpdate(({ object }) => object.userData.fade ?? 1);
 
   const iA = attribute('iA', 'vec4'); // foot (chunk frame), height
   const iB = attribute('iB', 'vec4'); // radius, model × 32 + species, timing + 8 × phase (0 … 255) + 2048 × rank (0 … 255), tint + 256 × crowding
@@ -217,7 +219,7 @@ export function createImpostors(ctx, tables, wind) {
     const box = vec2(info.x.mul(scale.x).mul(1.01), info.y.mul(scale.y).mul(0.505)).toVar();
     const foot = modelWorldMatrix.mul(vec4(iA.xyz, 1)).xyz.toVar();
     const turn = vec2(cos(phase.mul(TAU)), sin(phase.mul(TAU))).toVar();
-    return { model, species, rank, timing: rest.mod(8), phase, crowd, tint, info, box, foot, turn, middle: foot.add(vec3(0, box.y, 0)).toVar() };
+    return { model, species, rank, timing: rest.mod(8), phase, crowd, tint, info, ready: more.w, box, foot, turn, middle: foot.add(vec3(0, box.y, 0)).toVar() };
   }
   /** Where the impostor takes over from the grown model; the same formula as in trees.js. */
   const handover = (height, radius, crowd) => max(height, radius.mul(2)).mul(4.2).add(20).mul(float(1).sub(crowd.mul(0.25))).mul(range.lod);
@@ -230,7 +232,7 @@ export function createImpostors(ctx, tables, wind) {
   const vLate = varyingProperty('vec4', 'vImpostorLate'); // leaf colour of the last to turn, blossom
   const vBark = varyingProperty('vec4', 'vImpostorBark'); // bark, relative height
   const vBarkLow = varyingProperty('vec4', 'vImpostorBarkLow');
-  const vTurn = varyingProperty('vec4', 'vImpostorTurn'); // cos, sin, box ratio, –
+  const vTurn = varyingProperty('vec4', 'vImpostorTurn'); // cos, sin, box ratio, colour variation
   const corner = attribute('position', 'vec3').xy;
   const nowhere = vec3(0, -1e7, 0);
   /** World → box frame of the tree. */
@@ -251,10 +253,12 @@ export function createImpostors(ctx, tables, wind) {
       const toEye = cameraPosition.sub(t.middle).toVar();
       const distance = toEye.length().toVar();
       const start = handover(iA.w, iB.x, t.crowd).toVar();
-      const fadeIn = saturate(distance.sub(start.mul(0.85)).div(start.mul(0.15)));
+      // Match the CPU's measured tree centre, independent of the model's atlas bounds.
+      const measured = cameraPosition.sub(t.foot).sub(vec3(0, iA.w.mul(0.5), 0)).length();
+      const fadeIn = smoothstep(start.mul(TREE_BLEND), start, measured).mul(t.ready);
       // the last trees before the end of the range, and those a distant chunk leaves out, dissolve
       const spare = saturate(keep.sub(t.rank).mul(12).add(1));
-      const fadeOut = min1(smoothstep(range.far, range.far.mul(0.86), distance), spare);
+      const fadeOut = min1(smoothstep(range.far.mul(CANOPY_BLEND), range.far, distance).oneMinus(), spare).mul(fade);
       const view = toEye.div(distance).toVar();
       t.box.mulAssign(inverseRoot(keep));
       const { offset, half } = quad(t, view);
@@ -278,7 +282,7 @@ export function createImpostors(ctx, tables, wind) {
       vBark.assign(vec4(upper.rgb, lower.w));
       vBarkLow.assign(vec4(lower.rgb, move.gust.mul(move.strength)));
       vLook.assign(vec4(fadeIn, fadeOut, t.crowd, t.species));
-      vTurn.assign(vec4(t.turn, t.box.x.div(t.box.y), 0));
+      vTurn.assign(vec4(t.turn, t.box.x.div(t.box.y), t.phase));
       const local = iA.xyz.add(vec3(0, t.box.y, 0)).add(offset).add(move.offset);
       return select(visible, local, nowhere);
     })();
@@ -294,10 +298,9 @@ export function createImpostors(ctx, tables, wind) {
       Discard(a.a.mul(seeThrough(leafy)).lessThan(mix(noise.mul(0.8).add(0.015), noise.mul(0.7).add(0.14), saturate(leafy.sub(0.1).mul(5)))));
       const leaf = smoothstep(0.1, 0.45, leafy).toVar();
       const petal = saturate(leafy.sub(0.55).mul(2.4)).toVar();
-      const mixed = temporalNoise(env, 4);
       const detail = pow(a.r.mul(2), 1.35);
       const upwards = s.point.y.mul(0.5).add(0.5).toVar();
-      const foliage = mix(vEarly.rgb, vLate.rgb, mixed).toVar();
+      const foliage = mix(vEarly.rgb, vLate.rgb, vTurn.w.mul(0.5).add(0.25)).toVar();
       const wood = mix(vBark.rgb, vBarkLow.rgb, smoothstep(vBark.w.mul(1.25), vBark.w.mul(0.75), upwards)).toVar();
       // the bark of twigs is darker and redder than that of the trunk
       wood.mulAssign(mix(vec3(1), vec3(0.94, 0.9, 0.9), saturate(leafy.mul(13))));
@@ -368,7 +371,7 @@ export function createImpostors(ctx, tables, wind) {
       const t = tree();
       const eye = cameraOfView.sub(t.middle);
       const start = handover(iA.w, iB.x, t.crowd);
-      const visible = t.info.z.greaterThan(-0.5).and(eye.length().greaterThan(start.mul(0.92))).and(t.rank.lessThanEqual(keep));
+      const visible = t.ready.greaterThan(0.5).and(eye.length().greaterThan(start.mul(0.92))).and(t.rank.lessThanEqual(keep));
       t.box.mulAssign(inverseRoot(keep));
       const { offset } = quad(t, env.lightDir);
       point.assign(vec4(toBox(offset, t), t.info.z));
@@ -378,8 +381,16 @@ export function createImpostors(ctx, tables, wind) {
     material.maskShadowNode = Fn(() => {
       const d = normalize(vec3(direction.x, max(direction.y, 0.001), direction.z)).toVar();
       const index = floor(toSquare(d).mul(0.5).add(0.5).mul(GRID - 1).add(0.5)).clamp(0, GRID - 1).toVar();
-      const s = view(point.xyz, d.mul(1000), index, point.w, float(1));
-      return s.a.a.mul(seeThrough(s.a.g)).greaterThan(temporalNoise(env).mul(0.5).add(0.2));
+      // The light is orthographic. Its projected silhouette needs only coverage,
+      // without reconstructing depth and normals for each shadow texel.
+      const f = fromSquare(index.div(GRID - 1).mul(2).sub(1)).toVar();
+      const r = normalize(cross(vec3(0, 1, 0), f)).toVar();
+      const v = cross(f, r);
+      const q = point.xyz.sub(d.mul(dot(point.xyz, f).div(max(dot(d, f), 0.01))));
+      const uv = vec2(dot(q, r), dot(q, v).div(halfHeight(f.y)).negate()).mul(0.5).add(0.5);
+      const at = index.add(uv.clamp(0.008, 0.992)).div(GRID);
+      const a = texture(atlases[0].texture, at).depth(int(point.w.add(0.5))).level(1).toVar();
+      return a.a.mul(seeThrough(a.g.div(max(a.a, 0.02)))).greaterThan(shadowNoise().mul(0.5).add(0.2));
     })();
     return material;
   }
@@ -397,27 +408,36 @@ export function createImpostors(ctx, tables, wind) {
     get pending() { return jobs.length; },
     /** Photographs a model (again); it keeps its layer. */
     request(model) {
-      if (jobs.some((j) => j.model === model && j.view === 0)) return;
+      if (jobs.some((j) => j.model === model && j.view === 0)) return true;
       let layer = used.indexOf(model);
       if (layer < 0) layer = used.indexOf(null);
       if (layer < 0) {
         // no room: borrow the pictures of a related model
         const kin = tables.models.find((m) => m.impostor >= 0 && m.species === model.species) ?? tables.models.find((m) => m.impostor >= 0 && m.spec.kind === model.spec.kind);
-        if (kin) { model.impostor = kin.impostor; tables.writeInfo(model); }
-        return;
+        if (!kin) return false; // layers reserved, but no matching photo has finished yet
+        model.impostor = kin.impostor;
+        tables.writeInfo(model);
+        return true;
       }
       used[layer] = model;
       jobs.push({ model, layer, view: 0 });
+      return true;
     },
     /** Works off the queue: `views` pictures per frame. */
     update(views) {
       let left = views;
+      let changed = false;
       while (jobs.length && left > 0) {
         const before = jobs[0].view;
         const done = photograph(jobs[0], left);
         left -= jobs[0].view - before;
-        if (done) jobs.shift();
+        if (done) {
+          jobs.shift();
+          changed = true;
+        }
       }
+      // The backend rebuilds every layer, even when only one model changed.
+      if (changed) for (const atlas of atlases) renderer.backend.generateMipmaps(atlas.texture);
     },
     dispose() {
       for (const t of [...atlases, photo]) t.dispose();

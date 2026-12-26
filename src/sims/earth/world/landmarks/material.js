@@ -157,12 +157,6 @@ export function createLandmarkMaterial(ctx, sheet = null) {
         bump.assign(normalize(vec3(h.xy.sub(0.5).mul(0.016).add(fine.rg.sub(0.5).mul(0.07).mul(near)), 1)));
         height.assign(joint.oneMinus().mul(0.6).add(h.x.mul(0.2)));
       });
-    }).ElseIf(kind.equal(KIND.gloss), () => {
-      // clear coat, dust towards the ground
-      const dust = smoothstep(0.75, 0.25, uv.y).mul(0.5).add(0.06).mul(stains.g.mul(0.8).add(0.5)).toVar();
-      color.assign(mix(color, vec3(0.2, 0.18, 0.15), dust.mul(0.5)));
-      rough.assign(mix(0.09, 0.6, dust));
-      porosity.assign(0);
     }).ElseIf(sheet ? kind.greaterThanEqual(KIND.sheet) : bool(false), () => {
       if (!sheet) return;
       const s = texture(sheet, uv).grad(dx, dy).toVar();

@@ -1,5 +1,5 @@
 /** Runs tile jobs in a few workers: most urgent first, a bounded number at a time per server – a slow one must not hold up the others. */
-const laneOf = (job) => (job.source.archives ? 'own' : job.source.url.slice(8, 40));
+const laneOf = (job) => (job.source.archives ? 'own' : new URL(job.source.url).origin);
 
 export function createTileClient({ workers = Math.min(6, Math.max(2, (navigator.hardwareConcurrency ?? 4) - 3)), parallel = 10 } = {}) {
   const lanes = new Map(); // server → jobs running
@@ -13,7 +13,7 @@ export function createTileClient({ workers = Math.min(6, Math.max(2, (navigator.
     worker.onmessage = ({ data }) => {
       const job = running.get(data.id);
       running.delete(data.id);
-      if (job) lanes.set(laneOf(job), lanes.get(laneOf(job)) - 1);
+      if (job) lanes.set(job.lane, lanes.get(job.lane) - 1);
       if (job && !disposed) job.done(data.error ? { error: data.error } : { result: data.result });
     };
   }
@@ -21,8 +21,9 @@ export function createTileClient({ workers = Math.min(6, Math.max(2, (navigator.
   return {
     get pending() { return waiting.length + running.size; },
     get waiting() { return waiting.length; },
-    /** @param {object} job { kind, source, z, x, y, size?, priority, done({ result | error }) } lower priority = sooner */
+    /** @param {object} job { kind, source, z, x, y, size?, priority, stale(), done({ result | error | cancelled }) } lower priority = sooner */
     request(job) {
+      job.lane = laneOf(job);
       waiting.push(job);
       return job;
     },
@@ -34,19 +35,27 @@ export function createTileClient({ workers = Math.min(6, Math.max(2, (navigator.
     /** Starts jobs; call once per frame after the priorities were refreshed. */
     pump() {
       if (!waiting.length) return;
+      // A flight can cross a whole window before the workers reach it. Drop obsolete
+      // queued requests before sorting so they cannot delay the new foreground.
+      let n = 0;
+      for (const job of waiting) {
+        if (job.stale()) job.done({ cancelled: true });
+        else waiting[n++] = job;
+      }
+      waiting.length = n;
       waiting.sort((a, b) => a.priority - b.priority);
-      for (let i = 0; i < waiting.length; i++) {
-        const job = waiting[i];
-        const lane = laneOf(job);
+      n = 0;
+      for (const job of waiting) {
+        const { lane } = job;
         const count = lanes.get(lane) ?? 0;
-        if (count >= parallel) continue;
+        if (count >= parallel) { waiting[n++] = job; continue; }
         lanes.set(lane, count + 1);
-        waiting.splice(i--, 1);
         const id = nextId++;
         running.set(id, job);
         const { kind, source, z, x, y, size } = job;
         pool[id % pool.length].postMessage({ id, kind, source, z, x, y, size });
       }
+      waiting.length = n;
     },
     dispose() {
       disposed = true;

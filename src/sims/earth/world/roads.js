@@ -9,7 +9,7 @@ import {
   Discard, Fn, If, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, dFdx, dFdy, dot, float, floor, fract, int, length, luminance,
   mat4, max, min, mix, modelViewMatrix, normalize, positionLocal, positionWorld, renderGroup, saturate, select, sign, smoothstep, step, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
-import { loadBundle } from '../core/bundle.js';
+import { advanceFade } from './lod.js';
 
 const CHUNK = 1024;
 
@@ -49,9 +49,21 @@ export async function create(ctx) {
   if (!scans || !index?.chunks?.length) return null;
   const available = new Set(index.chunks);
   const range = uniform(new THREE.Vector2(...(RANGE[ctx.quality.id] ?? RANGE.high))).setGroup(renderGroup);
+  const fade = uniform(1).onObjectUpdate(({ object }) => object.userData.fade ?? 1);
   const material = createMaterial();
-  const chunks = new Map(); // key → { cx, cz, state, mesh, abort }
+  const chunks = new Map();
   const arrivals = [];
+  let nextId = 0;
+  const pending = new Map();
+  const worker = new Worker(new URL('./roadWorker.js', import.meta.url), { type: 'module' });
+  worker.onmessage = ({ data: { id, result, error } }) => {
+    const chunk = pending.get(id);
+    if (!chunk) return; // the camera moved away
+    pending.delete(id);
+    if (error) console.warn('earth roads:', chunk.key, error);
+    if (result) arrivals.push([chunk, result]);
+    else chunk.state = 'empty';
+  };
   const stats = { chunks: 0, triangles: 0 };
 
   function createMaterial() {
@@ -156,7 +168,7 @@ export async function create(ctx) {
       const onSand = smoothstep(25, -15, inland).mul(select(mat.equal(5).or(mat.equal(6)).or(mat.equal(13)), 1, 0)).toVar();
       keep.assign(mix(keep, rut.mul(smoothstep(0.25, 0.6, n64.r.mul(0.6).add(n8.g.mul(0.4)))).mul(0.6), onSand));
       // the photo takes over
-      const gone = smoothstep(range.x, range.y, distance);
+      const gone = max(fade.oneMinus(), smoothstep(range.x, range.y, distance));
       Discard(keep.lessThan(random.mul(0.98).add(0.01)).or(gone.greaterThan(random.oneMinus())));
 
       // --- the scanned surface, along the road where it was laid
@@ -349,43 +361,7 @@ export async function create(ctx) {
     return material;
   }
 
-  /**
-   * Bundle → geometry; interleaved so that few vertex buffers are bound. A vertex is stored as the difference to the corner
-   * before its first use in the index, in planes of bytes.
-   */
-  function build(chunk, { meta, data }) {
-    const n = meta.vertices;
-    const m = meta.triangles * 3;
-    const index = n < 65536 ? new Uint16Array(m) : new Uint32Array(m);
-    const before = new Uint32Array(n);
-    for (let i = 0, next = 0; i < m; i++) {
-      const back = data.index[i] | data.index[m + i] << 8 | data.index[2 * m + i] << 16;
-      index[i] = next - back;
-      if (back === 0) before[next++] = i ? index[i - 1] : 0;
-    }
-    const floats = new Float32Array(n * 6);
-    const { place, look } = data;
-    const whole = new Int32Array(n);
-    for (let c = 0; c < 6; c++) {
-      const [lo, mid, hi] = [c * 3 * n, (c * 3 + 1) * n, (c * 3 + 2) * n];
-      const unit = 1 / 256 / meta.scale[c];
-      whole[0] = 0; // in the upper three bytes, so that the sums wrap like the writer's 24 bits
-      for (let i = 0; i < n; i++) {
-        whole[i] = whole[before[i]] + (place[lo + i] << 8 | place[mid + i] << 16 | place[hi + i] << 24);
-        floats[i * 6 + c] = whole[i] * unit;
-      }
-    }
-    const bytes = new Uint8Array(n * 12);
-    for (let c = 0; c < 9; c++) {
-      const at = c < 3 ? c : c < 5 ? c + 1 : c + 3; // normal, material and marking, edge: each starts at a multiple of 4
-      for (let i = 0; i < n; i++) bytes[i * 12 + at] = (i ? bytes[before[i] * 12 + at] : 0) + look[c * n + i];
-    }
-    let low = Infinity;
-    let high = -Infinity;
-    for (let i = 1; i < floats.length; i += 6) {
-      if (floats[i] < low) low = floats[i];
-      if (floats[i] > high) high = floats[i];
-    }
+  function build(chunk, { meta, index, floats, bytes, low, high }) {
     const geometry = new THREE.BufferGeometry();
     const big = new THREE.InterleavedBuffer(floats, 6);
     geometry.setAttribute('position', new THREE.InterleavedBufferAttribute(big, 3, 0));
@@ -404,6 +380,7 @@ export async function create(ctx) {
     mesh.updateMatrix();
     mesh.matrixAutoUpdate = false;
     chunk.triangles = [meta.tops, meta.triangles];
+    mesh.userData.fade = ctx.state.fast ? 1 : 0;
     chunk.mesh = mesh;
     world.add(mesh);
   }
@@ -411,7 +388,7 @@ export async function create(ctx) {
   const away = (chunk, eye) => Math.hypot(Math.max(0, Math.abs(eye.x - (chunk.cx + 0.5) * CHUNK) - CHUNK / 2), Math.max(0, Math.abs(eye.z - (chunk.cz + 0.5) * CHUNK) - CHUNK / 2));
 
   function drop(chunk) {
-    chunk.abort?.abort();
+    if (pending.delete(chunk.id)) worker.postMessage({ id: chunk.id });
     chunk.state = 'gone';
     if (chunk.mesh) {
       world.remove(chunk.mesh);
@@ -420,7 +397,7 @@ export async function create(ctx) {
     chunks.delete(chunk.key);
   }
 
-  function stream(eye, agl) {
+  function stream(eye, agl, dt) {
     const reach = Math.sqrt(Math.max(0, range.value.y ** 2 - Math.max(0, agl) ** 2)) + 60;
     const n = Math.ceil(reach / CHUNK);
     const ex = Math.floor(eye.x / CHUNK);
@@ -430,18 +407,11 @@ export async function create(ctx) {
         for (let dx = -n; dx <= n; dx++) {
           const key = `${ex + dx}_${ez + dz}`;
           if (!available.has(key) || chunks.has(key)) continue;
-          const chunk = { key, cx: ex + dx, cz: ez + dz, state: 'loading', abort: new AbortController() };
+          const chunk = { key, cx: ex + dx, cz: ez + dz, state: 'loading', id: nextId++ };
           if (away(chunk, eye) > reach) continue;
           chunks.set(key, chunk);
-          loadBundle(`${base}${key}.bin.gz`, { signal: chunk.abort.signal }).then((bundle) => {
-            if (chunk.state === 'gone') return;
-            if (bundle?.meta.version === 3) arrivals.push([chunk, bundle]);
-            else chunk.state = 'empty';
-          }).catch((error) => {
-            if (chunk.state === 'gone') return;
-            chunk.state = 'empty';
-            console.warn('earth roads:', error);
-          });
+          pending.set(chunk.id, chunk);
+          worker.postMessage({ id: chunk.id, url: `${base}${key}.bin.gz` });
         }
       }
     }
@@ -449,6 +419,7 @@ export async function create(ctx) {
       const d = away(chunk, eye);
       if (d > reach * 1.3 + 500) drop(chunk);
       else if (chunk.mesh) {
+        chunk.mesh.userData.fade = advanceFade(chunk.mesh.userData.fade, dt, ctx.state.fast);
         chunk.mesh.visible = d < reach && agl < range.value.y;
         // kerb faces, shoulders and skirts come last in the index and are too narrow to be seen from afar
         chunk.sides = Math.hypot(d, agl) < SIDES;
@@ -460,17 +431,17 @@ export async function create(ctx) {
   return {
     stats, material,
     get idle() { return arrivals.length === 0 && ![...chunks.values()].some((c) => c.state === 'loading'); },
-    update({ eye, agl }) {
+    update({ eye, agl, dt }) {
       if (!ctx.state.hero) {
         if (chunks.size) for (const chunk of [...chunks.values()]) drop(chunk);
         return;
       }
-      stream(eye, agl);
+      stream(eye, agl, dt);
       for (let k = ctx.state.fast ? 9 : 1; k > 0 && arrivals.length; k--) {
-        const [chunk, bundle] = arrivals.shift();
+        const [chunk, result] = arrivals.shift();
         if (chunk.state === 'gone') continue;
         try {
-          build(chunk, bundle);
+          build(chunk, result);
           chunk.state = 'ready';
         } catch (error) {
           // a chunk of another format: the others go on
@@ -487,6 +458,7 @@ export async function create(ctx) {
     },
     dispose() {
       for (const chunk of [...chunks.values()]) drop(chunk);
+      worker.terminate();
       material.dispose();
     },
   };

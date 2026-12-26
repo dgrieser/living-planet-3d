@@ -13,8 +13,8 @@ verified mathematics – geodesy, ephemeris, clock, tides (`src/sims/earth/model
 1. `before(tick)` of the modules: controls move `ctx.view`, the clock sets `ctx.state.date`, the weather sets `env`.
 2. The engine sets the floating anchor, the camera, Sun / Moon / exposure (`sky/light.js`), the sky tables, the environment
    map, selects and streams the tiles.
-3. `update(tick)` of the modules.
-4. The shadow cascades and the scene are drawn into a half-float target with sub-pixel jitter (reversed float depth).
+3. The engine fits the shadow cascades before the modules choose their casters in `update(tick)`.
+4. The renderer refreshes the due shadow maps and draws the scene into a half-float target with sub-pixel jitter (reversed float depth).
 5. `post/`: ambient occlusion → air, sky, clouds, fog (one composite pass with hooks) → temporal antialiasing → bloom →
    AgX tone mapping and grading.
 
@@ -50,13 +50,19 @@ terrain, materials, surfaces, lamps, post, modules, stats, cut(), add()`.
   height, normal + vegetation height, photo colour around the camera (zoom 17: ± 2 tiles ≈ 370 m; cover also zoom 15 to 750 m and zoom 13 to 6 km).
   `terrain.addSurface({ name, segments, accept, build(tile) → material })` draws another surface over the selected quadtree tiles
   (ground and sea do). Tiles live in texture pools of fixed size (`geoLayers`, `orthoLayers`). A view that asks for more makes all tiles
-  coarser (`stats.pressure` > 1) until they fit; tiles behind the camera only load while there is room.
+  coarser (`stats.pressure` > 1) until they fit. Tiles behind the camera only load while there is room.
+  Selection uses separate thresholds for splitting and merging. During the transition the child samples its own photo and the
+  closest available ancestor. The worker queue drops requests that have gone unused for more than two frames.
+- `world/lod.js` shares the distances at which trees give way to their photographed views and the terrain canopy.
+  Trees, buildings and roads fade in over real frame time, even with wind paused. A worker decodes the road mesh and transfers
+  its vertex and index buffers to the renderer.
 - `ctx.materials.get('ground' | 'facade' | …)` – scanned surfaces as texture arrays with `index(name)`, `tile`, `mean` and `sample(layer, uv, grad)`.
 - `ctx.surfaces` (`world/surfaces.js`) – what all outdoor surfaces share: `sampleScan(set, layer, p)` (no visible repetition), `weather(surface, …)`
   (rain, puddles, snow), `noiseAt(p, size)`, `dither(salt)`.
 - `ctx.lamps.set(name, [{ x, y, z, color, kcd }])` – artificial light: every lit material is lit by the lamps near it at night.
 - `ctx.shadow` – cascades: `distance`, `nearSplit`. `castShadow = true` as usual. Casters that should only appear in the shadow maps:
-  `mesh.layers.set(SHADOW_LAYER)` (`sky/shadows.js`). Far cascades redraw every few frames. A place takes its shadow from the finest cascade
+  `mesh.layers.set(SHADOW_LAYER)` (`sky/shadows.js`). Far cascades redraw on staggered frames, or immediately on a cut or large movement.
+  A place takes its shadow from the finest cascade
   that contains it, and from above the slices start where the view first meets the ground. Posts thinner than a texel lose their shadow:
   street furniture is widened by `shadowTexel(size)` in `castShadowPositionNode`.
 - `ctx.enclosure.at(position, normal)` – share of the sky light that reaches a place between houses and trees (`sky/enclosure.js`): the scene
@@ -131,7 +137,7 @@ material from the same function. Their place and speed are in `env.ships` for th
 Some models have no label. `quay.js` is the edge of the harbour of Nordby: sheet piles, kerb, lower walk and wall. `bunkers.js` raises blocks of
 stained concrete on the footprints in `bunkers.json`, all those of a square of 1.5 km as one mesh. `harbour.js` furnishes the square of the ferry.
 North of it, `ferryquay.js` is the triangular quay with its paving, the gangway for foot passengers, the ramp of the cars and the path at the foot of the dike; `foreshore.js` has the bank
-of stones, the old jetty and the steps over the dike; `cars.js` parks 85 cars where the aerial photo shows some, each in the paint it has there. `danibo.js` is the house at the quay where summer houses are let out,
+of stones, the old jetty and the steps over the dike. `danibo.js` is the house at the quay where summer houses are let out,
 with its terrace, walls, steps and paved walk; its lettering, frieze and the rooms behind the large panes come from `models/danibo.webp`.
 Height tiles cannot show a wall: they would draw a slope in front of it. So `LEVELS` in `steps/terrain.py` cuts the ground away below the
 forecourt, the model covers it, and `forecourtAt` in `terrain.floors` tells the camera what it stands on. The quay does the same with `deckAt`, the jetty with
@@ -169,6 +175,8 @@ x, z lies `(x² + z²) / (2 · 6 371 000)` m below the tangent plane of the area
   ≤ 256 array layers.
 - Temporal noise: `temporalNoise(env, salt)` (`core/noise.js`) – the temporal antialiasing averages it, so
   dithered fades (`alphaTest`/`discard` against noise) and few-sample effects are cheap and smooth. Cross-fade levels of detail that way.
+  Use `shadowNoise()` for cached shadow maps so a refresh keeps the same coverage. TAA stores history on the unjittered pixel grid.
+  Its motion vectors include the panel offset and camera motion. A stationary camera reads history directly at the same pixel.
 - Leaves and blades move by themselves, which the antialiasing cannot follow: averaged for long they run into brush strokes. The alpha
   channel of the scene tells it which pixels they are (0 = plant near by, `crisp()` in `flora/nodes.js`; hedges in `props/materials.js`); it
   then keeps the history for a shorter time. Everything else has to write alpha 1, which opaque materials do.

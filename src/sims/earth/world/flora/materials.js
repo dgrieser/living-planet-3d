@@ -4,7 +4,7 @@ import {
   Discard, Fn, If, attribute, cameraNear, cameraPosition, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, length, log2, luminance, max, mix, normalize, positionView, positionWorld, property, saturate, select, sin, smoothstep, sqrt,
   step, texture, uniformArray, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
-import { temporalNoise } from '../../core/noise.js';
+import { shadowNoise, temporalNoise } from '../../core/noise.js';
 import { PlantMaterial, sprayState, sprayVertex, surface, turned, woodVertex } from './nodes.js';
 
 /** Floats per drawn tree in the instance buffers: iA foot xyz (drawing frame), yaw · iB scale xz, y, model layer, number of sprays or patches ·
@@ -64,7 +64,7 @@ export function createPlantMaterials(ctx, tables, wind) {
     const dy = dFdy(uv).toVar();
     const longest = max(length(dx), length(dy));
     const texel = max(sqrt(dx.x.mul(dy.y).sub(dx.y.mul(dy.x)).abs()), longest.mul(0.35)).mul(leafSize);
-    const level = max(log2(max(texel, 1e-4)).sub(1.35), 0).toVar();
+    const level = max(log2(max(texel, 1e-4)).sub(0.75), 0).toVar();
     const color = texture(leaves.albedo, uv).depth(layer).level(level).toVar();
     const soft = saturate(level.sub(0.5).mul(0.4)).toVar();
     return { level, color, limit: (noise) => mix(mix(float(0.42), float(0.56), noise), noise.mul(0.94).add(0.03), soft) };
@@ -276,7 +276,7 @@ export function createPlantMaterials(ctx, tables, wind) {
     })();
     material.maskShadowNode = Fn(() => {
       const { color, limit } = coverage(uv.xy, int(uv.z.add(0.5)));
-      return color.a.greaterThan(limit(temporalNoise(env)));
+      return color.a.greaterThan(limit(shadowNoise()));
     })();
     return material;
   }

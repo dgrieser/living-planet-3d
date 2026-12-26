@@ -97,6 +97,7 @@ export async function create(ctx) {
   /** cell key → height of the tallest plants (m), 0 none; −1 not known yet */
   const known = rings.map(() => new Map());
   let tableVersion = 0;
+  let selectedRevision = -1;
   function growth(ring, k, ix, iz) {
     const memory = known[k];
     const key = ix * 65536 + iz;
@@ -171,6 +172,7 @@ export async function create(ctx) {
       if (table.update(dayOfYear(tick.date), status?.shift)) {
         tableTexture.needsUpdate = true;
         tableVersion++;
+        selectedRevision = -1;
         for (let cls = 0; cls < 64; cls++) {
           tall[cls] = 0;
           for (let v = 0; v < (isField(cls) ? VARIANTS : 1); v++) tall[cls] = Math.max(tall[cls], table.tall[rowOf(cls, v)]);
@@ -183,7 +185,11 @@ export async function create(ctx) {
       }
       group.visible = true;
       materials.pixel.value = (2 * Math.tan((tick.camera.fov * Math.PI) / 360)) / Math.max(1, ctx.renderer.domElement.height);
-      select(tick);
+      // Wind is applied by the shader. Reuse the instance buffer while the same cells are in view.
+      if (tick.moved || selectedRevision !== terrain.revision) {
+        select(tick);
+        selectedRevision = terrain.revision;
+      }
     },
     dispose() {
       group.removeFromParent();

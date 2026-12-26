@@ -9,6 +9,7 @@ import {
   Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, mat4, max, min, mix, mod,
   normalize, positionWorld, pow, reflect, saturate, select, sign, sin, smoothstep, sqrt, step, texture, uint, uniform, uniformArray, varying, vec2, vec3, vec4, atan,
 } from 'three/tsl';
+import { shadowNoise } from '../../core/noise.js';
 import { CELLS_PER_PAGE, DOORS, DOOR_PICTURES, FACES_PER_PAGE, FACES_PER_ROW, FACE_TEXELS, FINISH, FRAMES, OPENING, PAGE, SIGNS, SIGN_ROWS, UNIT } from './format.js';
 
 /** Scans with a laying pattern keep it; the others are shifted from place to place so that nothing repeats. */
@@ -56,6 +57,7 @@ function signTexture(areaId) {
 
 export function createHouseMaterials(ctx, tables) {
   const { env, surfaces: kit } = ctx;
+  const fade = uniform(1).onObjectUpdate(({ object }) => object.userData.fade ?? 1);
   const scans = ctx.materials.get('facade');
   const signs = signTexture(ctx.areaId);
   const patterned = uniformArray(scans.names.map((n) => (PATTERNED.test(n) ? 1 : 0)), 'float');
@@ -78,6 +80,8 @@ export function createHouseMaterials(ctx, tables) {
   function shell() {
     const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
     material.name = 'houses';
+    material.maskNode = kit.dither(6).lessThan(fade);
+    material.maskShadowNode = shadowNoise().lessThan(fade);
     const coord = attribute('coord', 'vec3');
     const id = int(coord.z.add(0.5));
     const local = id.mod(FACES_PER_PAGE);
@@ -635,7 +639,8 @@ export function createHouseMaterials(ctx, tables) {
     const away = length(cameraPosition.sub(positionWorld));
     const letters = texture(signs, vUv).r.toVar();
     const isText = abs(vTint.w.mul(255).sub(FINISH.text)).lessThan(0.5);
-    material.maskNode = kit.dither(6).lessThan(saturate(range.sub(away).div(range.mul(0.14))).mul(select(isText, smoothstep(0.3, 0.6, letters), 1)));
+    const coverage = smoothstep(range.mul(0.74), range, away).oneMinus().mul(fade);
+    material.maskNode = kit.dither(6).lessThan(coverage.mul(select(isText, smoothstep(0.3, 0.6, letters), 1)));
     const shade = Fn(() => {
       const world = positionWorld;
       const uv = vUv.toVar();

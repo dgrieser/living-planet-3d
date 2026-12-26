@@ -16,6 +16,8 @@ export const CASCADE_LAYER = 2;
 const MAX = 4;
 /** frames between two updates of a cascade */
 const INTERVAL = [1, 2, 4, 8];
+// Stagger far updates so they never coincide during normal flight.
+const PHASE = [0, 1, 2, 4];
 /** rim of a cascade (share of its half side) in which more and more pixels take the next one */
 const RIM = 0.14;
 /** size of the spheres relative to those that hold their whole slice: the corners of the view can do with the next cascade */
@@ -27,7 +29,11 @@ const _light = new THREE.Matrix4();
 const _dir = new THREE.Vector3();
 const _up = new THREE.Vector3();
 const _zero = new THREE.Vector3();
+const _forward = new THREE.Vector3();
+const _world = new THREE.Vector3();
+const _position = new THREE.Vector3();
 const _bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+const _bias01 = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1);
 
 /** Width (m) of a texel of the cascade that is being drawn; for `castShadowPositionNode`. */
 export const shadowTexel = (size) => float(2 / size).div(cameraProjectionMatrix.element(0).x);
@@ -44,6 +50,7 @@ class CascadeShadowNode extends THREE.ShadowNode {
     this.size = size;
     this.count = cascades;
     this.tick = 0;
+    this.redraw = [];
     this.cascades = Array.from({ length: MAX }, () => ({
       camera: new THREE.OrthographicCamera(),
       /** area frame → shadow map; the anchor is added when it is read */
@@ -81,15 +88,10 @@ class CascadeShadowNode extends THREE.ShadowNode {
   }
 
   setupShadow(builder) {
-    const { renderer, camera } = builder;
     if (!this.shadowMap) {
       const { depthTexture, shadowMap } = this.setupRenderTarget(this.shadow, builder);
       this.shadowMap = shadowMap;
       this.depthTexture = depthTexture;
-      for (const c of this.cascades) {
-        c.camera.coordinateSystem = camera.coordinateSystem;
-        c.camera._reversedDepth = renderer.reversedDepthBuffer;
-      }
     }
     const { depthTexture, cascades, env, taps, size, count } = this;
     builder.observer.hasNode = true;
@@ -128,8 +130,9 @@ class CascadeShadowNode extends THREE.ShadowNode {
     })().toVar();
   }
 
-  /** Fits the cascades to the camera; returns the indices to redraw. */
-  fit(camera, anchor) {
+  /** Fit before vegetation chooses its casters, using the unjittered view. */
+  fit(camera, anchor, cut) {
+    this.anchor.copy(anchor);
     _dir.copy(this.env.lightDir.value).negate(); // the way the light travels
     const turned = _dir.angleTo(this.lastDir) > 0.0015;
     if (turned) this.lastDir.copy(_dir);
@@ -137,9 +140,9 @@ class CascadeShadowNode extends THREE.ShadowNode {
     if (Math.abs(_dir.y) > 0.99) _up.set(0, 0, 1);
     _light.lookAt(_zero, this.lastDir, _up);
     const inverse = _m.copy(_light).transpose();
-    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const forward = _forward.set(0, 0, -1).applyQuaternion(camera.quaternion);
     const tan = Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect);
-    const redraw = [];
+    this.redraw.length = 0;
     const n = this.count;
     this.tick++;
     // seen from above, the nearest ground lies where the lowest ray of the view meets it
@@ -165,14 +168,15 @@ class CascadeShadowNode extends THREE.ShadowNode {
         mid -= (radius * (1 - TIGHT)) / 2;
         radius *= TIGHT;
       }
-      const due = turned || this.tick % INTERVAL[i] === i % INTERVAL[i] || Math.abs(c.radius / radius - 1) > 0.02;
-      const world = new THREE.Vector3().copy(camera.position).addScaledVector(forward, mid).add(anchor);
-      const drift = world.distanceTo(c.center);
-      if (due || drift > radius * 0.1) {
+      // Small changes of pitch or altitude should not rescale every shadow texel.
+      if (Math.abs(c.radius / radius - 1) < 0.025) radius = c.radius;
+      const due = cut || turned || this.tick % INTERVAL[i] === PHASE[i];
+      const world = _world.copy(camera.position).addScaledVector(forward, mid).add(anchor);
+      if (due || world.distanceToSquared(c.center) > (radius * 0.26) ** 2 || Math.abs(c.radius / radius - 1) > 0.2) {
         c.radius = radius;
         c.center.copy(world);
         const texel = (2 * radius) / this.size;
-        const p = world.clone().applyMatrix4(inverse);
+        const p = _position.copy(world).applyMatrix4(inverse);
         p.x = Math.round(p.x / texel) * texel;
         p.y = Math.round(p.y / texel) * texel;
         const depth = radius + CASTER_HEIGHT;
@@ -188,9 +192,9 @@ class CascadeShadowNode extends THREE.ShadowNode {
         cam.layers.mask = 1 | (1 << SHADOW_LAYER) | (1 << (CASCADE_LAYER + i));
         c.anchor.copy(anchor);
         // a reversed depth runs from 0 to 1 on WebGL2 as well
-        const toUv = cam._reversedDepth || cam.coordinateSystem === THREE.WebGPUCoordinateSystem ? _bias.clone().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 1, 0, 0, 0, 0, 1) : _bias;
+        const toUv = cam._reversedDepth || cam.coordinateSystem === THREE.WebGPUCoordinateSystem ? _bias01 : _bias;
         c.matrix.copy(toUv).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
-        redraw.push(i);
+        this.redraw.push(i);
       }
       c.uRange.value.set(near, end, 0, (2 * c.radius) / this.size);
       begin = end;
@@ -199,14 +203,12 @@ class CascadeShadowNode extends THREE.ShadowNode {
       const c = this.cascades[i];
       c.uMatrix.value.copy(c.matrix).multiply(_m.makeTranslation(anchor.x - c.anchor.x, anchor.y - c.anchor.y, anchor.z - c.anchor.z));
     }
-    return redraw;
   }
 
   renderShadow(frame) {
-    const { renderer, scene, camera } = frame;
-    const list = this.fit(camera, this.anchor);
+    const { renderer, scene } = frame;
     renderer.autoClear = true;
-    for (const i of list) {
+    for (const i of this.redraw) {
       renderer.setRenderTarget(this.shadowMap, i);
       renderer.render(scene, this.cascades[i].camera);
     }
@@ -217,11 +219,15 @@ class CascadeShadowNode extends THREE.ShadowNode {
   vsmPass() {}
 }
 
-export function createSunLight({ env, quality }) {
+export function createSunLight({ env, quality, renderer }) {
   const light = new THREE.DirectionalLight(0xffffff, 1);
   light.name = 'sun or moon';
   light.castShadow = true;
   const node = new CascadeShadowNode(light, { env, cascades: quality.cascades, size: quality.shadowSize, taps: quality.shadowTaps });
+  for (const c of node.cascades) {
+    c.camera.coordinateSystem = renderer.coordinateSystem;
+    c.camera._reversedDepth = renderer.reversedDepthBuffer;
+  }
   node.anchor = new THREE.Vector3();
   light.shadow.shadowNode = node;
   return { light, shadow: node };

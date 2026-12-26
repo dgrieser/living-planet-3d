@@ -382,11 +382,11 @@ export async function create(ctx) {
       lampHours();
       look.update(eye, anchor);
       const height = Math.max(0, agl);
+      const now = season();
       if (!ctx.state.hero) {
         if (live.wide.size) clear();
         waiting = false;
-      } else {
-        const now = season();
+      } else if (waiting || tick.moved || now !== seasonWas) {
         if (now !== seasonWas) {
           seasonWas = now;
           clear();

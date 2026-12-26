@@ -7,6 +7,7 @@ import {
   Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, length, mat4, max, min, mix, normalize, output, positionLocal, positionView, positionWorld, renderGroup, saturate,
   select, sin, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
+import { shadowNoise } from '../../core/noise.js';
 import { shadowTexel } from '../../sky/shadows.js';
 import { AFLOAT, FARTHEST, M, rangeCode } from './shape.js';
 
@@ -102,16 +103,16 @@ export function createPropMaterial(ctx, signs) {
   material.castShadowPositionNode = placed().add(attribute('normal', 'vec3').mul(min(shadowTexel(ctx.quality.shadowSize).mul(0.6), 0.14)));
 
   /** 1 where the thing is there: fades with the distance, holes of the patterned kinds. */
-  const present = Fn(() => {
+  const present = Fn(([noise]) => {
     const kind = kindOf().toVar();
     const p = uv.toVar();
     const dx = dFdx(p).toVar();
     const dy = dFdy(p).toVar();
-    const random = kit.dither(1).toVar();
+    const random = noise.toVar();
     const d = length(positionWorld.sub(eye)).toVar();
     const range = info.x.mul(info.x).mul(FARTHEST);
     const tier = int(info.w.mul(255).add(0.5)).bitAnd(3).toVar();
-    const swap = d.add(random.mul(6)).lessThan(near).toVar();
+    const swap = random.lessThan(smoothstep(near.mul(0.75), near, d).oneMinus()).toVar();
     const fade = random.mul(0.22).add(0.78).toVar();
     const from = select(tier.equal(0), swap, select(tier.equal(1), swap.not(), select(tier.equal(3), d.greaterThanEqual(detail.mul(fade)), int(1).equal(1))));
     const seen = from.and(d.lessThan(range.mul(fade))).toVar();
@@ -145,7 +146,8 @@ export function createPropMaterial(ctx, signs) {
     });
     return seen;
   });
-  material.maskNode = present();
+  material.maskNode = present(kit.dither(1));
+  material.maskShadowNode = present(shadowNoise());
 
   /** columns: colour and roughness; normal (drawing frame) and occlusion; emitted light and metalness */
   const shade = Fn(() => {

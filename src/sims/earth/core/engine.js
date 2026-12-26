@@ -89,6 +89,10 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
   }
   const anchor = new THREE.Vector3(0, 0, 0);
   const tick = { dt: 0, time: 0, date: state.date, eye: view.position, anchor, camera, height: 0, agl: 0, moved: false, cut: true };
+  const previousEye = new THREE.Vector3();
+  const previousRotation = new THREE.Quaternion();
+  const previousProjection = new THREE.Matrix4();
+  let previousAgl;
   let cut = true;
   let elapsed = 0;
   let frames = 0;
@@ -183,6 +187,14 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     setOffset(shiftX, shiftY);
     camera.updateMatrixWorld(true);
 
+    // Visibility changes with the unjittered view or newly loaded ground under the camera.
+    tick.moved = cut || previousAgl !== tick.agl || !previousEye.equals(eye)
+      || !previousRotation.equals(camera.quaternion) || !previousProjection.equals(camera.projectionMatrix);
+    previousEye.copy(eye);
+    previousRotation.copy(camera.quaternion);
+    previousProjection.copy(camera.projectionMatrix);
+    previousAgl = tick.agl;
+
     // shared uniforms
     env.anchor.value.copy(anchor);
     const m = (v) => ((v % 8192) + 8192) % 8192;
@@ -200,17 +212,17 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     lookForTrees(eye, tick.agl);
     tick.light = ctx.light.update({ date: state.date, eye, height: Math.max(0, groundHeight), spaceBlend, wooded, dt: cut ? 10 : dt, ev: state.ev });
     // real skies are never as clean as the model: haze and thin cloud fill the shadows
-    scene.environmentIntensity = 1.12 * tick.light.fill;
+    scene.environmentIntensity = (1 + 0.12 * env.night.value) * tick.light.fill;
     const light = sun.light;
     light.color.copy(env.lightColor.value);
     light.intensity = 1;
     light.position.copy(env.lightDir.value).multiplyScalar(1000);
     light.target.position.set(0, 0, 0);
     light.castShadow = height < 40000;
-    sun.shadow.anchor.copy(anchor);
     sun.shadow.distance = THREE.MathUtils.clamp(tick.agl * 7, 420, 14000);
     sun.shadow.nearSplit = THREE.MathUtils.clamp(tick.agl * 0.9, 18, 1500);
     sun.shadow.agl = tick.agl;
+    if (light.castShadow) sun.shadow.fit(camera, anchor, cut);
 
     up.copy(eye).sub(center);
     ctx.atmosphere.update({ cameraFromCenter: up, height, groundRadius: up.length() - height });
@@ -220,7 +232,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     const focal = size.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
     ctx.surfaces.update(tick);
     ctx.lamps.update(tick);
-    ctx.terrain.update({ eye, anchor, camera, focal, center, shadowDistance: sun.shadow.distance * 1.6 });
+    ctx.terrain.update({ eye, anchor, camera, focal, center, shadowDistance: sun.shadow.distance * 1.6, dt });
     for (const mod of modules) attempt(mod, 'update', tick);
     ctx.enclosure.update({ eye, anchor, forward: forward.set(0, 0, -1).applyQuaternion(camera.quaternion), agl: tick.agl, ground: eye.y - tick.agl });
 

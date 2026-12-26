@@ -11,7 +11,6 @@ import { FERRY, createRoute, ferry, timetable } from './landmarks/ferry.js';
 import { harbour } from './landmarks/harbour.js';
 import { deckAt, FERRYQUAY, ferryquay } from './landmarks/ferryquay.js';
 import { FORESHORE, foreshore, jettyAt } from './landmarks/foreshore.js';
-import { CARPARK, cars } from './landmarks/cars.js';
 import { bunkers } from './landmarks/bunkers.js';
 import { createKites } from './landmarks/kites.js';
 import { DANIBO, danibo, forecourtAt } from './landmarks/danibo.js';
@@ -21,14 +20,14 @@ import { DATA_URL } from '../data/sources.js';
 const MILLS = new Set(['sonderho_mill', 'koenigsmuehle', 'struckhof']);
 /** models without a name on the map, seen from nearby only: the square and the quay of the ferry in Nordby, the house at the old quay */
 const HARBOUR = { id: 'harbour', model: 'harbour', x: 170, z: -5550, range: 1800 };
-const UNNAMED = [HARBOUR, { id: 'danibo', model: 'danibo', x: DANIBO.x, z: DANIBO.z, rot: -DANIBO.turn, range: 5000 }, QUAY, FERRYQUAY, FORESHORE, CARPARK]
+const UNNAMED = [HARBOUR, { id: 'danibo', model: 'danibo', x: DANIBO.x, z: DANIBO.z, rot: -DANIBO.turn, range: 5000 }, QUAY, FERRYQUAY, FORESHORE]
   .map((p) => ({ ...p, y: -(p.x ** 2 + p.z ** 2) / (2 * 6371000) })); // their heights are above the sea, and the sea falls away from the flat frame of the area
 /** model → { build, flood: floodlight at the foot (klux), sheet: painted picture on some of its faces, floor: (x, z) → what one stands on } */
 const MODELS = {
   andreas: { build: andreas, flood: 0.004 }, nordby: { build: nordby, flood: 0.001 }, sonderho: { build: sonderho, flood: 0.0015 }, wartturm: { build: wartturm, flood: 0 },
   harbour: { build: (m) => m.at([-HARBOUR.x, 0, -HARBOUR.z], 0, () => harbour(m)), flood: 0 },
   quay: { build: quay, flood: 0 },
-  ferryquay: { build: ferryquay, flood: 0, floor: deckAt }, foreshore: { build: foreshore, flood: 0, floor: jettyAt }, cars: { build: cars, flood: 0 },
+  ferryquay: { build: ferryquay, flood: 0, floor: deckAt }, foreshore: { build: foreshore, flood: 0, floor: jettyAt },
   bunkers: { build: (m, place) => bunkers(m, place.bunkers), flood: 0 },
   danibo: { build: danibo, flood: 0, sheet: 'danibo', floor: forecourtAt },
 };

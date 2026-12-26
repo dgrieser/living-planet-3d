@@ -11,6 +11,7 @@ import classInfo from '../shared/classes.json';
 import { landColor } from '../model/landColors.js';
 import { DATA_URL } from '../data/sources.js';
 import { FROM_ABOVE } from './cover/table.js';
+import { CANOPY_BLEND } from './lod.js';
 import { createGlobe } from './globe.js';
 import { SATELLITE_ROWS, createSatelliteMatch } from './satellite.js';
 
@@ -145,7 +146,7 @@ export async function create(ctx) {
       const d = length(tile.base.sub(cameraPosition));
       const veg = tile.surfaceVertex.z.mul(63.75);
       // (while a tile waits for its own heights it may borrow those from around the area: their third byte is no vegetation)
-      return veg.mul(smoothstep(treeRange.mul(0.86), treeRange, d)).mul(tile.heroVertex).mul(tile.seaFloorVertex.oneMinus());
+      return veg.mul(smoothstep(treeRange.mul(CANOPY_BLEND), treeRange, d)).mul(tile.heroVertex).mul(tile.seaFloorVertex.oneMinus());
     })();
     material.positionNode = tile.base.add(tile.up.mul(tile.height.add(canopy.mul(0.85)).sub(tile.skirt.mul(tile.skirtDepth))));
 
@@ -201,7 +202,7 @@ export async function create(ctx) {
       photo.assign(mix(photo, mix(vec3(luminance(photo)), photo, 0.62).mul(1.22).add(vec3(0.006, 0.005, 0.002)), tame));
       // the satellite's picture around the area: its colours are looked up among those of the area itself
       const pale = smoothstep(-0.006, 0.008, raw.b.sub(raw.r)).mul(smoothstep(0.12, 0.07, luminance(raw)));
-      const matched = max(float(1).sub(tile.hero), step(tile.photoZoom, 12.5)).mul(step(-0.5, tile.photoZoom)).mul(around).mul(satellite.ready).mul(float(1).sub(pale)).toVar();
+      const matched = max(float(1).sub(tile.hero), smoothstep(12, 13, tile.photoZoom).oneMinus()).mul(step(-0.5, tile.photoZoom)).mul(around).mul(satellite.ready).mul(float(1).sub(pale)).toVar();
       If(matched.greaterThan(0.003), () => { photo.assign(mix(photo, satellite.colorOf(raw, inArea, max(length(dx), length(dy))).mul(satellite.correction(inArea)), matched)); });
       color.assign(photo);
       // the tidal flats go on beyond the survey: the height tiles there know the sea floor (their third byte is its share), the satellite
@@ -226,7 +227,7 @@ export async function create(ctx) {
         const season = seasonOf(cover.x, cover.y).toVar();
         const mean = photoMean.element(cls).toVar();
         // forests: what lies on the floor near the camera, the crowns beyond the single trees
-        const crowns = b.z.mul(smoothstep(treeRange.mul(0.86), treeRange, distance.add(random.sub(0.5).mul(treeRange).mul(0.08)))).toVar();
+        const crowns = b.z.mul(smoothstep(treeRange.mul(CANOPY_BLEND), treeRange, distance)).toVar();
         const floorOnly = b.z.mul(float(1).sub(crowns)).toVar();
         woods.assign(floorOnly);
         const light = clamp(luminance(photo).div(max(luminance(mean), 0.01)), 0.25, 2.6).toVar();

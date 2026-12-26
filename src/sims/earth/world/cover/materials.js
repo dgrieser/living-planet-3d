@@ -144,7 +144,7 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
       const dy = dFdy(uv).toVar();
       const longest = max(length(dx), length(dy));
       const texel = max(sqrt(dx.x.mul(dy.y).sub(dx.y.mul(dy.x)).abs()), longest.mul(0.35)).mul(set.size);
-      const level = min(max(log2(max(texel, 1e-4)).sub(1.2), 0), 5).toVar();
+      const level = min(max(log2(max(texel, 1e-4)).sub(0.55), 0), 5).toVar();
       const layer = int(vUv.z.add(0.5)).toVar();
       const a = texture(set.albedo, uv).depth(layer).level(level).toVar();
       const noise = temporalNoise(env).toVar();

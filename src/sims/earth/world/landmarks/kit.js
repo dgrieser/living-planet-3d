@@ -8,9 +8,9 @@ const { ShapeUtils, Vector2 } = THREE;
 
 /**
  * What a face shows; `aLook.w`. sheet, rail = a place in a painted picture of the whole model, the second with see-through gaps;
- * picture = one of the photographed windows of the facade materials; paving = laid or cast ground (`laying`), gloss = the paint of cars.
+ * picture = one of the photographed windows of the facade materials; paving = laid or cast ground (`laying`).
  */
-export const KIND = Object.freeze({ scan: 0, paint: 1, glass: 2, lamp: 3, metal: 4, sheet: 5, rail: 6, picture: 7, paving: 8, gloss: 9 });
+export const KIND = Object.freeze({ scan: 0, paint: 1, glass: 2, lamp: 3, metal: 4, sheet: 5, rail: 6, picture: 7, paving: 8 });
 /** How paving looks: square slabs, oblong slabs with staggered joints, washed pebbles, asphalt, concrete in long sections, steel grating, broken rock */
 export const LAYING = Object.freeze({ square: 0, oblong: 1, pebbles: 2, asphalt: 3, cast: 4, grating: 5, rock: 6 });
 
@@ -139,8 +139,8 @@ export class Model {
     return this;
   }
 
-  /** Copies another model to the current place; `paint` colours its faces of car paint. */
-  add(other, paint) {
+  /** Copies another model to the current place. */
+  add(other) {
     const m = this.stack.at(-1);
     const nm = new THREE.Matrix3().getNormalMatrix(m);
     const v = new THREE.Vector3();
@@ -152,11 +152,7 @@ export class Model {
       this.normal.push(v.x, v.y, v.z);
       this.uv.push(other.uv[i], other.uv[i + 1], other.uv[i + 2]);
     }
-    for (let i = 0; i < other.look.length; i += 4) {
-      const painted = paint && other.look[i + 3] === KIND.gloss;
-      for (let k = 0; k < 3; k++) this.look.push(other.look[i + k] * (painted ? paint[k] : 1));
-      this.look.push(other.look[i + 3]);
-    }
+    for (const value of other.look) this.look.push(value);
     for (const i of other.index) this.index.push(start + i);
     return this;
   }

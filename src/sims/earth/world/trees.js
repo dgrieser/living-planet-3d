@@ -12,6 +12,7 @@ import { createPlantTables } from './flora/tables.js';
 import { createWind } from './flora/nodes.js';
 import { INSTANCE_STRIDE, createPlantMaterials, sprayGeometry, woodGeometry } from './flora/materials.js';
 import { createImpostors, tintJs } from './flora/impostors.js';
+import { TREE_BLEND, advanceFade } from './lod.js';
 
 const CHUNK = 1024;
 const BINS = CHUNK / BIN;
@@ -160,7 +161,7 @@ export async function create(ctx) {
             chunk.state = result ? 'gone' : 'empty';
             return;
           }
-          Object.assign(chunk, result, { state: 'ready' });
+          Object.assign(chunk, result, { state: 'ready', fade: 0 });
           askModels(result.models);
         });
       }
@@ -278,7 +279,7 @@ export async function create(ctx) {
     const farthest = lod * 200;
     let n = 0;
     for (const chunk of chunks.values()) {
-      if (chunk.state !== 'ready' || chunk.distance > farthest) continue;
+      if (chunk.state !== 'ready' || chunk.distance > farthest || eye.y - chunk.top > farthest) continue;
       const { data, start, items } = chunk;
       const ox = eye.x - chunk.cx * CHUNK;
       const oz = eye.z - chunk.cz * CHUNK;
@@ -326,7 +327,7 @@ export async function create(ctx) {
       const spray = model.cardSize * natural;
       if (tree.seen) {
         const start = handover(h, r, Math.floor(data[i + 7] / 256) / 255, lod);
-        const fade = clamp((tree.distance - start * 0.85) / (start * 0.15), 0, 1);
+        const fade = model.fade * THREE.MathUtils.smoothstep(tree.distance, start * TREE_BLEND, start);
         const pixels = (focal * spray) / d;
         const keep = clamp((pixels / detail.spray) ** 2, Math.min(1, 240 / full), 1);
         const count = full * keep;
@@ -372,28 +373,35 @@ export async function create(ctx) {
     for (const chunk of chunks.values()) {
       if (chunk.state !== 'ready') continue;
       if (!chunk.mesh) buildChunk(chunk);
-      const visible = chunk.distance < ctx.quality.treeDistance;
-      const keep = clamp((800 * detail.lod) / Math.max(1, chunk.distance), detail.far, 1);
+      // Distance to the chunk's closest possible crown, including the vertical
+      // separation. A flight above the forest can skip most of its instances.
+      const vertical = Math.max(0, tick.eye.y - chunk.top, chunk.bottom - tick.eye.y);
+      const distance = Math.hypot(chunk.distance, vertical);
+      const visible = ctx.state.hero && distance < ctx.quality.treeDistance;
+      chunk.fade = advanceFade(chunk.fade, tick.dt, ctx.state.fast);
+      chunk.mesh.userData.fade = chunk.fade;
+      const keep = clamp((800 * detail.lod) / Math.max(1, distance), detail.far, 1);
       chunk.mesh.visible = visible;
       chunk.mesh.userData.keep = chunk.shadow.userData.keep = keep;
       chunk.mesh.geometry.instanceCount = Math.min(chunk.count, Math.ceil(chunk.count * (keep + 0.09)));
-      chunk.shadow.visible = visible && mask !== 0 && chunk.distance < shadows;
+      chunk.shadow.visible = visible && mask !== 0 && chunk.distance < shadows && chunk.fade > 0.5;
       chunk.shadow.layers.mask = mask;
       if (visible) { stats.chunks++; stats.impostors += chunk.mesh.geometry.instanceCount; }
     }
   }
 
-  function updateImpostors() {
+  function updateImpostors(dt) {
     if (!texturesReady) return;
     for (const model of tables.models) {
       if (!model.ready) continue;
       const state = tables.fullness[model.row ??= SPECIES.findIndex((s) => s.name === model.species)];
-      if (model.photographed !== state) {
-        model.photographed = state;
-        draws.impostors.request(model);
+      if (model.photographed !== state && draws.impostors.request(model)) model.photographed = state;
+      if (model.impostor >= 0 && model.fade < 1) {
+        model.fade = advanceFade(model.fade, dt, ctx.state.fast);
+        tables.writeInfo(model);
       }
     }
-    draws.impostors.update(ctx.state.fast ? 160 : 5);
+    draws.impostors.update(ctx.state.fast ? 64 : 5);
   }
 
   let loading = true;
@@ -409,7 +417,7 @@ export async function create(ctx) {
       }
       tables.updateSeason(tick.date);
       if (active) stream(tick.eye);
-      updateImpostors();
+      updateImpostors(tick.dt);
       const focal = ctx.renderer.domElement.height / 2 / Math.tan((tick.camera.fov * Math.PI) / 360);
       drawNear(tick, focal);
       drawFar(tick, focal);

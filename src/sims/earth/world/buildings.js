@@ -11,6 +11,7 @@ import { LAMP_COLOR } from '../sky/lamps.js';
 import { CHUNK, DETAIL_CELL } from './houses/format.js';
 import { createHouseTables } from './houses/tables.js';
 import { createHouseMaterials } from './houses/material.js';
+import { advanceFade } from './lod.js';
 
 /** Ranges (m) of the shell and of the two levels of detail; shadow cascades that show these details; pages of the tables. */
 const DETAIL = {
@@ -72,6 +73,7 @@ export async function create(ctx) {
   function cancel(job) {
     const i = jobs.indexOf(job);
     if (i >= 0) jobs.splice(i, 1);
+    return i >= 0;
   }
 
   // --- chunks: all places of the grid that touch the area's tiles ---------------------------------------------------------------
@@ -102,6 +104,7 @@ export async function create(ctx) {
   function add(chunk, geometry, material, name) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.name = name;
+    mesh.userData.fade = 0;
     mesh.position.set(chunk.cx * CHUNK, 0, chunk.cz * CHUNK);
     mesh.updateMatrix();
     mesh.matrixAutoUpdate = false;
@@ -147,6 +150,7 @@ export async function create(ctx) {
     chunk.place = place;
     const { coord } = geometry;
     for (let i = 2; i < coord.length; i += 3) coord[i] += place.face;
+    chunk.fade = 0;
     chunk.mesh = add(chunk, geometryOf(geometry), materials.shell, 'houses');
     chunk.mesh.castShadow = true;
     chunk.mesh.receiveShadow = true;
@@ -172,7 +176,7 @@ export async function create(ctx) {
   }
 
   // --- details -------------------------------------------------------------------------------------------------------------------
-  function streamDetails(chunk, eye, height) {
+  function streamDetails(chunk, eye, height, dt) {
     for (const level of LEVELS) {
       const size = DETAIL_CELL[level];
       const range = detail[level];
@@ -180,15 +184,16 @@ export async function create(ctx) {
       const distanceOf = (ix, iz) => Math.hypot(
         Math.max(0, Math.abs(eye.x - chunk.cx * CHUNK - (ix + 0.5) * size) - size / 2), Math.max(0, Math.abs(eye.z - chunk.cz * CHUNK - (iz + 0.5) * size) - size / 2), height,
       );
-      if (chunk.distance < range * 1.1 && height < range) {
+      const preload = range * 1.25;
+      if (chunk.distance < preload && height < preload) {
         const ox = Math.floor((eye.x - chunk.cx * CHUNK) / size);
         const oz = Math.floor((eye.z - chunk.cz * CHUNK) / size);
-        const reach = Math.ceil(range / size);
+        const reach = Math.ceil(preload / size);
         for (let iz = Math.max(0, oz - reach); iz <= Math.min(count - 1, oz + reach); iz++) {
           for (let ix = Math.max(0, ox - reach); ix <= Math.min(count - 1, ox + reach); ix++) {
             const key = `${level}${ix}_${iz}`;
             const distance = distanceOf(ix, iz);
-            if (chunk.cells.has(key) || distance > range * 1.1) continue;
+            if (chunk.cells.has(key) || distance > preload) continue;
             const cell = { level, ix, iz, distance, meshes: null, job: null };
             chunk.cells.set(key, cell);
             cell.job = request({ kind: 'details', key: chunk.key, level, ix, iz }, distance * 0.5, (result) => {
@@ -209,10 +214,12 @@ export async function create(ctx) {
         cell.distance = distanceOf(cell.ix, cell.iz);
         if (cell.job) cell.job.priority = cell.distance * 0.5;
         if (cell.meshes) {
-          cell.meshes[0].visible = cell.distance < range;
+          const [mesh, shadow] = cell.meshes;
+          mesh.visible = cell.distance < range;
+          mesh.userData.fade = advanceFade(mesh.userData.fade, dt, ctx.state.fast);
           const cascades = detail.cascades[level];
-          cell.meshes[1].layers.mask = ((1 << cascades) - 1) << CASCADE_LAYER;
-          cell.meshes[1].visible = cascades > 0 && cell.distance < Math.min(range, ctx.quality.cascades > 3 ? SHADOW_RANGE : SHADOW_RANGE * 0.4) && height < SHADOW_HEIGHT[level];
+          shadow.layers.mask = ((1 << cascades) - 1) << CASCADE_LAYER;
+          shadow.visible = cascades > 0 && mesh.userData.fade > 0.5 && cell.distance < Math.min(range, ctx.quality.cascades > 3 ? SHADOW_RANGE : SHADOW_RANGE * 0.4) && height < SHADOW_HEIGHT[level];
         }
         if (cell.distance > range * 1.4 + 60) removeCell(chunk, key, cell);
       }
@@ -311,7 +318,7 @@ export async function create(ctx) {
     insideBuilding: (x, z) => buildingAt(x, z) !== null,
     buildingAt,
     nearestFacade,
-    update({ eye, agl }) {
+    update({ eye, agl, dt }) {
       if (!ctx.state.hero) { idle = true; return; }
       if (!skip.length && ctx.modules?.landmarks?.draws) {
         skip = ['St.-Andreas-Kirche', 'Wartturm', 'Sønderho Mølle', 'Sønderho Kirke', 'Nordby Kirke', ...(ctx.modules.landmarks.names ?? [])].filter((name) => ctx.modules.landmarks.draws(name));
@@ -326,6 +333,10 @@ export async function create(ctx) {
       for (const chunk of chunks) {
         chunk.distance = Math.hypot(Math.max(0, Math.abs(eye.x - (chunk.cx + 0.5) * CHUNK) - CHUNK / 2), Math.max(0, Math.abs(eye.z - (chunk.cz + 0.5) * CHUNK) - CHUNK / 2));
         const reach = Math.hypot(chunk.distance, height);
+        if (chunk.job && reach > detail.shell * 1.3 && cancel(chunk.job)) {
+          chunk.job = null;
+          chunk.state = 'new';
+        }
         // turned away for want of room: try again from clearly nearer
         if (chunk.state === 'full' && chunk.distance < chunk.refused * 0.6) chunk.state = 'new';
         if (chunk.state === 'new' && reach < detail.shell) {
@@ -342,8 +353,10 @@ export async function create(ctx) {
           continue;
         }
         chunk.mesh.visible = reach < sight;
+        chunk.fade = advanceFade(chunk.fade, dt, ctx.state.fast);
+        chunk.mesh.userData.fade = chunk.fade * (1 - THREE.MathUtils.smoothstep(reach, 0.8 * sight, sight));
         chunk.slim ||= slim(chunk.mesh);
-        streamDetails(chunk, eye, height);
+        if (chunk.cells.size || reach < detail.middle * 1.25) streamDetails(chunk, eye, height, dt);
         for (const cell of chunk.cells.values()) {
           if (cell.job) waiting++;
           else stats.cells++;

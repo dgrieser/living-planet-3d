@@ -21,7 +21,7 @@ function createCameraNodes(reversed) {
   return {
     u,
     /** direction through a pixel, scaled so that depth × ray is the camera-relative position */
-    ray: (uv) => u.forward.add(u.right.mul(uv.x.mul(2).sub(1).add(u.jitter.x).mul(u.tan.x))).add(u.up.mul(float(1).sub(uv.y.mul(2)).add(u.jitter.y).mul(u.tan.y))),
+    ray: (uv, offset = u.jitter) => u.forward.add(u.right.mul(uv.x.mul(2).sub(1).add(offset.x).mul(u.tan.x))).add(u.up.mul(float(1).sub(uv.y.mul(2)).add(offset.y).mul(u.tan.y))),
     linear: (d) => (reversed ? u.far.mul(u.near).div(d.mul(u.far.sub(u.near)).add(u.near)) : u.far.mul(u.near).div(u.far.sub(d.mul(u.far.sub(u.near))))),
     isFar: (d) => (reversed ? d.lessThanEqual(0) : d.greaterThanEqual(1)),
     nearer: (a, b) => (reversed ? a.greaterThan(b) : a.lessThan(b)),
@@ -131,14 +131,14 @@ export function createPost(ctx) {
 
       // occlusion darkens the ambient part; pixels in full sunlight keep most of their light
       const ao = float(1).toVar();
-      If(isSky.not(), () => {
+      If(isSky.not().and(aoOn.greaterThan(0.5)), () => {
         const h = texel.mul(1);
         const a = texture(aoTarget.texture);
         ao.assign(a.sample(uv).r.add(a.sample(uv.add(h)).r).add(a.sample(uv.sub(h)).r).add(a.sample(uv.add(vec2(h.x, h.y.negate()))).r).add(a.sample(uv.add(vec2(h.x.negate(), h.y))).r).div(5));
         // in corners the light bounces from wall to wall and takes on their colour: red bricks shade to red, not to grey
         const luma = dot(color, vec3(0.3, 0.6, 0.1)).toVar();
         const tinted = pow(vec3(max(ao, 0.02)), clamp(vec3(1.4).sub(color.div(max(luma, 1e-5)).mul(0.4)), 0.55, 1.35));
-        color.mulAssign(mix(vec3(1), mix(tinted, vec3(1), saturate(luma.sub(0.4)).mul(0.5)), aoOn));
+        color.mulAssign(mix(tinted, vec3(1), saturate(luma.sub(0.4)).mul(0.5)));
       });
 
       const sky = atmosphere.uniforms.height;
@@ -161,7 +161,7 @@ export function createPost(ctx) {
       If(sky.greaterThan(1.5).and(isSky.not()), () => {
         const n = normalize(dir.mul(distance).add(cameraPosition).sub(env.earthCenter));
         steep.assign(smoothstep(0.05, 0.6, dot(n, dir).negate()).mul(smoothstep(0.6, 5.5, log2(sky))));
-        light.mulAssign(mix(float(1), float(0.3), steep));
+        light.mulAssign(mix(float(1), float(0.24), steep));
         through.assign(mix(through, sqrt(through), steep));
       });
       for (const layer of layers) if (layer.sky) color.addAssign(select(isSky, layer.sky(info), vec3(0)));
@@ -245,7 +245,7 @@ export function createPost(ctx) {
 
   // --- picture --------------------------------------------------------------------------------------------------------
   const grade = {
-    bloom: uniform(0.045), contrast: uniform(1.32), saturation: uniform(1.26), vignette: uniform(0.16), sharpen: uniform(0.35),
+    bloom: uniform(0.045), contrast: uniform(1.32), saturation: uniform(1.26), vignette: uniform(0.16), sharpen: uniform(0.24),
     /** how far bright and dark parts of the picture are brought together (local exposure), and the lift of the whole (EV) */
     local: uniform(0), lift: uniform(0),
     /** how much more than that the bright parts are held back, so that a sky around the Sun keeps its blue and its clouds */
@@ -255,7 +255,7 @@ export function createPost(ctx) {
     /** stretch of the lights up to white, and how much stronger and lighter a camera shows the blue of sky and sea */
     white: uniform(0), blue: uniform(0),
     /** what sunlight adds: deep shadows and bright walls, like the picture of a camera */
-    daylight: { contrast: 0.5, saturation: -0.2, local: 0.2, hold: 0.28, lift: 0.84, white: 0.4, blue: 0.55, cool: 0.02 },
+    daylight: { contrast: 0.52, saturation: -0.12, local: 0.13, hold: 0.32, lift: 0.77, white: 0.33, blue: 0.48, cool: 0.015 },
   };
   const picture = texture(composite.texture);
   const bloomNode = texture(upTargets[0].texture);
@@ -375,7 +375,8 @@ export function createPost(ctx) {
       // what holds a bright sky back near the ground only dulls the land seen from high above
       const near = 1 - THREE.MathUtils.smoothstep(env.cameraHeight.value, 400, 2500);
       const d = grade.daylight;
-      grade.contrast.value = 1.32 - 0.2 * env.night.value + d.contrast * lit * (1 - 0.5 * closed) + 0.12 * day * space;
+      grade.bloom.value = 0.045 - 0.023 * day;
+      grade.contrast.value = 1.32 - 0.2 * env.night.value + d.contrast * lit * (1 - 0.32 * closed) + 0.12 * day * space;
       grade.saturation.value = 1.26 + d.saturation * lit * (0.55 + 0.45 * near);
       grade.local.value = d.local * lit;
       grade.hold.value = d.hold * lit * near;

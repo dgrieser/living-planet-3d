@@ -3,7 +3,7 @@
  * reprojected with the depth buffer (everything but plants and water stands still, so camera motion is enough).
  */
 import * as THREE from 'three/webgpu';
-import { Fn, float, vec2, vec3, vec4, uniform, texture, screenUV, select, max, abs, mix, clamp, length, renderGroup, dot, saturate } from 'three/tsl';
+import { Fn, If, float, vec2, vec3, vec4, uniform, texture, screenUV, select, max, abs, mix, clamp, length, renderGroup, dot, saturate } from 'three/tsl';
 import { createPass, createTarget } from '../core/pass.js';
 
 const halton = (i, b) => { let f = 1; let r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
@@ -15,6 +15,8 @@ export function createTaa({ renderer, cam, depthNode, colorNode }) {
     previous: uniform(new THREE.Matrix4()).setGroup(renderGroup),
     move: uniform(new THREE.Vector3()).setGroup(renderGroup),
     texel: uniform(new THREE.Vector2()).setGroup(renderGroup),
+    shift: uniform(new THREE.Vector2()).setGroup(renderGroup),
+    still: uniform(0).setGroup(renderGroup),
     valid: uniform(0).setGroup(renderGroup),
   };
   const targets = [createTarget('taa a', 1, 1), createTarget('taa b', 1, 1)];
@@ -27,8 +29,8 @@ export function createTaa({ renderer, cam, depthNode, colorNode }) {
   const squash = (c) => c.div(max(c.r, max(c.g, c.b)).add(1));
   const expand = (c) => c.div(max(float(1).sub(max(c.r, max(c.g, c.b))), 1e-4));
 
-  const pass = createPass('taa', Fn(() => {
-    const uv = screenUV;
+  // History lives on the unjittered pixel grid. Only the panel shift belongs in the motion vector.
+  function reproject(uv) {
     // closest depth in the neighbourhood: edges move with the object in front
     const depth = depthNode.sample(uv).r.toVar();
     const depthUv = uv.toVar();
@@ -39,34 +41,14 @@ export function createTaa({ renderer, cam, depthNode, colorNode }) {
       depthUv.assign(select(nearer, at, depthUv));
       depth.assign(select(nearer, d, depth));
     }
-    const ray = cam.ray(depthUv);
+    const ray = cam.ray(depthUv, u.shift);
     const far = cam.isFar(depth);
     const position = ray.mul(cam.linear(depth)).toVar();
     const clip = u.previous.mul(select(far, vec4(ray, 0), vec4(position.add(u.move), 1))).toVar();
-    const prevUv = clip.xy.div(clip.w).mul(vec2(0.5, -0.5)).add(0.5).add(uv.sub(depthUv)).toVar();
-    const motion = length(prevUv.sub(uv).div(u.texel));
+    return vec3(clip.xy.div(max(clip.w, 1e-5)).mul(vec2(0.5, -0.5)).add(0.5).add(uv.sub(depthUv)), clip.w);
+  }
 
-    const m1 = vec3(0).toVar();
-    const m2 = vec3(0).toVar();
-    const current = vec3(0).toVar();
-    /** 0 … 1 leaves and grass nearby, whose own motion the history does not know */
-    const plant = float(0).toVar();
-    for (let y = -1; y <= 1; y++) {
-      for (let x = -1; x <= 1; x++) {
-        const pixel = colorNode.sample(uv.add(vec2(x, y).mul(u.texel))).toVar();
-        const c = toYCoCg(squash(max(pixel.rgb, 0))).toVar();
-        if (!x && !y) {
-          current.assign(c);
-          plant.assign(saturate(float(1).sub(pixel.a)));
-        }
-        m1.addAssign(c);
-        m2.addAssign(c.mul(c));
-      }
-    }
-    const mean = m1.div(9);
-    const sigma = max(m2.div(9).sub(mean.mul(mean)), 0).sqrt();
-    const spread = mix(mix(float(1.35), float(0.8), saturate(motion.div(20))), float(0.9), plant);
-
+  function sampleHistory(prevUv) {
     // Catmull–Rom in five taps keeps the history sharp
     const pos = prevUv.div(u.texel);
     const center = pos.sub(0.5).floor().add(0.5).toVar();
@@ -86,14 +68,53 @@ export function createTaa({ renderer, cam, depthNode, colorNode }) {
       .add(tap(tc3.x, tc12.y, w3.x.mul(w12.y)))
       .add(tap(tc12.x, tc3.y, w12.x.mul(w3.y)))
       .toVar();
-    const old = toYCoCg(squash(max(sum.rgb.div(sum.a), 0))).toVar();
+    return max(sum.rgb.div(sum.a), 0);
+  }
+
+  const pass = createPass('taa', Fn(() => {
+    const uv = screenUV;
+    const previous = vec3(uv, 1).toVar();
+    const historyColor = vec3(0).toVar();
+    If(u.still.greaterThan(0.5), () => {
+      historyColor.assign(history.sample(uv).rgb);
+    }).Else(() => {
+      previous.assign(reproject(uv));
+      historyColor.assign(sampleHistory(clamp(previous.xy, 0, 1)));
+    });
+    const motion = length(previous.xy.sub(uv).div(u.texel)).toVar();
+    const old = toYCoCg(squash(historyColor)).toVar();
+    const m1 = vec3(0).toVar();
+    const m2 = vec3(0).toVar();
+    const current = vec3(0).toVar();
+    /** 0 … 1 leaves and grass nearby, whose own motion the history does not know */
+    const plant = float(0).toVar();
+    for (let y = -1; y <= 1; y++) {
+      for (let x = -1; x <= 1; x++) {
+        const pixel = colorNode.sample(uv.add(vec2(x, y).mul(u.texel))).toVar();
+        const c = toYCoCg(squash(max(pixel.rgb, 0))).toVar();
+        if (!x && !y) {
+          current.assign(c);
+          plant.assign(saturate(float(1).sub(pixel.a)));
+        }
+        m1.addAssign(c);
+        m2.addAssign(c.mul(c));
+      }
+    }
+    const mean = m1.div(9);
+    const sigma = max(m2.div(9).sub(mean.mul(mean)), 0).sqrt();
+    // A single blade can miss all nine samples for a frame. Give its history more room
+    // while stationary and narrow the bounds as motion reveals new surfaces.
+    const moving = saturate(motion.div(12));
+    const spread = mix(float(1.65), float(0.9), moving);
     // clip the history towards the mean of the neighbourhood
     const offset = old.sub(mean);
-    const unit = abs(offset.div(max(sigma.mul(spread), 1e-4)));
+    const unit = abs(offset.div(sigma.mul(spread).add(vec3(0.003, 0.0015, 0.0015))));
     const over = max(unit.x, max(unit.y, unit.z));
-    const clipped = select(over.greaterThan(1), mean.add(offset.div(over)), old);
-    const onScreen = prevUv.greaterThan(0).all().and(prevUv.lessThan(1).all());
-    const weight = select(onScreen.and(u.valid.greaterThan(0.5)), mix(clamp(float(0.055).add(motion.mul(0.004)), 0.055, 0.2), float(0.4), plant), float(1));
+    const clipped = mean.add(offset.div(max(over, 1)));
+    const onScreen = previous.greaterThan(0).all().and(previous.xy.lessThan(1).all());
+    // Wind needs a shorter history, but still enough samples to resolve coverage and shadow noise.
+    const fresh = clamp(float(0.055).add(motion.mul(0.006)), 0.055, 0.22).add(plant.mul(0.045));
+    const weight = select(onScreen.and(u.valid.greaterThan(0.5)), fresh, float(1));
     return vec4(expand(toRgb(mix(clipped, current, weight))), 1);
   })());
 
@@ -118,6 +139,9 @@ export function createTaa({ renderer, cam, depthNode, colorNode }) {
     render(camera, eye) {
       relative.copy(camera.matrixWorldInverse).setPosition(0, 0, 0).premultiply(camera.projectionMatrix);
       if (first) { lastViewProjection.copy(relative); lastEye.copy(eye); }
+      const projection = camera.projectionMatrix.elements;
+      u.shift.value.set(projection[8], projection[9]);
+      u.still.value = relative.equals(lastViewProjection) && eye.equals(lastEye) ? 1 : 0;
       u.previous.value.copy(lastViewProjection);
       u.move.value.subVectors(eye, lastEye);
       u.valid.value = first ? 0 : 1;

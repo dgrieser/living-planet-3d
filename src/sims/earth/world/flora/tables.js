@@ -38,12 +38,14 @@ export function createPlantTables(ctx) {
   const info = new THREE.DataTexture(infoData, 2, MODELS.length, THREE.RGBAFormat, THREE.FloatType);
   info.name = 'plant model sizes';
   info.needsUpdate = true;
-  const models = MODELS.map((m) => ({ ...m, ready: false, asked: false, height: m.spec.height, radius: m.spec.radius, cardCount: 0, cardSize: m.spec.card, impostor: -1 }));
+  const models = MODELS.map((m) => ({ ...m, ready: false, asked: false, height: m.spec.height, radius: m.spec.radius, cardCount: 0, cardSize: m.spec.card, impostor: -1, fade: 0 }));
 
   function writeInfo(m) {
-    infoData.set([m.width ?? 1, m.top ?? 1, m.impostor, m.height, m.radius, m.spec.base, m.cardCount, 0], m.index * 8);
+    infoData.set([m.width ?? 1, m.top ?? 1, m.impostor, m.height, m.radius, m.spec.base, m.cardCount, m.fade], m.index * 8);
     info.needsUpdate = true;
   }
+
+  for (const model of models) writeInfo(model);
 
   /** Stores a grown model (worker result). */
   function store(index, grown) {
@@ -126,7 +128,7 @@ export function createPlantTables(ctx) {
     fullness,
     /** texel i of a model's table */
     model: at(pool.texture, size),
-    /** k = 0: half width, top (m), impostor layer (−1 none), height; k = 1: radius, crown base, sprays */
+    /** k = 0: half width, top (m), impostor layer (−1 none), height; k = 1: radius, crown base, sprays, atlas fade */
     info: (model, k) => texture(info).load(ivec2(int(k), int(model))),
     /**
      * k = 0 / 1: leaf colour of the first / last sprays to turn with the share of leaves / of blossom in w; 2: leaf layer × 8 + cells, twig layer × 8 + cell,
