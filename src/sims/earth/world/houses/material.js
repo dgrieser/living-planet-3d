@@ -180,10 +180,25 @@ export function createHouseMaterials(ctx, tables) {
           const joint = smoothstep(0.034, 0.03, abs(fract(o.x.div(0.077)).sub(0.5)).mul(0.077)).toVar();
           const course = mix(tint.mul(hash(floor(o.x.div(0.077)).add(a.y)).mul(0.4).add(0.72)), vec3(0.32, 0.3, 0.27), joint.oneMinus().mul(0.75)).mul(1.02);
           color.assign(mix(color, mix(tint, course, smoothstep(0.06, 0.02, foot.x)), soldier));
+          // painted jambs, and a lintel that is white or has every other brick in the dark colour of the foot
+          const whitened = vec3(0.7, 0.69, 0.65).mul(s.ratio.mul(0.35).add(0.65)).toVar();
+          const jambs = bits(flags, 3, 1).toVar();
+          const jamb = edgeX(float(0.1).sub(beside)).mul(edgeX(beside)).mul(edgeY(above.negate())).mul(edgeY(float(0.06).sub(below))).mul(jambs);
+          color.assign(mix(color, whitened, jamb));
+          const head = edgeX(float(0.115).sub(beside)).mul(edgeY(above)).mul(edgeY(float(0.2).sub(above))).mul(jambs).toVar();
+          // the bricks lean outwards
+          const brick = fract(o.x.div(above.mul(0.32).add(1)).div(0.128)).sub(0.5).abs();
+          const dark = mix(0.5, smoothstep(foot.x.mul(4).add(0.02).negate(), foot.x.mul(4).add(0.02), brick.sub(0.25)), smoothstep(0.09, 0.03, foot.x)).mul(bits(flags, 4, 1));
+          color.assign(mix(color, mix(whitened, vec3(0.03, 0.03, 0.032), dark), head));
           const ring = max(beside, max(above, below)).toVar();
           const surround = saturate(ring.div(max(foot.x, foot.y)).add(0.5)).mul(saturate(float(0.13).sub(ring).div(max(foot.x, foot.y)).add(0.5))).mul(select(lintel.greaterThan(1.5), 1, 0)).toVar();
           color.assign(mix(color, mix(tint2, vec3(0.62, 0.6, 0.55), select(lintel.greaterThan(2.5), 0.88, 0.35)).mul(s.ratio.mul(0.4).add(0.6)), surround));
           color.mulAssign(mix(1, 0.72, smoothstep(0.03, 0, abs(ring.sub(0.14))).mul(select(lintel.greaterThan(1.5), 1, 0)).mul(smoothstep(0.05, 0.02, foot.x))));
+        });
+        // windows in the boards of a gable have a white frame
+        If(windowLike.and(boarded), () => {
+          const ring = max(beside, max(above, below));
+          color.assign(mix(color, vec3(0.7, 0.69, 0.65), saturate(ring.div(max(foot.x, foot.y)).add(0.5)).mul(saturate(float(0.075).sub(ring).div(max(foot.x, foot.y)).add(0.5)))));
         });
         If(windowLike, () => {
           const sill = edgeX(float(0.05).sub(beside)).mul(edgeY(below)).mul(edgeY(float(0.055).sub(below))).toVar();
@@ -227,13 +242,16 @@ export function createHouseMaterials(ctx, tables) {
         color.mulAssign(mix(1, 0.75, quoin.mul(smoothstep(0.025, 0.01, abs(fract(uv.y.div(0.36)).sub(0.5).abs().sub(0.5)).mul(0.36))).mul(smoothstep(0.05, 0.02, foot.y))));
         const base = edgeY(plinth.sub(uv.y)).mul(step(0.01, plinth)).toVar();
         const timbered = bits(flags, 0, 1);
-        color.assign(mix(color, mix(trim, vec3(0.2, 0.185, 0.16).mul(s.ratio), timbered), base));
+        // (the second colour of a wall with a boarded gable is that of the boards)
+        color.assign(mix(color, mix(select(clad.greaterThan(0), vec3(0.028, 0.026, 0.025), trim), vec3(0.2, 0.185, 0.16).mul(s.ratio), timbered), base));
         // splashed dirt and algae above the ground, where the wall stays damp
         const damp = smoothstep(0.75, 0, uv.y.sub(plinth.mul(0.5))).mul(macro.b.mul(0.7).add(0.45)).toVar();
         color.assign(mix(color, color.mul(vec3(0.6, 0.6, 0.5)), saturate(damp).mul(0.75)));
         // boards: every one has aged by itself
         const board = hash(floor(uv.x.div(0.125)), seed).mul(0.24).add(0.88);
         color.mulAssign(mix(1, board, select(boarded, smoothstep(0.1, 0.03, foot.x), 0)));
+        // they stand a little in front of the wall
+        color.mulAssign(mix(1, 0.5, select(clad.greaterThan(0), smoothstep(0.07, 0.01, clad.sub(uv.y)).mul(step(uv.y, clad)), 0)));
       }).Else(() => {
         // --- roof
         const old = hash(seed, 3).toVar();

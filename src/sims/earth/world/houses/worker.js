@@ -6,7 +6,8 @@ import { mend } from './mend.js';
 import { known } from './known.js';
 import { lookOf, roofLook } from './look.js';
 import { planFacades, writeCell } from './facade.js';
-import { buildArch, planArch } from './arch.js';
+import { buildArch, planArches } from './arch.js';
+import { buildKvist, planKviste } from './kvist.js';
 import { analyseRoofs, facet, planDormers, planRoofCells } from './roofs.js';
 import { createDetails } from './details.js';
 import { Column, Mesh, triangulate } from './mesh.js';
@@ -67,12 +68,13 @@ async function planChunk({ key, base, area, skip }) {
     b.hidden = own?.hidden || ((b.flags & 16) !== 0 && skip.includes(b.name));
     if (b.hidden) continue;
     const rnd = randomOf(b.seed * 977 + b.id);
-    if (own) b.style = own.style;
-    const look = lookOf(b, rnd, area === 'fanoe', own);
+    if (own) b.style = own.style ?? b.style;
+    const look = lookOf(b, rnd, area === 'fanoe', own, b.z + cz * CHUNK);
     b.look = look;
     analyseRoofs(b, look, footprints);
     planFacades(b, look, rnd, footprints, toRoad);
-    b.arch = planArch(b, look, footprints);
+    b.arches = planArches(b, look, footprints);
+    b.kviste = planKviste(b, look, rnd);
     b.dormers = planDormers(b, look, rnd);
     planRoofCells(b, look, rnd);
   }
@@ -153,17 +155,22 @@ function buildShell({ buildings, footprints }) {
   for (const b of buildings) {
     if (b.hidden) continue;
     const { look } = b;
-    if (b.arch) {
+    for (const arch of b.arches) {
       const target = inside(b);
-      buildArch(target, b, look, target.paint);
+      buildArch(target, b, look, arch, target.paint);
+    }
+    for (const dormer of b.kviste) {
+      const target = inside(b);
+      buildKvist(target, b, look, dormer, target.paint);
     }
     for (const wall of b.walls) {
       const { grid } = wall;
       // boards or slates above the eaves
       const from = grid.v0 + grid.h0 + (Math.round((b.eave - grid.v0 - grid.h0) / grid.fh)) * grid.fh - 0.12;
-      const gable = look.gable && wall.top > b.eave + 1.6 && from > 1.5 ? { ...look.gable, from } : null;
+      const above = look.gable?.above === undefined ? from : b.eave + look.gable.above;
+      const gable = look.gable && wall.top > b.eave + 1.6 && above > 1.5 ? { ...look.gable, from: above } : null;
       add(b, [wall.ring, ...wall.holes], wall.point, wall.n, face({
-        layer: look.layer, tint: look.tint, tint2: look.tint2, gable, flags: look.flags, seed: b.seed, plinth: look.plinth > 0.12 && !look.shopFront && wall.bottom <= 0 ? look.floor * 0.92 : 0, grid, width: wall.width,
+        ...(look.ends && wall.top > b.eave + 1.6 ? look.ends : { layer: look.layer, tint: look.tint }), tint2: look.tint2, gable, flags: look.flags, seed: b.seed, plinth: look.plinth > 0.12 && !look.shopFront && wall.bottom <= 0 ? look.floor * 0.92 : 0, grid, width: wall.width,
       }));
       for (const o of grid.openings) {
         if (o.type !== OPENING.shop) continue;

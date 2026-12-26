@@ -182,11 +182,17 @@ export function readBuildings({ meta, data: s }) {
     if (!chimneys.has(s.cOwner[c])) chimneys.set(s.cOwner[c], []);
     chimneys.get(s.cOwner[c]).push([s.cTop[c * 3], s.cTop[c * 3 + 1], s.cTop[c * 3 + 2]]);
   }
+  const bumps = new Map();
+  for (let d = 0; d < (s.dOwner?.length ?? 0); d++) {
+    const [x, z, wide, back, low, high] = s.dAt.subarray(d * 6, d * 6 + 6);
+    if (!bumps.has(s.dOwner[d])) bumps.set(s.dOwner[d], []);
+    bumps.get(s.dOwner[d]).push({ x, z, wide, back, low, high });
+  }
   for (let i = 0; i < meta.count; i++) {
     const b = {
       id: i, x: s.bx[i], y: s.by[i], z: s.bz[i], slope: s.bGroundMax[i] - s.by[i], eave: s.bEave[i], ridge: s.bRidge[i], style: s.bStyle[i], use: s.bFunction[i], year: s.bYear[i],
       floors: Math.max(1, s.bFloors[i]), wallMat: s.bWallMat[i], wallColor: [...s.bWallColor.subarray(i * 3, i * 3 + 3)], roofMat: s.bRoofMat[i], seed: s.bSeed[i], flags: s.bFlags[i],
-      name: meta.names[s.bName[i]] ?? null, chimneys: chimneys.get(i) ?? null, walls: [], roofs: [], soffits: [],
+      name: meta.names[s.bName[i]] ?? null, chimneys: chimneys.get(i) ?? null, bumps: bumps.get(i) ?? [], walls: [], roofs: [], soffits: [],
     };
     const faces = [];
     for (let k = s.bFirstSurf[i]; k < s.bFirstSurf[i] + s.bSurfCount[i]; k++) {

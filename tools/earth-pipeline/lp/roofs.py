@@ -157,6 +157,21 @@ def _fit_ends(u, v, z, n, a, b, planes, zr, eave, slope, half, w, lam):
                     best, bt, bs = c, t, s
         if (e0 - best) * w < lam or bt * bs < 0.25:
             continue
+        # A footprint that reaches a little past the gable leaves a row of points between roof and ground, which a steep hip follows
+        # nicely. A real one lies under most of its points.
+        if bt < 2.6:
+            zone, on_hip, on_gable = 0, 0, 0
+            for j in range(m):
+                i = idx[j]
+                e = u[i] - a if end == 0 else b - u[i]
+                p = zr - bs * (bt - e)
+                if e >= bt or p > base[j] - 0.12:
+                    continue
+                zone += 1
+                on_hip += abs(z[i] - p) < 0.3
+                on_gable += abs(z[i] - base[j]) < 0.3
+            if on_hip < 0.5 * zone or on_hip < 1.5 * on_gable:
+                continue
         low = zr - bs * bt                         # height of the hip plane at the end wall
         if low < eave + 0.45:                      # a full hip: the eave runs round
             bs = (zr - eave) / bt
@@ -593,6 +608,8 @@ def _total(sc, F):
 
 
 def _price(sc, p):
+    if p.tag.get('low'):
+        return 0.45 * sc.lam
     return sc.lam + (len(p.planes) - 2) * sc.lam_end * 0.5 * (p.kind == GABLE) + (0.3 if p.kind != FLAT else 0)
 
 
@@ -695,6 +712,21 @@ def _eval(sc, parts):
     return _total(sc, M.max(0)), M
 
 
+def _minus(a, b):
+    """a − b, on a grid of a millimetre where the exact answer fails (GEOS: "should never reach here")."""
+    try:
+        return a.difference(b)
+    except shapely.errors.GEOSException:
+        return shapely.difference(shapely.union_all(polygons(a)), shapely.union_all(polygons(b)), grid_size=0.001)
+
+
+def _either(a, b):
+    try:
+        return a.union(b)
+    except shapely.errors.GEOSException:
+        return shapely.union_all([*polygons(a), *polygons(b)], grid_size=0.001)
+
+
 def _join(sc, parts):
     """Runs gable wings into their neighbours: up to the neighbour's ridge (T) or to the bisector (mitre)."""
     for p in parts:
@@ -713,7 +745,7 @@ def _join(sc, parts):
                 if j == i or q.dormer:
                     continue
                 ring = rect_poly(p.th, tuple(r[m] + (0.5 if m % 2 else -0.5) if m == k else r[m] for m in range(4)))
-                if ring.intersection(q.domain).difference(p.domain).area < 0.5 * half * 0.5:
+                if _minus(ring.intersection(q.domain), p.domain).area < 0.5 * half * 0.5:
                     continue
                 far = list(r)
                 far[k] += (1 if end else -1) * max(q.rect[1] - q.rect[0], q.rect[3] - q.rect[2])
@@ -739,9 +771,9 @@ def _join(sc, parts):
                             hp = halfplane(x, dp - dq)
                             trials.append(('M', rect_poly(p.th, tuple(far)).intersection(hp), hp))
                 else:
-                    trials = [('F', long.intersection(q.domain).union(p.domain), None)]
+                    trials = [('F', _either(long.intersection(q.domain), p.domain), None)]
                 for name, dom, hp in trials:
-                    dom = dom.intersection(sc.poly).union(p.domain if name != 'M' else Polygon())
+                    dom = _either(dom.intersection(sc.poly), p.domain if name != 'M' else Polygon())
                     if dom.is_empty:
                         continue
                     if dom.geom_type != 'Polygon':
@@ -757,7 +789,7 @@ def _join(sc, parts):
                             kk = m + 2 * q.axis
                             qa[kk] += (1 if m else -1) * 2 * half
                         qd2 = rect_poly(q.th, tuple(qa)).intersection(sc.poly)
-                        qd2 = qd2.difference(hp).union(q.domain.difference(hp))
+                        qd2 = _either(_minus(qd2, hp), _minus(q.domain, hp))
                         q.domain = max(qd2.geoms, key=lambda g: g.area) if qd2.geom_type != 'Polygon' and hasattr(qd2, 'geoms') and len(qd2.geoms) else qd2
                         if q.domain.is_empty:
                             p.domain, p.planes, q.domain = old
@@ -804,8 +836,9 @@ def _domain_rest(sc, parts):
             if c < bc:
                 own = lvl
         if own is not None or best is None:
-            lvl = own if own is not None else (float(np.median(sc.z[inside])) if inside.any() else parts[0].top - 0.5)
-            q = Part(parts[0].th, _bounds_in(g, parts[0].th), FLAT, 0, np.array([[lvl, 0.0, 0.0]]), g)
+            lvl = own if own is not None else (float(np.median(sc.z[inside])) if inside.any() else parts[0].top - 0.5 if parts else float(np.median(sc.z)))
+            th = parts[0].th if parts else directions(sc.poly)[0]
+            q = Part(th, _bounds_in(g, th), FLAT, 0, np.array([[lvl, 0.0, 0.0]]), g)
             parts.append(q)
         else:
             u = best.domain.union(g, grid_size=0.001)
@@ -1046,3 +1079,103 @@ def reconstruct(poly, x, y, z, px=0.4):
           'inlier': float(np.mean(np.abs(r) < 0.3)) if len(r) else 0.0,
           'rmse90': float(np.sqrt(np.mean(np.sort(r ** 2)[:max(1, int(0.9 * len(r)))]))) if len(r) else np.nan}
     return parts, st
+
+
+# ── reed ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+def thatched(poly, x, y, z, px=0.4):
+    """The roofs of old thatched houses: a few straight gabled bodies. The swellings of the reed over doors and windows are no
+    parts of the roof but come back as a list. → parts, bumps, share of the roof that is explained; None if this is no such roof."""
+    sc = Scene(poly, x, y, z)
+    sc.lam *= 3.2
+    ths = directions(poly)[:2]
+    low = np.percentile(z, 45)
+    cand = []
+    for t in ths:
+        for p in _candidates(sc, t, _wall_lines(poly, t)):
+            a, b, c, d = p.rect
+            wide = (d - c) if p.axis == 0 else (b - a)
+            if p.kind == GABLE:
+                if wide > 3.2 and 0.5 < math.hypot(*p.planes[0][1:]) < 1.8:
+                    cand.append(p)
+            elif (b - a) * (d - c) < 0.4 * poly.area and p.top < low:
+                p.tag['low'] = True                              # a shed or a lean-to at the side
+                cand.append(p)
+    parts, _ = _search(sc, cand, 5)
+    if not any(p.kind == GABLE for p in parts):
+        return None
+    parts = _one_ridge(sc, parts)
+    parts = _harmonise(sc, _refit(sc, _join(sc, parts)))
+    bumps = []
+    if len(x) == len(sc.x):
+        keep = list(parts)
+        sc.lam /= 3.2
+        for p in _dormers(sc, list(parts), px, 8):
+            if any(p is q for q in keep):
+                continue
+            host = max((q for q in keep if q.kind == GABLE), key=lambda q: q.domain.intersection(p.domain).area)
+            bumps.append(_bump(sc, p, host))
+    parts = _domain_rest(sc, parts)
+    if not any(p.kind == GABLE for p in parts) or sum(p.domain.area for p in parts if p.kind != GABLE) > 0.4 * poly.area:
+        return None
+    F = _heights(sc, parts).max(0)
+    r = sc.z - F
+    free = np.ones(len(r), bool)
+    for b in bumps:
+        free &= ~shapely.contains_xy(b.pop('domain').buffer(0.3), sc.x, sc.y)
+    r = r[free & (F > -1e5)]
+    return parts, bumps, float(np.mean(np.abs(r) < 0.35)) if len(r) else 0.0
+
+
+def _one_ridge(sc, parts):
+    """Bodies one behind the other under the same ridge become one."""
+    parts = sorted(parts, key=lambda p: -(p.rect[1] - p.rect[0]) * (p.rect[3] - p.rect[2]))
+    i = 0
+    while i < len(parts):
+        p = parts[i]
+        for q in parts[i + 1:]:
+            if abs(p.th - q.th) > 1e-6 or p.axis != q.axis or p.kind != GABLE or q.kind != GABLE:
+                continue
+            k, m = 2 * p.axis, 2 - 2 * p.axis                    # along and across the ridge
+            mid = abs((p.rect[m] + p.rect[m + 1]) / 2 - (q.rect[m] + q.rect[m + 1]) / 2)
+            wide = abs((p.rect[m + 1] - p.rect[m]) - (q.rect[m + 1] - q.rect[m]))
+            gap = max(p.rect[k], q.rect[k]) - min(p.rect[k + 1], q.rect[k + 1])
+            if mid > 0.7 or wide > 1.6 or gap > 1.5 or abs(_ridge(p) - _ridge(q)) > 0.75:
+                continue
+            r = list(p.rect)
+            r[k], r[k + 1] = min(p.rect[k], q.rect[k]), max(p.rect[k + 1], q.rect[k + 1])
+            planes, closed = [*to_uv(p.planes, p.th)[:2]], set()
+            for g in (p, q):                                     # the hips at both ends stay, one in the middle of the new body goes
+                for h in to_uv(g.planes, g.th)[2:]:
+                    end = 0 if h[1 + g.axis] > 0 else 1
+                    if end not in closed and abs(g.rect[k + end] - r[k + end]) < 0.3:
+                        planes.append(h)
+                        closed.add(end)
+            p.rect, p.planes = tuple(r), to_xy(np.array(planes), p.th)
+            parts = [g for g in parts if g is not q]
+            break
+        else:
+            i += 1
+    return parts
+
+
+def _bump(sc, p, host):
+    """Swelling p on the roof `host`: the middle of its front, its width, how far the front stands back from the eave, and the height
+    of the reed above the slope: close to the eave (a gable over a door rises there) and at its highest."""
+    a, b, c, d = host.rect
+    pa, pb, pc, pd = p.rect
+    u, v = p.uv(sc.x, sc.y)
+    if host.axis == 0:
+        mid, wide, low = (pa + pb) / 2, pb - pa, (pc + pd) / 2 < (c + d) / 2
+        edge, front, along, deep = *((c, pc) if low else (d, pd)), u, v
+    else:
+        mid, wide, low = (pc + pd) / 2, pd - pc, (pa + pb) / 2 < (a + b) / 2
+        edge, front, along, deep = *((a, pa) if low else (b, pb)), v, u
+    back = (deep - edge) * (1 if low else -1)
+    r = sc.z - host.z(sc.x, sc.y)
+    core = np.abs(along - mid) < 0.5
+    at = core & (back > 0.38) & (back < 1.05)
+    all_ = core & (back > 0) & (back < 3.5)
+    q = (mid, edge) if host.axis == 0 else (edge, mid)
+    co, si = math.cos(p.th), math.sin(p.th)
+    return {'x': q[0] * co - q[1] * si, 'y': q[0] * si + q[1] * co, 'wide': float(wide), 'back': float(abs(front - edge)),
+            'low': float(np.median(r[at])) if at.any() else 0.0, 'high': float(np.percentile(r[all_], 90)) if all_.any() else 0.0, 'domain': p.domain}

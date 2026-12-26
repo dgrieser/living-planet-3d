@@ -29,6 +29,8 @@ PHOTOS = {
     'lorenzens': ('Fanø - Sønderho (10).jpg', 'Ragnar1904', 'CC-BY-SA-4.0'),
     'white_house': ('Fanø - Sønderho (13).jpg', 'Ragnar1904', 'CC-BY-SA-4.0'),
     'pink_house': ('Fanø - Sønderho (19).jpg', 'Ragnar1904', 'CC-BY-SA-4.0'),
+    'gable5': ('Fanø - Sønderho (5).jpg', 'Ragnar1904', 'CC-BY-SA-4.0'),
+    'barkvej5': ('Barkvej 5, Nordby.jpg', 'PHE77', 'CC-BY-SA-4.0'),
 }
 
 #: photo, corners of the outer edge of the frame (top left, top right, bottom right, bottom left; pixels at the width given)
@@ -121,7 +123,7 @@ def read(key, width):
 
 
 #: widths the corners were measured at
-WIDTH = {'badehotellet': 6000, 'navigationsskole': 2884, 'hovedgaden41': 3840, 'konsulen': 6000, 'blue_door': 2526, 'lorenzens': 3805, 'white_house': 3840, 'pink_house': 3840}
+WIDTH = {'badehotellet': 6000, 'navigationsskole': 2884, 'hovedgaden41': 3840, 'konsulen': 6000, 'blue_door': 2526, 'lorenzens': 3805, 'white_house': 3840, 'pink_house': 3840, 'gable5': 3642, 'barkvej5': 3840}
 
 
 def straighten(img, corners, w, h, margin=0.0):
@@ -233,75 +235,151 @@ def atlas(names, columns, rows, size, metres):
     }
 
 
-def cut(a, b, across):
-    """Mask (1 = take b) along the path on which two overlapping strips differ least; the strips run along the other axis."""
-    cost = ((a - b) ** 2).sum(axis=2)
-    if not across:
-        cost = cost.T
-    total = cost.copy()
-    for y in range(1, len(total)):
-        before = total[y - 1]
-        total[y] += np.minimum(before, np.minimum(np.pad(before[1:], (0, 1), constant_values=np.inf), np.pad(before[:-1], (1, 0), constant_values=np.inf)))
-    x = int(np.argmin(total[-1]))
-    mask = np.zeros_like(cost)
-    for y in range(len(total) - 1, -1, -1):
-        mask[y, :x] = 1
-        if y:
-            lo = max(x - 1, 0)
-            x = lo + int(np.argmin(total[y - 1][lo:x + 2]))
-    return mask if across else mask.T
+#: the lower part of a reed roof: photo, corners, width and height of the piece (m). The ends of the stalks point down.
+REED = ('barkvej5', [(1000, 905), (1905, 1010), (2035, 1362), (1005, 1318)], 3.15, 1.85)
 
 
-def seamless(img, size):
-    """Makes the size² picture in the upper left repeat: its first rows and columns continue what lies behind the last ones."""
-    for across in (True, False):
-        if not across:
-            img = img[:, :size]
-        over = (img.shape[1] if across else img.shape[0]) - size
-        near = img[:, :over] if across else img[:over]
-        far = img[:, size:size + over] if across else img[size:size + over]
-        mask = cv2.GaussianBlur(cut(near, far, across).astype(np.float32), (0, 0), 2)[..., None]
-        img = img.copy()
-        if across:
-            img[:, :over] = far * mask + near * (1 - mask)
-        else:
-            img[:over] = far * mask + near * (1 - mask)
-    return img[:size, :size]
+def scattered(source, size, cell, seed):
+    """
+    A repeating texture with the look of a picture without order in it: overlapping pieces from random places are added in a space
+    where the grey levels are normally distributed and scaled so that the contrast stays; then the levels of the picture come back
+    (Heitz and Neyret 2018).
+    """
+    rng = np.random.default_rng(seed)
+    order = np.sort(source.ravel())
+    quantile = (np.argsort(np.argsort(source.ravel(), kind='stable')) + 0.5) / source.size
+    levels = np.linspace(-4, 4, 4097)
+    share = np.cumsum(np.exp(-levels**2 / 2))
+    share /= share[-1]
+    normal = np.interp(quantile, share, levels).reshape(source.shape).astype(np.float32)
+    window = np.sin((np.arange(2 * cell) + 0.5) * np.pi / (2 * cell)) ** 2
+    window = np.outer(window, window).astype(np.float32)
+    out, power = np.zeros((2, size, size), np.float32)
+    for y in range(0, size, cell):
+        for x in range(0, size, cell):
+            v, u = rng.integers(0, source.shape[0] - 2 * cell), rng.integers(0, source.shape[1] - 2 * cell)
+            piece = normal[v:v + 2 * cell, u:u + 2 * cell]
+            if rng.random() < 0.5:
+                piece = piece[:, ::-1]
+            at = np.ix_(np.arange(y, y + 2 * cell) % size, np.arange(x, x + 2 * cell) % size)
+            out[at] += piece * window
+            power[at] += window**2
+    q = np.interp(out / np.sqrt(power), levels, share)
+    return np.interp(q, np.linspace(0, 1, len(order)), order).astype(np.float32)
 
 
-#: walls and roofs: photo, corners, width and height of the piece (m)
-SURFACES = {
-    # reed under moss, laid some decades ago
-    'thatch_moss': ('white_house', [(2700, 715), (3835, 690), (3835, 1470), (2700, 1468)], 4.3),
-    'thatch_grey': ('pink_house', [(2860, 640), (3838, 650), (3838, 1428), (2905, 1415)], 4.0),
-}
+def reed(size, moss):
+    """Weathered reed; moss: how much of it is covered by cushions of moss."""
+    from materials import ao_from_height, blur, normals_from_height, noise, smoothstep
+    key, corners, w, h = REED
+    tile = 3.0
+    k = size / tile
+    luma = straighten(read(key, WIDTH[key]), corners, round(w * k), round(h * k)) @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    # shade and stripes wider than a few stalks are not part of the texture
+    luma = luma / np.maximum(cv2.GaussianBlur(luma, (0, 0), 0.09 * k), 1e-3)
+    luma = scattered(luma, size, size // 8, 3 if moss else 4)
+    # bare stalks are silver, those that stay wet are brown
+    wet = smoothstep(-0.6, 1.4, noise(71, 0.3, size, octaves=4) + 0.4 * noise(72, 0.03, size))[..., None]
+    c = (np.array([0.200, 0.184, 0.158], np.float32) * (1 - wet) + np.array([0.128, 0.104, 0.078], np.float32) * wet) * luma[..., None]
+    height = np.clip(blur(luma, 1.2), 0.3, 1.9)
+    if moss:
+        cushion = noise(73, 0.16, size, octaves=5) + 0.35 * noise(74, 0.02, size)
+        grown = smoothstep(1.55 - moss, 2.5 - moss, cushion) * 0.85
+        green = np.array([0.082, 0.080, 0.036], np.float32) * (1 + 0.15 * noise(75, 0.05, size))[..., None] * (0.45 + 0.55 * luma[..., None])
+        c = c * (1 - grown[..., None]) + np.clip(green, 0.004, 1) * grown[..., None]
+        height = height * (1 - 0.5 * grown) + grown * (0.8 + 0.12 * noise(76, 0.012, size))
+    height = (height - height.min()) / np.ptp(height)
+    relief = 0.012
+    return {
+        'tile': tile, 'colour': np.clip(c, 0, 1), 'height': height, 'relief': relief, 'normal': normals_from_height(height * relief, tile),
+        'ao': ao_from_height(height * relief, tile), 'rough': np.full_like(height, 0.95) + 0.03 * noise(77, 0.05, size), 'assets': [], 'fit': [0],
+        'detail': 2, 'sources': [credit(key)],
+    }
 
 
-def surface(name, size, relief, over=0.16):
-    """A repeating piece of a photographed surface as material of the pipeline."""
-    from materials import ao_from_height, blur, normals_from_height, noise
-    key, corners, metres = SURFACES[name]
-    whole = round(size * (1 + over))
-    c = seamless(straighten(read(key, WIDTH[key]), corners, whole, whole), size)
-    luma = c @ np.array([0.3, 0.59, 0.11], np.float32)
-    # broad stripes of another hue or tone would repeat on every roof: they fade to the mean, single stalks and moss keep their own
-    hue = c / np.maximum(luma, 1e-3)[..., None]
-    broad = np.dstack([blur(hue[..., i], size * 0.03) for i in range(3)])
-    mean = np.array([1.08, 1.0, 0.72], np.float32) if 'moss' in name else np.array([1.1, 0.99, 0.8], np.float32)
-    mean /= mean @ np.array([0.3, 0.59, 0.11], np.float32)
-    hue = np.clip(hue / broad, 0.6, 1.5) * (mean * 0.85 + broad * 0.15)
-    level = blur(luma, size * 0.07)
-    luma *= (luma.mean() / np.maximum(level, 1e-3)) ** 0.6
-    c = np.clip(hue * luma[..., None], 0, 1)
-    tile = metres / (1 + over)
-    # what is bright stands out: stalks and cushions of moss catch the light
-    h = luma / np.maximum(blur(luma, size * 0.02), 1e-3)
-    h = np.clip(blur(h, 0.8), 0.3, 1.9)
+#: level lines of the wall of a captain's house, seven courses apart (photo gable5)
+WALL = [(2050, 2016), (2745, 1948), (2745, 2388), (2050, 2392)]
+#: the straightened wall: pixels per course and per stretcher, size and where the lines above lie in it
+COURSE, STRETCHER = 100, 350
+WALL_SIZE = (2790, 1080)
+WALL_AT = (900, 300)
+
+
+def bricks():
+    """Single bricks of the photographed wall with half of the joint around them → (stretchers, headers)."""
+    x, y = WALL_AT
+    w = 4.32 * STRETCHER
+    M = cv2.getPerspectiveTransform(np.float32(WALL), np.float32([(x, y), (x + w, y), (x + w, y + 700), (x, y + 700)]))
+    wall = cv2.warpPerspective(read('gable5', WIDTH['gable5']), M, WALL_SIZE, flags=cv2.INTER_CUBIC)
+    lum = wall @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    grey = wall.min(axis=2) / np.maximum(wall.max(axis=2), 1e-3)
+    found = ([], [])
+    for row in range(3, 10):
+        line = slice(row * COURSE + 28, (row + 1) * COURSE - 28)
+        profile = np.convolve((np.clip(lum[line], 0, 0.6) * grey[line]).mean(axis=0), np.ones(9) / 9, 'same')
+        near = np.array([profile[max(0, i - 55):i + 56].max() for i in range(len(profile))])
+        joints = np.flatnonzero((profile == near) & (profile > np.median(profile) * 1.7))
+        for a, b in zip(joints[:-1], joints[1:]):
+            piece = wall[row * COURSE:(row + 1) * COURSE, a:b]
+            kind = 0 if 290 < b - a < 385 else 1 if 140 < b - a < 205 else None
+            inner = piece[25:-25, 20:-20].mean(axis=(0, 1)) if kind is not None else None
+            # neither repaired with mortar nor painted over
+            if kind is None or (row == 9 and a < 430) or inner[0] < 1.35 * inner[1] or inner.mean() > 0.3 or inner[2] > 0.62 * inner[0]:
+                continue
+            found[kind].append(piece)
+    return found
+
+
+def brickwork(size, courses=28, stretchers=8, seed=5):
+    """A wall laid from the photographed bricks in the bond of the island: a course of stretchers, a course of headers."""
+    rng = np.random.default_rng(seed)
+    kinds = bricks()
+    big = size * 2
+    out = np.zeros((big, big, 3), np.float32)
+    weight = np.zeros((big, big, 1), np.float32)
+    soft = 5
+    for row in range(courses):
+        y0, y1 = (round(k * big / courses) for k in (row, row + 1))
+        header = row % 2
+        n = stretchers * (2 if header else 1)
+        pieces = kinds[header]
+        order = np.concatenate([rng.permutation(len(pieces)) for _ in range(n // len(pieces) + 1)])[:n]
+        # every other course of stretchers moves by half a brick
+        shift = 0.25 / stretchers if header else 0.5 / stretchers * (row // 2 % 2)
+        wander = rng.normal(0, 0.025 / stretchers, n)
+        edges = [round((k / n + shift + wander[k % n]) * big) for k in range(n)]
+        edges.append(edges[0] + big)
+        for k in range(n):
+            a, b = edges[k], edges[k + 1]
+            w, h = b - a + 2 * soft, y1 - y0 + 2 * soft
+            piece = pieces[order[k]]
+            if rng.random() < 0.5:
+                piece = piece[:, ::-1]
+            piece = cv2.resize(piece, (w, h), interpolation=cv2.INTER_AREA) * (1 + 0.10 * rng.standard_normal())
+            ramp = lambda m: np.minimum(np.minimum(np.arange(m) + 0.5, m - np.arange(m) - 0.5) / (2 * soft), 1)
+            mask = np.outer(ramp(h), ramp(w))[..., None].astype(np.float32)
+            ys = np.arange(y0 - soft, y1 + soft) % big
+            xs = np.arange(a - soft, b + soft) % big
+            out[np.ix_(ys, xs)] += piece * mask
+            weight[np.ix_(ys, xs)] += mask
+    return cv2.resize(out / np.maximum(weight, 1e-4), (size, size), interpolation=cv2.INTER_AREA)
+
+
+def brick_wall(size):
+    """The laid wall as material of the pipeline; the bricks stand a little in front of the joints."""
+    from materials import ao_from_height, blur, normals_from_height, noise, smoothstep
+    c = np.clip(brickwork(size), 0, 1)
+    tile = 1.92
+    luma = c @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    red = (c[..., 0] - c[..., 2]) / np.maximum(c[..., 0], 1e-3)
+    brick = blur(smoothstep(0.42, 0.62, red), 0.9)
+    fine = luma / np.maximum(blur(luma, 5), 1e-3) - 1
+    h = brick + np.clip(fine, -0.6, 0.6) * 0.35 * brick + 0.05 * noise(61, 0.02, size)
     h = (h - h.min()) / np.ptp(h)
+    relief = 0.007
     return {
         'tile': tile, 'colour': c, 'height': h, 'relief': relief, 'normal': normals_from_height(h * relief, tile), 'ao': ao_from_height(h * relief, tile),
-        'rough': np.full_like(h, 0.95) + 0.03 * noise(77, 0.05, size), 'assets': [], 'fit': [0], 'detail': 2,
-        'sources': [credit(key)],
+        'rough': np.clip(0.9 - 0.08 * brick + 0.03 * noise(62, 0.05, size), 0.6, 1), 'assets': [], 'fit': [0], 'detail': 2, 'sources': [credit('gable5')],
     }
 
 

@@ -20,7 +20,7 @@ def srgb8(c):
 
 def write_chunks(area, records) -> dict:
     """records: {o: (E, N), lo, hi, eave, ridge, style, function, year, floors, wallMat, wallColor (linear), roofMat, seed, flags, name,
-    chimneys (optional): [(e, n relative to o, H of the top)], surfaces: [{kind, color (linear) or None, rings: [(n, 3) E, N relative to o, H absolute]}]}"""
+    chimneys (optional): [(e, n relative to o, H of the top)], bumps (optional): [(e, n at the eave, width, front behind the eave, height above the slope at the eave, at most)], surfaces: [{kind, color (linear) or None, rings: [(n, 3) E, N relative to o, H absolute]}]}"""
     frame = Frame(area)
     chunks = {}
     for r in records:
@@ -34,7 +34,7 @@ def write_chunks(area, records) -> dict:
     total = {'buildings': 0, 'surfaces': 0, 'bytes': 0, 'chunks': len(chunks)}
     for (cx, cz), items in chunks.items():
         names, B, S, R, V = [], {k: [] for k in ('bx', 'bz', 'by', 'bGroundMax', 'bEave', 'bRidge', 'bName', 'bFirstSurf', 'bSurfCount', *COLUMNS)}, [], [], []
-        wall_color, chimneys, nv, nr = [], [], 0, 0
+        wall_color, chimneys, bumps, nv, nr = [], [], [], 0, 0
         for r, x, y, z in items:
             first = len(S)
             for s in r['surfaces']:
@@ -68,6 +68,9 @@ def write_chunks(area, records) -> dict:
             for e, n, top in r.get('chimneys', ()):                     # measured ones, relative to the building's origin
                 a = np.array(frame.from_utm(r['o'][0] + e, r['o'][1] + n, top)) - [x, y, z]
                 chimneys.append((len(B['bx']) - 1, *a))
+            for e, n, *size in r.get('bumps', ()):                 # dormers in the reed
+                a = np.array(frame.from_utm(r['o'][0] + e, r['o'][1] + n, r['lo'])) - [x, y, z]
+                bumps.append((len(B['bx']) - 1, a[0], a[2], *size))
         types = {'bName': 'int16', 'bFirstSurf': 'uint32', 'bSurfCount': 'uint16', **COLUMNS}
         sec = {k: np.array(v, types.get(k, 'float32')) for k, v in B.items()}
         sec['bWallColor'] = np.array(wall_color, np.uint8).ravel()
@@ -80,6 +83,9 @@ def write_chunks(area, records) -> dict:
         if chimneys:
             sec['cOwner'] = np.array([c[0] for c in chimneys], np.uint32)
             sec['cTop'] = np.array([c[1:] for c in chimneys], np.float32).ravel()
+        if bumps:
+            sec['dOwner'] = np.array([d[0] for d in bumps], np.uint32)
+            sec['dAt'] = np.array([d[1:] for d in bumps], np.float32).ravel()
         v = np.concatenate(V)
         if np.abs(v).max() > 32767:
             raise SystemExit('building larger than 655 m')

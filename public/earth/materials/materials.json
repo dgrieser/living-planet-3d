@@ -1,6 +1,6 @@
 {
  "version": 1,
- "created": "2026-12-25",
+ "created": "2026-12-26",
  "licence": "CC0-1.0",
  "packing": {
   "a": "RGB = albedo (sRGB), A = height: h = (A − 0.06) / 0.94, × relief = metres",
@@ -984,60 +984,60 @@
     "brick_old": {
      "a": "facade/brick_old_a.webp",
      "n": "facade/brick_old_n.webp",
-     "tile": 1.4,
-     "relief": 0.0082,
+     "tile": 1.92,
+     "relief": 0.0056,
      "albedo": [
-      0.2854,
-      0.1477,
-      0.1006
+      0.2556,
+      0.1403,
+      0.0996
      ],
-     "roughness": 0.858,
+     "roughness": 0.836,
      "source": [
       {
-       "asset": "red_brick",
-       "provider": "Poly Haven",
-       "url": "https://polyhaven.com/a/red_brick",
-       "licence": "CC0-1.0"
+       "asset": "Fanø - Sønderho (5).jpg",
+       "provider": "Ragnar1904, Wikimedia Commons",
+       "licence": "CC-BY-SA-4.0",
+       "url": "https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%285%29.jpg"
       }
      ]
     },
     "thatch_moss": {
      "a": "facade/thatch_moss_a.webp",
      "n": "facade/thatch_moss_n.webp",
-     "tile": 3.707,
-     "relief": 0.03,
+     "tile": 3.0,
+     "relief": 0.0105,
      "albedo": [
-      0.1357,
-      0.108,
-      0.066
+      0.1153,
+      0.1039,
+      0.0725
      ],
      "roughness": 0.95,
      "source": [
       {
-       "asset": "Fanø - Sønderho (13).jpg",
-       "provider": "Ragnar1904, Wikimedia Commons",
+       "asset": "Barkvej 5, Nordby.jpg",
+       "provider": "PHE77, Wikimedia Commons",
        "licence": "CC-BY-SA-4.0",
-       "url": "https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2813%29.jpg"
+       "url": "https://commons.wikimedia.org/wiki/File:Barkvej_5%2C_Nordby.jpg"
       }
      ]
     },
     "thatch_grey": {
      "a": "facade/thatch_grey_a.webp",
      "n": "facade/thatch_grey_n.webp",
-     "tile": 3.448,
-     "relief": 0.03,
+     "tile": 3.0,
+     "relief": 0.012,
      "albedo": [
-      0.1505,
-      0.1383,
-      0.1115
+      0.1373,
+      0.125,
+      0.1044
      ],
      "roughness": 0.95,
      "source": [
       {
-       "asset": "Fanø - Sønderho (19).jpg",
-       "provider": "Ragnar1904, Wikimedia Commons",
+       "asset": "Barkvej 5, Nordby.jpg",
+       "provider": "PHE77, Wikimedia Commons",
        "licence": "CC-BY-SA-4.0",
-       "url": "https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2819%29.jpg"
+       "url": "https://commons.wikimedia.org/wiki/File:Barkvej_5%2C_Nordby.jpg"
       }
      ]
     },

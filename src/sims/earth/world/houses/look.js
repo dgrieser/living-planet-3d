@@ -1,4 +1,5 @@
 /** The character of a building: what its walls, windows, doors and roof look like, drawn from its register data and its seed. */
+import { captainLook } from './captains.js';
 import { FACE_FLAG } from './format.js';
 import { STYLE } from './parse.js';
 
@@ -46,8 +47,11 @@ function paintOf(c, rnd) {
 
 const WALLS = ['plaster_rough', 'brick_red', 'brick_yellow', 'plaster_smooth', 'wood_planks', 'concrete_panel', 'metal_corrugated', 'stone_wall', 'plaster_smooth', 'brick_white'];
 
-/** @param {object} [known] what is known about this very house (known.js) */
-export function lookOf(b, rnd, fanoe, known = null) {
+/**
+ * @param {object} [known] what is known about this very house (known.js)
+ * @param {number} north local z of the house
+ */
+export function lookOf(b, rnd, fanoe, known = null, north = 0) {
   const main = b.roofs.reduce((best, r) => (r.area > (best?.area ?? 0) ? r : best), null);
   const pitch = main ? (Math.acos(Math.min(1, main.n[1])) * 180) / Math.PI : 0;
   const year = guessYear(b, rnd, pitch);
@@ -64,39 +68,42 @@ export function lookOf(b, rnd, fanoe, known = null) {
   if (!brick && layer.startsWith('plaster')) tint = paintOf(tint, rnd);
   // weathered wood is brownish; light tones are paint and stay as they are
   else if (layer === 'wood_planks' && luma(tint) < 150 && tint[2] > tint[0] * 0.9) tint = [luma(tint) * 1.16, luma(tint) * 0.96, luma(tint) * 0.8];
-  // the register says brick, but many of the captains' houses are whitewashed or painted; the bare ones are weathered and uneven
-  if (fanoe && brick && (s === STYLE.skipper || (house && old))) {
-    const paint = pick(rnd, [['bare', 11], ['white', 6], ['red', 2], ['pink', 0.5], ['ochre', 0.7]]);
+  // the register says brick, but many of the old houses are whitewashed or painted; the bare ones are weathered and uneven
+  const captain = fanoe && s === STYLE.skipper ? captainLook(b, rnd, pick, north, known?.captain) : null;
+  if (captain) ({ layer, tint, brick } = captain);
+  else if (fanoe && brick && house && old) {
+    const paint = pick(rnd, [['bare', 11], ['white', 5.5], ['red', 1.4], ['pink', 0.6], ['ochre', 1.5]]);
     if (paint === 'white') {
       layer = 'brick_white';
       tint = [226, 224, 217];
     } else if (paint !== 'bare') {
       brick = false;
       layer = 'plaster_rough';
-      tint = { red: [82, 37, 31], pink: [176, 100, 90], ochre: [190, 152, 92] }[paint];
+      tint = { red: [132, 78, 68], pink: [190, 126, 116], ochre: [212, 182, 126] }[paint];
     } else {
       const l = luma(tint);
       tint = scale(mix([l * 1.32, l * 0.9, l * 0.78], tint, 0.45), 0.86 + rnd() * 0.24);
       if (layer === 'brick_red' && rnd() < 0.65) layer = 'brick_old';
     }
   }
-  if (known) {
+  if (known?.layer) {
     ({ layer, tint } = known);
     brick = layer.startsWith('brick');
   }
   let flags = 0;
-  const timbered = b.wallMat === 3 || s === STYLE.timber || (!fanoe && !brick && (s === STYLE.oldTown || s === STYLE.farm) && rnd() < 0.09);
+  const timbered = !captain && (b.wallMat === 3 || s === STYLE.timber || (!fanoe && !brick && (s === STYLE.oldTown || s === STYLE.farm) && rnd() < 0.09));
   let tint2;
   if (timbered) {
     flags |= FACE_FLAG.timber;
-    if (rnd() < 0.28) {
+    if (known?.layer) ({ layer, tint } = known);
+    else if (rnd() < 0.28) {
       layer = 'brick_red';
       tint = [128, 74, 56];
     } else {
       layer = 'plaster_smooth';
       tint = mix(tint, [236, 232, 220], 0.75);
     }
-    tint2 = pick(rnd, [[[38, 29, 24], 3], [[58, 40, 28], 2], [[30, 28, 27], 3], [[62, 40, 30], 1]]);
+    tint2 = known?.timber ?? pick(rnd, [[[38, 29, 24], 3], [[58, 40, 28], 2], [[30, 28, 27], 3], [[62, 40, 30], 1]]);
   } else if (brick) tint2 = rnd() < 0.5 ? scale(tint, 0.62) : [118, 114, 108];
   else tint2 = pick(rnd, [[[128, 124, 118], 5], [scale(tint, 0.6), 2], [[150, 141, 128], 2]]);
   if (s === STYLE.oldTown && !timbered) {
@@ -105,10 +112,11 @@ export function lookOf(b, rnd, fanoe, known = null) {
     tint2 = mix(tint, luma(tint) > 170 ? [150, 143, 132] : [232, 228, 218], 0.75);
   }
   if (known?.belt) {
-    flags = FACE_FLAG.belt;
+    flags = FACE_FLAG.belt | (known.flags ?? 0);
     tint2 = known.belt;
   }
-  if (s === STYLE.skipper) tint2 = [58, 54, 50];
+  // the foot of the wall is tarred
+  if (captain) tint2 = [46, 44, 42];
   if (s === STYLE.summer) tint2 = [70, 66, 62];
 
   // the upper part of the gables in boards or slates, a habit of the region
@@ -116,6 +124,8 @@ export function lookOf(b, rnd, fanoe, known = null) {
   if (!fanoe && !timbered && house && pitch > 25 && rnd() < 0.22) {
     gable = rnd() < 0.4 ? { layer: 'slate', tint: [70, 74, 80] } : { layer: 'wood_planks', tint: pick(rnd, [[[84, 55, 37], 3], [[226, 224, 216], 3], [[112, 78, 52], 2]]) };
   }
+
+  if (captain) ({ gable, flags } = captain);
 
   // --- windows
   const w = { type: 'window', frame: FRAME.white, sashes: 1, top: false, muntins: 0, shutter: false, lintel: LINTEL.none, width: 1.3, height: 1.3, sill: 0.9, bay: 3, margin: 0.9, storey: 2.75, ground: 0, vary: 0, curtains: 1 };
@@ -155,11 +165,11 @@ export function lookOf(b, rnd, fanoe, known = null) {
   } else if (s === STYLE.church) {
     Object.assign(w, { type: 'church', width: 1.3, height: 4, sill: 2, bay: 4, storey: 8, frame: FRAME.grey, curtains: 0, lintel: LINTEL.stone });
   } else if (s === STYLE.skipper) {
-    Object.assign(w, { sashes: 2, muntins: rnd() < 0.6 ? 2 : 1, width: 1.02, height: 1.12 + rnd() * 0.12, sill: 0.72, bay: 2.15, margin: 0.55, storey: 2.35, lintel: soldier });
-    // bare brick often has white surrounds, painted walls have none; frames in the colour of the door
-    if (brick && layer !== 'brick_white') w.lintel = rnd() < 0.5 ? LINTEL.stone : soldier;
-    else w.lintel = LINTEL.none;
-    if (rnd() < 0.3) w.frame = pick(rnd, [[FRAME.green, 1], [FRAME.blue, 1]]);
+    Object.assign(w, { sashes: 2, muntins: rnd() < 0.85 ? 2 : 1, width: 0.98 + rnd() * 0.1, height: 1.12 + rnd() * 0.12, sill: 0.72, bay: 1.85 + rnd() * 0.4, margin: 0.5, storey: 2.35, lintel: soldier });
+    // frames in the colour of the door
+    if (layer === 'brick_white' || !brick || flags & FACE_FLAG.jambs) w.lintel = LINTEL.none;
+    if (rnd() < 0.12) w.frame = pick(rnd, [[FRAME.green, 1], [FRAME.blue, 1]]);
+    if (known?.captain) w.frame = captain.frame ?? FRAME.white;
     base = 0.2;
   } else if (s === STYLE.summer) {
     Object.assign(w, { width: 1.3, height: 1.2, sill: 0.85, bay: 2.8, vary: 1.2, storey: 2.35, frame: pick(rnd, [[FRAME.white, 5], [FRAME.anthracite, 2], [FRAME.brown, 2]]), curtains: 0.7 });
@@ -198,7 +208,8 @@ export function lookOf(b, rnd, fanoe, known = null) {
   const doors = fanoe ? [[0, 3], [3, 4], [4, 3], [5, 1.4], [7, 1.5], [1, 1]] : [[0, 4], [1, 2.4], [2, 2], [3, 0.8], [5, 0.5], [7, 1.8], [6, 1]];
   return {
     shops: known?.shops !== false, year, pitch, main, brick, old, house, timbered, fanoe, layer, tint, tint2, flags, gable, window: w, base, roof,
-    door: pick(rnd, doors), doorKind: old || rnd() < (fanoe ? 0.7 : 0.3) ? 1 : 0, garage: pick(rnd, [[0, 7], [6, 1.5], [2, 1.2], [1, 1.6], [7, 1]]), wood: pick(rnd, [[3, 3], [1, 3], [7, 2], [5, 1.4]]),
+    ends: captain?.ends ?? null, trim: captain?.trim ?? known?.trim ?? null, stack: captain?.stack ?? null,
+    door: captain?.door ?? known?.door ?? pick(rnd, doors), doorKind: old || rnd() < (fanoe ? 0.7 : 0.3) ? 1 : 0, garage: pick(rnd, [[0, 7], [6, 1.5], [2, 1.2], [1, 1.6], [7, 1]]), wood: pick(rnd, [[3, 3], [1, 3], [7, 2], [5, 1.4]]),
     plinth: s === STYLE.garage || s === STYLE.hall || s === STYLE.summer || s === STYLE.barn ? 0.1 : base * 0.9,
     chimney: known?.chimney !== false && !b.chimneys && (b.flags & 8) !== 0 && pitch > 12,
   };
@@ -227,10 +238,10 @@ export function roofLook(b, face) {
   if (red > 1.5) tint[2] = Math.min(tint[2], tint[1] * 0.7);
   // burnt clay is orange, not crimson
   if (red > 1.9) tint[1] = Math.max(tint[1], tint[0] * 0.43);
-  // reed weathers to a warm grey-brown; the photos show it in the bluish light of the sky
+  // reed weathers to a grey-brown, the older the darker; the photos show it in the bluish light of the sky
   if (layer === 'thatch') {
-    const k = Math.min(1.15, 104 / l);
-    return { layer, scan: b.seed % 5 < 3 ? 'thatch_moss' : 'thatch_grey', tint: mix(tint, [l * 1.07, l * 0.97, l * 0.83], 0.7).map((v) => v * k) };
+    const k = Math.min(1, (66 + (b.seed % 7) * 4) / l);
+    return { layer, scan: b.seed % 5 < 3 ? 'thatch_moss' : 'thatch_grey', tint: mix(tint, [l * 1.06, l * 0.98, l * 0.86], 0.8).map((v) => v * k) };
   }
   // the photo mixes the tiles with the shadows between them and with the haze: at arm's length clay is far more orange
   if (layer === 'roof_tiles' && red >= 1.28) {

@@ -23,7 +23,8 @@ export const OPENING = Object.freeze({
 /** Units of the bytes of a cell (m). */
 export const UNIT = Object.freeze({ halfWidth: 0.02, height: 0.025, shift: 0.02, sill: 0.02 });
 
-export const FACE_FLAG = Object.freeze({ timber: 1, quoins: 2, belt: 4 });
+/** jambs: the sides and the lintel of the openings are painted white; stripes: every other brick of the lintel is left dark */
+export const FACE_FLAG = Object.freeze({ timber: 1, quoins: 2, belt: 4, jambs: 8, stripes: 16 });
 
 /** Paint of frames and doors, sRGB. */
 export const FRAMES = ['#e9e9e4', '#5b3a24', '#33373a', '#2f5a3c', '#2d4f77', '#8c2f26', '#9a9d9c', '#ded6bd'];

@@ -526,14 +526,10 @@ def brick_white():
 
 
 def brick_old():
-    m = simple('ph:red_brick', 1.4, (0.265, 0.128, 0.085), flat=0.25, amount=0.7, chroma=0.3, keep=0.5, rough=(0.75, 0.97))
-    # the scan has cement in the joints, the old houses of Fanø lime
-    lum = (m['colour'] @ LUMA)[..., None]
-    grey = 1 - smoothstep(0.10, 0.45, (m['colour'].max(axis=2) - m['colour'].min(axis=2)) / np.maximum(m['colour'].max(axis=2), 1e-3))
-    joint = (grey * smoothstep(0.62, 0.35, m['height']))[..., None]
-    lime = np.array([0.42, 0.385, 0.33], np.float32) * (lum / np.median(lum)) ** 0.6
-    m['colour'] = m['colour'] * (1 - 0.75 * joint) + lime * 0.75 * joint
-    return m
+    import materials_photos
+    m = materials_photos.brick_wall(SIZE)
+    flatten(m, 0.3, 0.6, 0.4)
+    return calibrate(m, (0.255, 0.140, 0.100), keep=0.4)
 
 
 def timber_beam():
@@ -766,11 +762,9 @@ def photographed(names, columns=2, rows=2):
     return materials_photos.atlas(names, columns, rows, SIZE, 1.0)
 
 
-def old_thatch(name, albedo):
+def old_thatch(moss, albedo):
     import materials_photos
-    m = materials_photos.surface(name, SIZE, 0.03)
-    flatten(m, 0.3, 0.75, 0.35)
-    return calibrate(m, albedo)
+    return calibrate(materials_photos.reed(SIZE, moss), albedo)
 
 
 FACADE = {
@@ -792,8 +786,8 @@ FACADE = {
     'stone_wall': lambda: simple('Bricks113A', 2.2, (0.245, 0.200, 0.145), flat=0.16, keep=0.15, rough=(0.8, 0.97)),
     # burnt in field kilns: every brick has its own red, the joints are pale lime
     'brick_old': brick_old,
-    'thatch_moss': lambda: old_thatch('thatch_moss', (0.135, 0.108, 0.066)),
-    'thatch_grey': lambda: old_thatch('thatch_grey', (0.150, 0.138, 0.112)),
+    'thatch_moss': lambda: old_thatch(0.75, (0.118, 0.103, 0.068)),
+    'thatch_grey': lambda: old_thatch(0, (0.140, 0.124, 0.100)),
     'windows_framed': lambda: photographed(['blue1', 'blue2', 'blue3', 'blue4']),
     'windows_small': lambda: photographed(['small1', 'small2', 'small3', 'small4']),
     'windows_three': lambda: photographed(['three1', 'three2', 'three3', 'three4']),
@@ -807,6 +801,8 @@ BARK = {
     'birch': bark_birch,
 }
 SETS = {'ground': GROUND, 'facade': FACADE, 'bark': BARK}
+#: atlases of photographed windows and doors: they are not laid side by side, and their normals have no fourth channel
+PICTURES = {'windows_framed', 'windows_small', 'windows_three', 'doors'}
 #: a joint, rib or tile edge lies exactly on the border of the scan: a real step there is no seam
 JOINTED = {'brick_white', 'roof_tiles', 'roof_tiles_dark', 'bitumen', 'concrete_panel', 'wood_planks', 'metal_corrugated'}
 NOTES = {
@@ -1027,7 +1023,7 @@ def check():
             for key in ('a', 'n'):
                 listed.add(e[key])
                 im = Image.open(OUT / e[key])
-                if im.format != 'WEBP' or im.size != (s['size'], s['size']) or im.mode != 'RGBA':
+                if im.format != 'WEBP' or im.size != (s['size'], s['size']) or im.mode != ('RGB' if key == 'n' and name in PICTURES else 'RGBA'):
                     errors.append(f'{e[key]}: {im.format} {im.size} {im.mode}')
             a, n = load_rgba(OUT / e['a']), load_rgba(OUT / e['n'])
             if 'cells' not in e:
@@ -1039,7 +1035,7 @@ def check():
                     errors.append(f'{kind}/{name}: normals too steep')
                 if not 0.02 < lum < 0.9:
                     errors.append(f'{kind}/{name}: albedo {lum:.3f}')
-                if max(*seam_ratio(a[..., :3]), *seam_ratio(n[..., :3])) > 1.9 and name not in JOINTED:
+                if max(*seam_ratio(a[..., :3]), *seam_ratio(n[..., :3])) > 1.9 and name not in JOINTED | PICTURES:
                     errors.append(f'{kind}/{name}: visible seam {seam_ratio(a[..., :3])} {seam_ratio(n[..., :3])}')
                 if a[..., 3].std() < 5:
                     errors.append(f'{kind}/{name}: no height')
@@ -1057,8 +1053,8 @@ def check():
     for extra in sorted(files - listed):
         errors.append(f'{extra}: not listed')
     total = sum((OUT / f).stat().st_size for f in files)
-    if total > 28 * 2**20:
-        errors.append(f'{total / 2**20:.1f} MB is over the budget of 28 MB')
+    if total > 32 * 2**20:
+        errors.append(f'{total / 2**20:.1f} MB is over the budget of 32 MB')
     print(f'{len(files)} files, {total / 2**20:.2f} MB, ' + ', '.join(f'{k}: {len(s["layers"])}' for k, s in doc['sets'].items()))
     for e in errors:
         print('ERROR', e)

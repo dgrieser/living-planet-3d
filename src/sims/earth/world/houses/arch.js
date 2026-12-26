@@ -1,7 +1,7 @@
 /**
  * The entrance of the old thatched houses of Fanø: over the door a round gable with a hatch to the loft rises through the eave, and
- * the reed runs over it in one swelling line. The survey has at most an angular dormer there. `planArch` chooses the place, takes the
- * openings behind it and such a dormer away and cuts the overhanging eave; `buildArch` makes the shapes that close the house again and are seen from anywhere,
+ * the reed runs over it in one swelling line. The laser scan shows where (`b.bumps`); a house without one gets it at the door.
+ * `planArches` takes the openings behind it away and cuts the overhanging eave; `buildArch` makes the shapes that close the house again and are seen from anywhere,
  * `fitArch` what is added near by: panels, frames, hinges, the step.
  *
  * Coordinates: x along the wall from the middle of the door, y above the base of the house, s from the wall into the house (m).
@@ -10,6 +10,7 @@ import { DOORS, FINISH, OPENING } from './format.js';
 import { STYLE, randomOf } from './parse.js';
 import { roofLook } from './look.js';
 import { roofAt } from './roofs.js';
+import { overDoor } from './kvist.js';
 import { add, box, distance, dot, sub, triangulate, unit } from './mesh.js';
 
 const HALF = 1.22; // of the round gable
@@ -53,11 +54,23 @@ function eaveDormers(b, wall, main, height, slope) {
   }).filter(Boolean);
 }
 
-/** @returns {object | null} the arch, kept as `b.arch` */
-export function planArch(b, look, footprints) {
-  if (!look.fanoe || b.roofMat !== 4 || !b.soffits.length || !(b.style in SHARE)) return null;
+/** @returns {object[]} the round gables of a house, kept as `b.arches` */
+export function planArches(b, look, footprints) {
+  if (!look.fanoe || b.roofMat !== 4 || !b.soffits.length || !(b.style in SHARE)) return [];
+  const list = [];
+  const measured = b.bumps.filter(overDoor).sort((p, q) => q.high - p.high);
+  // dormers but no gable: then there is none
+  for (const bump of measured.length || b.bumps.length ? measured : [null]) {
+    const arch = planArch(b, look, footprints, bump, list);
+    if (arch) list.push(arch);
+  }
+  return list;
+}
+
+/** @param {object | null} bump the measured place  @param {object[]} others gables of this house planned before */
+function planArch(b, look, footprints, bump, others) {
   const rnd = randomOf(b.seed * 53 + b.id * 3 + 1);
-  if (rnd() > SHARE[b.style] * (look.year < 1900 || b.style === STYLE.skipper ? 1 : 0.45)) return null;
+  if (rnd() > SHARE[b.style] * (look.year < 1900 || b.style === STYLE.skipper ? 1 : 0.45) && !bump) return null;
   // a long wall below an eave: the front if it is one
   const places = b.walls.filter((w) => !w.party && w.bottom <= 0 && w.width > 5.2 && w.grid).map((wall) => {
     const m = wall.point(wall.width / 2, 0);
@@ -77,6 +90,8 @@ export function planArch(b, look, footprints) {
     const floor = clamp(look.floor, 0.05, 0.6);
     const middle = grid.openings.find((o) => o.type === OPENING.door)?.x ?? grid.u0 + (Math.floor(grid.bays / 2) + 0.5) * grid.bw;
     if (wall.width < SWELL * 2 + 0.3) continue;
+    const seen = bump && sub([bump.x, 0, bump.z], wall.point(0, 0));
+    if (seen && (Math.abs(dot(seen, wall.n)) > 1.2 || dot(seen, along) < SWELL * 0.6 || dot(seen, along) > wall.width - SWELL * 0.6)) continue;
     // in place of a narrow dormer near the door, else at the door, or as near to it as the outline of the roof allows
     // (another dormer may stand beside the gable, where the swelling runs out)
     const plain = (x) => [-SWELL, -HALF - 0.1, 0, HALF + 0.1, SWELL].every((d) => [0.25, 1.1, 2].every((s) => {
@@ -86,10 +101,11 @@ export function planArch(b, look, footprints) {
     }));
     const within = (x) => x >= SWELL + 0.15 && x <= wall.width - SWELL - 0.15;
     const centre = (d) => (d.from + d.to) / 2;
-    const old = eaveDormers(b, wall, roof, height, slope).filter((d) => within(centre(d)) && Math.abs(centre(d) - middle) < 4)
+    const old = bump ? null : eaveDormers(b, wall, roof, height, slope).filter((d) => within(centre(d)) && Math.abs(centre(d) - middle) < 4)
       .sort((p, q) => Math.abs(centre(p) - middle) - Math.abs(centre(q) - middle))[0] ?? null;
     const wanted = clamp(middle, SWELL + 0.15, wall.width - SWELL - 0.15);
-    let at = old && centre(old);
+    let at = bump ? clamp(dot(seen, along), SWELL + 0.15, wall.width - SWELL - 0.15) : old && centre(old);
+    if (others.some((o) => distance(o.point(0, 0, 0), wall.point(at ?? 0, 0)) < SWELL * 2)) continue;
     for (let d = 0; d < wall.width && at === null; d += 0.4) at = [wanted + d, wanted - d].find((x) => within(x) && plain(x)) ?? null;
     if (at === null) continue;
     const spring = height - reach * slope - 0.1; // where the round part begins
@@ -116,6 +132,7 @@ export function planArch(b, look, footprints) {
     let torn = false;
     for (const face of [...b.roofs, ...b.soffits]) {
       if (face === old?.roof || part(face)) continue;
+      const rings = face.pieces ?? [face.ring];
       const x = ([u, v]) => dot(sub(face.point(u, v), origin), along);
       const s = ([u, v]) => -dot(sub(face.point(u, v), origin), wall.n);
       const middleOf = clip(face.ring, (p) => x(p) + edge);
@@ -127,7 +144,12 @@ export function planArch(b, look, footprints) {
       const holes = face.holes.filter((h) => !h.every((q) => inOld(face.point(...q))));
       // the hole of another dormer must not lie across a cut
       torn ||= holes.some((h) => [(q) => x(q) + edge, (q) => x(q) - edge, (q) => s(q) - 0.02].some((side) => h.some((q) => side(q) > 0) && h.some((q) => side(q) < 0)));
-      cuts.push({ face, holes, pieces: [clip(face.ring, (p) => -edge - x(p)), clip(face.ring, (p) => x(p) - edge), clip(strip, (p) => s(p) - 0.02)].filter(Boolean) });
+      const pieces = rings.flatMap((ring) => {
+        const across = clip(ring, (p) => x(p) + edge);
+        const inside = across && clip(across, (p) => edge - x(p));
+        return [clip(ring, (p) => -edge - x(p)), clip(ring, (p) => x(p) - edge), inside && clip(inside, (p) => s(p) - 0.02)];
+      }).filter(Boolean);
+      cuts.push({ face, holes, pieces });
     }
     if (torn) continue;
     for (const { face, holes, pieces } of cuts) Object.assign(face, { holes, pieces });
@@ -162,8 +184,8 @@ export function planArch(b, look, footprints) {
 }
 
 /** @param {(mesh, color, layer: string, opening?, width?) => void} paint sets colour, scanned layer and door or window of the next shapes */
-export function buildArch(mesh, b, look, paint) {
-  const { wall, roof, point, floor, height, slope, reach, spring, crown, rise, depth, band, field, leaf, trim, hatch } = b.arch;
+export function buildArch(mesh, b, look, arch, paint) {
+  const { wall, roof, point, floor, height, slope, reach, spring, crown, rise, depth, band, field, leaf, trim, hatch } = arch;
   const { along, n } = wall;
   const inward = n.map((v) => -v);
   const own = roofLook(b, roof);
@@ -270,8 +292,8 @@ export function buildArch(mesh, b, look, paint) {
 }
 
 /** @param {(mesh, color, finish) => void} paint of details.js */
-export function fitArch(mesh, b, paint) {
-  const { wall, point, floor, leaf, trim, hatch } = b.arch;
+export function fitArch(mesh, arch, paint) {
+  const { wall, point, floor, leaf, trim, hatch } = arch;
   const { along, n } = wall;
   const block = (x, y, s, w, h, d, options) => box(mesh, point(x, y, s), along, n, w, h, d, options);
   paint(mesh, trim, FINISH.gloss);

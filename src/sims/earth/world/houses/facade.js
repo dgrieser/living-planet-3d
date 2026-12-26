@@ -80,7 +80,8 @@ export function planFacades(b, look, rnd, footprints, toRoad) {
   while (storeys > 1 && height / storeys < 2.2) storeys--;
   let ground = shopFront ? Math.min(w.ground || 3.3, height * 0.62) : 0;
   const rest = storeys > 1 ? (height - ground) / (storeys - (ground ? 1 : 0)) : Math.min(height, w.storey * 1.12);
-  const storey = clamp(rest, 2.2, tall ? 60 : 4.4);
+  if (w.level) storeys = Math.max(1, Math.round(height / w.level));
+  const storey = w.level ?? clamp(rest, 2.2, tall ? 60 : 4.4);
   if (!ground) ground = tall ? Math.max(2.4, height) : storey;
   const garden = !shopFront && (look.house || s === STYLE.summer)
     ? b.walls.filter((q) => q !== front && !q.party && q.bottom <= 0 && q.width > 4 && front && q.n[0] * front.n[0] + q.n[2] * front.n[2] < 0.3).sort((p, q) => q.free + q.width - p.free - p.width)[0]

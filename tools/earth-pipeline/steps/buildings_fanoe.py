@@ -6,6 +6,7 @@
 collect  GeoDanmark footprints (roof outlines) + building register BBR + OSM names and bunkers; touching footprints whose
          roofs run on without a step form one cluster and are reconstructed together
 fit      lp.roofs on the pixels of the 0.4 m surface model (2 m far inside Esbjerg), lp.solids → closed solids
+reed     fit, for the thatched houses and the missing ones only (then colour, bake)
 colour   roof colours from the orthophoto tiles of steps/ortho.py, cleared of shade by the known roof slopes
 bake     styles, materials, wall colours; public/earth/fanoe/buildings/*.bin.gz
 """
@@ -331,6 +332,17 @@ def chimneys(parts, R, X, Y, z, px):
     return sorted(out, key=lambda c: c[3])[:4]
 
 
+def calm(R, x, y, z, px, parts, st):
+    """The simple bodies of a thatched house where they explain the laser points, else the roof as it was found."""
+    try:
+        found = roofs.thatched(R, x, y, z, px)
+        if not found or found[2] < 0.78 or shapely.union_all([q.domain for q in found[0]], grid_size=0.01).area < 0.97 * R.area:
+            return parts, [], st
+    except shapely.errors.GEOSException:                      # a hair's breadth between two bodies
+        return parts, [], st
+    return found[0], found[1], {**st, 'inlier': found[2]}
+
+
 def fit_cluster(job):
     """All buildings of one cluster → list of dicts (local solids, statistics)."""
     rows, near = job
@@ -360,10 +372,12 @@ def fit_cluster(job):
     edge = np.nanmedian([r.edge for r in rows]) if any(np.isfinite(r.edge) for r in rows) else np.nan
     h = np.median(z[m] - g[m]) if m.any() else 0.0
     st = {'n': 0, 'rmse': np.nan, 'mad': np.nan, 'inlier': 0.0, 'rmse90': np.nan}
-    how, parts, stack = 'lidar', None, []
+    how, parts, stack, bumps = 'lidar', None, [], []
     base = float(np.median(ground))
     if m.sum() >= 3 and h > 0.75:
         parts, st = roofs.reconstruct(R, X[m], Y[m], z[m], px)
+        if lead.roof == 7:
+            parts, bumps, st = calm(R, X[m], Y[m], z[m], px, parts, st)
         top = max(p.top for p in parts) - base
         # small sheds under trees: the laser saw the tree, not the roof
         if R.area < 45 and np.isfinite(edge) and (st['inlier'] < 0.6 or top > 6) and 1.2 < edge - base < 6 and lead.osm != 'bunker':
@@ -397,6 +411,7 @@ def fit_cluster(job):
         out.append({'row': r.Index, 'origin': (o[0] + c.x, o[1] + c.y), 'shift': (c.x, c.y), 'ground': (lo, hi), 'how': how,
                     'surfaces': surf, 'walls': walls, 'outline': p, 'leak': solids.leak(surf, walls), 'stats': st, 'px': px,
                     'chimneys': [q for q in stack if mine.contains(shapely.Point(q[:2]))],
+                    'bumps': [q for q in bumps if p.buffer(0.6).contains(shapely.Point(q['x'], q['y']))],
                     'parts': [(q.kind, q.dormer, q.top, float(q.domain.intersection(p).area),
                                math.degrees(math.atan(math.hypot(*q.planes[0][1:]))),
                                math.degrees(math.atan2(*q.ridge_line()[1][::-1])) if q.kind == roofs.GABLE and len(q.planes) > 1 else None,
@@ -439,6 +454,25 @@ def cluster_jobs(b, pairs, select=None):
         n = set().union(*(near.get(i, set()) for i in idx)) - set(idx)
         jobs.append(([rows[i] for i in idx], [rows[i] for i in n]))
     return jobs
+
+
+def reed():
+    """Fits the thatched houses again, and those that failed before; the others stay as they are."""
+    b, pairs = load('collect.pkl')
+    old = load('fit.pkl')
+    jobs = cluster_jobs(b, pairs, set(b.index[b.roof == 7]) | (set(b.index) - {f['row'] for f in old}))
+    mine = {r.Index for j in jobs for r in j[0]}
+    keep = [f for f in old if f['row'] not in mine]
+    new, bad = [], []
+    with ProcessPoolExecutor(WORKERS, initializer=_init) as ex:
+        for o, e in ex.map(_batch, [jobs[i:i + 20] for i in range(0, len(jobs), 20)]):
+            new += o
+            bad += e
+    save('fit.pkl', keep + new)
+    for q in bad[:8]:
+        log('  error', *q)
+    log(f'reed: {len(new)} of {len(mine)} buildings fitted again, {sum(len(f["bumps"]) for f in new)} swellings, '
+        f'leaks {sum(q["leak"] > 0.01 for q in new)}, {len(bad)} errors')
 
 
 def fit():
@@ -540,6 +574,9 @@ def style_of(r, area):
         return 14
     if osm in ('roof', 'carport') or u == 920:
         return 20
+    # the captains' houses are holiday homes, shops, inns and offices today; only sheds and barns are something else
+    if old and r.wall in (1, 2, 4) and area >= 40 and (u in (510, 540, 585, 590) or r.roof == 7 and 0 < r.year < 1905 and not 210 <= u < 220 and not 900 <= u < 960):
+        return 15
     if 110 <= u < 135 or u in (185, 190):
         return 15 if old else 6 if u == 110 else 2 if u in (130, 131, 132) else 1
     if 140 <= u < 170 or osm in ('apartments', 'dormitory'):
@@ -580,7 +617,7 @@ def wall_of(r, style, rnd):
         return 4, np.array([0.10, 0.075, 0.05])
     if style == 13 or code == 8:
         return 6, pick((3, GREY), (2, WHITE), (1, BLUE))
-    if code == 5 or style == 16 or (code < 0 and style in (7, 8, 20)):
+    if code == 5 or (style == 16 and code not in (1, 2)) or (code < 0 and style in (7, 8, 20)):
         if style == 16:
             return 4, pick((40, BLACK), (16, BROWN), (18, WEATHERED), (8, WHITE), (7, FALU), (6, GREEN), (5, BLUE))
         return 4, pick((28, BLACK), (22, BROWN), (18, WEATHERED), (14, FALU), (8, WHITE), (10, GREEN))
@@ -611,8 +648,15 @@ def bake():
     b, _ = load('collect.pkl')
     rows, fitted, col = dict(zip(b.index, b.itertuples())), load('fit.pkl'), load('colour.pkl')
     rec = []
+    # bunkers have a model of their own (steps/bunkers.py)
+    from bunkers import footprints
+    concrete = shapely.union_all(footprints())
+    shapely.prepare(concrete)
     for i, f in enumerate(fitted):
         r = rows[f['row']]
+        outline = r.geometry
+        if concrete.intersects(outline) and concrete.intersection(outline).area > 0.5 * outline.area:
+            continue
         rnd = np.random.default_rng(int(abs(f['origin'][0] * 131 + f['origin'][1] * 17)))
         shift, (lo, hi) = np.array([*f['shift'], 0]), f['ground']
         roof = [(j, *col[i, j]) for j in range(len(f['surfaces'])) if (i, j) in col]
@@ -650,7 +694,8 @@ def bake():
                     'floors': int(np.clip(r.floors if r.floors > 0 else round((eave - 0.3) / 2.8), 1, 25)),
                     'wallMat': wm, 'wallColor': wc, 'roofMat': rm, 'seed': int(rnd.integers(65536)), 'name': r.name if isinstance(r.name, str) else None,
                     'flags': (2 if roof else 0) | (4 if r.wall > 0 else 0) | (8 if r.heat > 0 or 110 <= r.use < 200 else 0) | (16 if r.name in LANDMARKS else 0),
-                    'chimneys': [(q[0] - shift[0], q[1] - shift[1], q[2]) for q in f['chimneys']], 'surfaces': surf})
+                    'chimneys': [(q[0] - shift[0], q[1] - shift[1], q[2]) for q in f['chimneys']],
+                    'bumps': [(q['x'] - shift[0], q['y'] - shift[1], q['wide'], q['back'], q['low'], q['high']) for q in f.get('bumps', ())], 'surfaces': surf})
     tot = write_chunks(AREA, rec)
     log('bake:', tot, 'styles', dict(sorted(Counter(r['style'] for r in rec).items())), 'walls', dict(sorted(Counter(r['wallMat'] for r in rec).items())),
         'roofs', dict(sorted(Counter(r['roofMat'] for r in rec).items())), sum(len(r['chimneys']) for r in rec), 'chimneys')
@@ -675,6 +720,11 @@ STEPS = [collect, fit, colour, bake, check]
 
 if __name__ == '__main__':
     args = [a for a in sys.argv[1:] if a != AREA.id]
+    if 'reed' in args:                                       # not one of the usual steps: part of fit
+        args.remove('reed')
+        reed()
+        if not args:
+            raise SystemExit
     unknown = set(args) - {f.__name__ for f in STEPS}
     if unknown:
         raise SystemExit(f'unknown part {unknown}; {__doc__}')

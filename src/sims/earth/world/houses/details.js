@@ -85,11 +85,50 @@ export function createDetails(layers) {
     }
   }
 
+  /** The place of a chimney moved in from the edge until its whole foot stands on the roof. */
+  function seated(b, [x, y, z]) {
+    for (let step = 0; step < 6; step++) {
+      let [dx, dz, off] = [0, 0, 0];
+      for (let i = 0; i < 8; i++) {
+        const [cx, cz] = [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)];
+        if (roofAt(b, x + cx * 0.6, z + cz * 0.6)) continue;
+        dx -= cx;
+        dz -= cz;
+        off++;
+      }
+      const l = Math.hypot(dx, dz);
+      if (!off || l < 0.01) break;
+      x += (dx / l) * 0.18;
+      z += (dz / l) * 0.18;
+    }
+    return [x, y, z];
+  }
+
   function chimney(mesh, b, look, top, rnd, large) {
     const size = large ? 0.62 : 0.46;
     // it ends just below the roof, so that it does not come through the wall of a low house
     const below = roofAt(b, top[0], top[2]);
     const tall = below ? clamp(top[1] - below.y + (below.roof.level ? 0.02 : size), 0.6, 5) : 1.2;
+    if (look.stack) {
+      // whitewashed, bare or with both ends in white; a wider foot and a crown of three courses
+      const along = look.main?.along ?? [1, 0, 0];
+      const out = unit(cross(along, UP));
+      const part = (y, h, w) => box(mesh, add([top[0], top[1] - y, top[2]], out, -w / 2), along, out, w, h, w, { skip: 'bottom' });
+      const lime = () => paint(mesh, [226, 224, 216], 'brick_white');
+      const bare = () => paint(mesh, [128, 92, 78], 'brick_old');
+      if (look.stack === 'white') lime();
+      else bare();
+      part(tall, tall - 0.34, 0.5);
+      if (look.stack === 'banded') lime();
+      part(tall, tall - 0.62, 0.6);
+      part(0.36, 0.1, 0.57);
+      part(0.26, 0.1, 0.64);
+      if (look.stack === 'banded') bare();
+      part(0.16, 0.16, 0.52);
+      paint(mesh, [30, 28, 27], FINISH.matt);
+      box(mesh, add([top[0], top[1] - 0.004, top[2]], out, -0.15), along, out, 0.3, 0.012, 0.3, { skip: 'bottom' });
+      return;
+    }
     const kind = look.brick ? 'brick' : rnd() < 0.45 ? 'slate' : rnd() < 0.5 ? 'brick' : 'plaster';
     if (kind === 'brick') paint(mesh, look.brick ? shade(look.tint, 0.92) : [132, 74, 58], 'brick_red');
     else if (kind === 'slate') paint(mesh, [78, 80, 84], 'slate');
@@ -169,13 +208,41 @@ export function createDetails(layers) {
     }
   }
 
+  /** Boards along the reed of a gable and a beam across it at the height of the eaves (Fanø). */
+  function gableBoards(mesh, b, look) {
+    const { verge, beam } = look.trim;
+    for (const wall of b.walls) {
+      if (wall.party || wall.kind !== 0 || wall.width < 4 || wall.top < b.eave + 1.6) continue;
+      const at = (u, v, out) => wall.point(u, v, out);
+      if (verge) paint(mesh, verge, FINISH.gloss);
+      const { ring } = wall;
+      for (let i = 0; verge && i < ring.length; i++) {
+        const [p, q] = [ring[i], ring[(i + 1) % ring.length]];
+        const [du, dv] = [q[0] - p[0], q[1] - p[1]];
+        const l = Math.hypot(du, dv);
+        if (l < 1 || Math.abs(dv) < 0.35 * l || Math.abs(du) < 0.2 * l) continue;
+        // the ring runs counter-clockwise: the wall lies to the left of the edge
+        const [nu, nv] = [(-dv / l) * 0.2, (du / l) * 0.2];
+        const [a, c, d, e] = [p, q, [q[0] + nu, q[1] + nv], [p[0] + nu, p[1] + nv]];
+        mesh.quad(at(...e, 0.05), at(...a, 0.05), at(...c, 0.05), at(...d, 0.05));
+        mesh.quad(at(...d, 0), at(...e, 0), at(...e, 0.05), at(...d, 0.05));
+      }
+      if (beam) {
+        const y = b.eave - 0.02;
+        paint(mesh, beam, FINISH.gloss);
+        box(mesh, at(wall.width / 2, y, 0), wall.along, wall.n, wall.width - 0.06, 0.17, 0.06, { skip: 'back' });
+      }
+    }
+  }
+
   function middleLevel(mesh, b, look, rnd) {
     if (b.style === STYLE.canopy) {
       for (const roof of b.roofs) posts(mesh, b, look, roof);
       return;
     }
     soffits(mesh, b, look);
-    if (b.arch) fitArch(mesh, b, paint);
+    for (const arch of b.arches ?? []) fitArch(mesh, arch, paint);
+    if (look.trim) gableBoards(mesh, b, look);
     for (const roof of b.roofs) {
       roofEdges(mesh, b, look, roof);
       if (roof.level && b.style !== STYLE.greenhouse) parapet(mesh, b, look, roof);
@@ -183,7 +250,8 @@ export function createDetails(layers) {
     if (b.chimneys) {
       // several echoes of one shaft, or of a tree beside the house, are not several chimneys
       const kept = [];
-      for (const top of b.chimneys) {
+      for (const measured of b.chimneys) {
+        const top = seated(b, measured);
         const below = roofAt(b, top[0], top[2]);
         if (!below || (below.roof.level && top[1] - below.y > 2) || kept.some((q) => Math.hypot(q[0] - top[0], q[2] - top[2]) < 1.6)) continue;
         kept.push(top);
@@ -261,7 +329,9 @@ export function createDetails(layers) {
       if (own.layer === 'thatch') {
         capped.push(e);
         // the ridge of turf or heather, held by crossed oak sticks
-        paint(mesh, look.fanoe ? [74, 68, 46] : [104, 92, 70], look.fanoe ? 'thatch_moss' : 'thatch');
+        // on many houses of Fanø grass grows on it
+        const grassy = look.fanoe && b.seed % 5 < 3;
+        paint(mesh, grassy ? [66, 71, 42] : look.fanoe ? [74, 68, 48] : [104, 92, 70], look.fanoe ? 'thatch_moss' : 'thatch');
         // fall of the roof on both sides, measured where the cap ends, beyond such a strip
         const drop = [1, -1].map((down) => {
           const planes = [roof, e.other].map((r) => (dot(r.n, side) * down) / Math.max(0.1, r.n[1]));
@@ -275,13 +345,25 @@ export function createDetails(layers) {
         // it lies on both slopes: (sideways, up from the roof)
         const cap = [[0.46, 0], [0.44, 0.09], [0.2, 0.13], [0, 0.12], [-0.2, 0.13], [-0.44, 0.09], [-0.46, 0]].map(([s, h]) => [s, h - Math.abs(s) * drop[s < 0 ? 1 : 0].slope]);
         const lie = (p, [s, h]) => add(add(p, side, s), UP, h);
-        for (let i = 0; i < cap.length - 1; i++) mesh.quad(lie(e.a, cap[i]), lie(e.b, cap[i]), lie(e.b, cap[i + 1]), lie(e.a, cap[i + 1]));
-        paint(mesh, [112, 98, 80], 'wood_planks');
-        for (let d = 0.4; d < e.length; d += 0.75) {
+        // turf is neither level nor straight
+        const sods = look.fanoe ? Math.max(1, Math.round(e.length / 0.7)) : 1;
+        const uneven = Array.from({ length: sods + 1 }, (_, k) => {
+          const wave = Math.sin(k * 1.9 + b.seed) * 0.5 + Math.sin(k * 4.3 + b.seed * 2) * 0.5;
+          const high = look.fanoe ? (grassy ? 0.05 : 0.025) * wave : 0;
+          return cap.map(([s, h], i) => [s + (look.fanoe ? 0.04 * Math.sin(k * 2.7 + i) : 0), h + (i && i < cap.length - 1 ? high : 0)]);
+        });
+        for (let k = 0; k < sods; k++) {
+          const [p, q] = [add(e.a, sub(e.b, e.a), k / sods), add(e.a, sub(e.b, e.a), (k + 1) / sods)];
+          const [c, d] = [uneven[k], uneven[k + 1]];
+          for (let i = 0; i < cap.length - 1; i++) mesh.quad(lie(p, c[i]), lie(q, d[i]), lie(q, d[i + 1]), lie(p, c[i + 1]));
+        }
+        paint(mesh, [96, 86, 72], 'wood_planks');
+        // most ridges of the island are bare turf
+        for (let d = 0.4; d < e.length && (!look.fanoe || b.seed % 4 === 0); d += 0.75) {
           const p = add(e.a, e.along, d);
           for (const s of [-1, 1]) {
             const { slope } = drop[s < 0 ? 1 : 0];
-            tube(mesh, lie(p, [s * 0.52, 0.1 - 0.52 * slope]), lie(p, [-s * 0.08, 0.17 + 0.08 * slope]), e.along, side, 0.035, { sides: 4 });
+            tube(mesh, lie(p, [s * 0.52, 0.1 - 0.52 * slope]), lie(p, [-s * 0.08, 0.17 + 0.08 * slope]), e.along, side, look.fanoe ? 0.024 : 0.035, { sides: 4 });
           }
         }
         continue;
