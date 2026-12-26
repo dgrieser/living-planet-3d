@@ -177,9 +177,13 @@ x, z lies `(x² + z²) / (2 · 6 371 000)` m below the tangent plane of the area
   dithered fades (`alphaTest`/`discard` against noise) and few-sample effects are cheap and smooth. Cross-fade levels of detail that way.
   Use `shadowNoise()` for cached shadow maps so a refresh keeps the same coverage. TAA stores history on the unjittered pixel grid.
   Its motion vectors include the panel offset and camera motion. A stationary camera reads history directly at the same pixel.
+- Keep ambient occlusion sample directions and distances fixed per pixel. Advancing both every frame can sweep a faint band
+  sideways across the pavement behind a stationary signpost. Limit the search radius on nearby hard surfaces.
 - Leaves and blades move by themselves, which the antialiasing cannot follow: averaged for long they run into brush strokes. The alpha
   channel of the scene tells it which pixels they are (0 = plant near by, `crisp()` in `flora/nodes.js`; hedges in `props/materials.js`); it
-  then keeps the history for a shorter time. Everything else has to write alpha 1, which opaque materials do.
+  then keeps the history for a shorter time. Grass cards and patches within each leaf spray carry stable alpha thresholds as they move.
+  The temporal pass uses its nine existing samples to reconstruct fine foliage at the unjittered pixel centre. The same
+  foliage mask lets ambient occlusion sample a wider area between blades. Everything else has to write alpha 1, which opaque materials do.
 - Leaves on a spray lie a little in front of and behind it (`depthNode` in `flora/materials.js`, with a reversed depth buffer only) and are lit
   around the outside of the crown, so that neighbouring sprays interlock and none of them shows as a plate. `PlantMaterial(ctx, name, glow)`:
   `glow` is the light that leaves pass on to each other, 1 in a crown, less among low plants.

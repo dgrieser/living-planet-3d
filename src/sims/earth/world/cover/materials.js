@@ -4,7 +4,6 @@ import {
   Discard, Fn, If, attribute, cameraPosition, cos, cross, dFdx, dFdy, dot, float, floor, fract, hash, int, ivec2, length, log2, luminance, max, min, mix, normalize, positionWorld, pow, saturate, select,
   sin, smoothstep, sqrt, step, texture, uint, uniform, varyingProperty, vec2, vec3, vec4, renderGroup,
 } from 'three/tsl';
-import { temporalNoise } from '../../core/noise.js';
 import { PlantMaterial, createWind, surface } from '../flora/nodes.js';
 import { ROW_TEXELS, SLOTS, SLOT_TEXELS, VARIANTS } from './table.js';
 
@@ -53,7 +52,7 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
 
   const vUv = varyingProperty('vec4', 'vCoverUv'); // uv, layer, share of its own colour
   const vTint = varyingProperty('vec4', 'vCoverTint'); // colour, height above the ground (relative)
-  const vMean = varyingProperty('vec4', 'vCoverMean'); // mean colour of the card, fade
+  const vMean = varyingProperty('vec4', 'vCoverMean'); // mean colour and stable coverage threshold
   const vNormal = varyingProperty('vec4', 'vCoverNormal'); // normal of the ground, height of the plant (m)
   const vFace = varyingProperty('vec3', 'vCoverFace');
   const vLow = varyingProperty('float', 'vCoverLow'); // 1 lawn … 0 knee-high
@@ -130,7 +129,8 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
           vUv.assign(vec4(c0.x.add(mirrored.mul(c0.z)), c0.y.add(float(1).sub(y.mul(0.985)).sub(0.004).mul(c0.w)), c1.w, s0.w));
           const photo = terrain.window.photo(xz, float(2));
           vTint.assign(vec4(tint(o.cover.x, o.cover.y, photo, o.p).mul(vary.mul(0.22).add(0.9)), y));
-          vMean.assign(vec4(c2.rgb, r));
+          // Use a separate seed from the one that decides which tufts survive at the edge of a ring.
+          vMean.assign(vec4(c2.rgb, hash(o.seed.add(uint(6)))));
           vKind.assign(vec2(c2.w, habit.z));
           vNormal.assign(vec4(n, plantHeight));
           vFace.assign(face);
@@ -147,9 +147,11 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
       const level = min(max(log2(max(texel, 1e-4)).sub(0.55), 0), 5).toVar();
       const layer = int(vUv.z.add(0.5)).toVar();
       const a = texture(set.albedo, uv).depth(layer).level(level).toVar();
-      const noise = temporalNoise(env).toVar();
+      // The threshold moves with the tuft. Keep it away from the extremes so
+      // coarse mips neither fill in the gaps nor lose the entire spray.
+      const threshold = vMean.w;
       const soft = saturate(level.sub(0.5).mul(0.4));
-      Discard(a.a.lessThan(mix(mix(float(0.42), float(0.56), noise), noise.mul(0.9).add(0.03), soft)));
+      Discard(a.a.lessThan(mix(mix(float(0.42), float(0.56), threshold), threshold.mul(0.6).add(0.16), soft)));
       // scanned leaves are fresher than a stand of them; petals keep their colour
       const green = saturate(a.g.sub(max(a.r, a.b)).mul(30));
       a.rgb.assign(mix(a.rgb, a.rgb.mul(vec3(1.14, 0.9, 1.15)).add(vec3(0.005, 0.003, 0.005)), green));

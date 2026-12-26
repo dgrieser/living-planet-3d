@@ -9,6 +9,12 @@ import { createPass, createTarget } from '../core/pass.js';
 const halton = (i, b) => { let f = 1; let r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; };
 const JITTER = Array.from({ length: 16 }, (_, i) => [halton(i + 1, 2) - 0.5, halton(i + 1, 3) - 0.5]);
 
+// Quadratic B-spline centred on the output pixel. Positive jitter samples farther
+// right/down, so the neighbour on the left/above gets the larger weight.
+function reconstructionWeights(out, jitter) {
+  out.set(0.5 * (0.5 + jitter) ** 2, 0.75 - jitter ** 2, 0.5 * (0.5 - jitter) ** 2);
+}
+
 export function createTaa({ renderer, cam, depthNode, colorNode }) {
   const u = {
     /** previous view-projection for camera-relative positions; the translation since then is added first */
@@ -16,6 +22,8 @@ export function createTaa({ renderer, cam, depthNode, colorNode }) {
     move: uniform(new THREE.Vector3()).setGroup(renderGroup),
     texel: uniform(new THREE.Vector2()).setGroup(renderGroup),
     shift: uniform(new THREE.Vector2()).setGroup(renderGroup),
+    kernelX: uniform(new THREE.Vector3()).setGroup(renderGroup),
+    kernelY: uniform(new THREE.Vector3()).setGroup(renderGroup),
     still: uniform(0).setGroup(renderGroup),
     valid: uniform(0).setGroup(renderGroup),
   };
@@ -86,26 +94,29 @@ export function createTaa({ renderer, cam, depthNode, colorNode }) {
     const m1 = vec3(0).toVar();
     const m2 = vec3(0).toVar();
     const current = vec3(0).toVar();
-    /** 0 … 1 leaves and grass nearby, whose own motion the history does not know */
-    const plant = float(0).toVar();
+    // Reuse the variance taps to resolve subpixel foliage before accumulating it.
+    // Include neighbours in the mask so it survives when jitter misses a blade.
+    const filtered = vec4(0).toVar();
+    const wx = [u.kernelX.x, u.kernelX.y, u.kernelX.z];
+    const wy = [u.kernelY.x, u.kernelY.y, u.kernelY.z];
     for (let y = -1; y <= 1; y++) {
       for (let x = -1; x <= 1; x++) {
         const pixel = colorNode.sample(uv.add(vec2(x, y).mul(u.texel))).toVar();
         const c = toYCoCg(squash(max(pixel.rgb, 0))).toVar();
-        if (!x && !y) {
-          current.assign(c);
-          plant.assign(saturate(float(1).sub(pixel.a)));
-        }
+        if (!x && !y) current.assign(c);
+        filtered.addAssign(vec4(c, pixel.a.oneMinus()).mul(wx[x + 1].mul(wy[y + 1])));
         m1.addAssign(c);
         m2.addAssign(c.mul(c));
       }
     }
+    const plant = saturate(filtered.a.mul(2)).toVar();
+    current.assign(mix(current, filtered.rgb, plant));
     const mean = m1.div(9);
     const sigma = max(m2.div(9).sub(mean.mul(mean)), 0).sqrt();
     // A single blade can miss all nine samples for a frame. Give its history more room
     // while stationary and narrow the bounds as motion reveals new surfaces.
     const moving = saturate(motion.div(12));
-    const spread = mix(float(1.65), float(0.9), moving);
+    const spread = mix(plant.mul(0.9).add(1.65), float(0.9), moving);
     // clip the history towards the mean of the neighbourhood
     const offset = old.sub(mean);
     const unit = abs(offset.div(sigma.mul(spread).add(vec3(0.003, 0.0015, 0.0015))));
@@ -140,6 +151,9 @@ export function createTaa({ renderer, cam, depthNode, colorNode }) {
       relative.copy(camera.matrixWorldInverse).setPosition(0, 0, 0).premultiply(camera.projectionMatrix);
       if (first) { lastViewProjection.copy(relative); lastEye.copy(eye); }
       const projection = camera.projectionMatrix.elements;
+      const [x, y] = this.jitter();
+      reconstructionWeights(u.kernelX.value, x);
+      reconstructionWeights(u.kernelY.value, y);
       u.shift.value.set(projection[8], projection[9]);
       u.still.value = relative.equals(lastViewProjection) && eye.equals(lastEye) ? 1 : 0;
       u.previous.value.copy(lastViewProjection);

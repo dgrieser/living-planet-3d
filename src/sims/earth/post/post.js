@@ -3,7 +3,7 @@
  * bloom → tone mapping and grading. Everything before the tone mapping is pre-exposed linear light.
  */
 import * as THREE from 'three/webgpu';
-import { Fn, exp2, luminance, If, sqrt, cameraPosition, float, floor, int, vec2, vec3, vec4, uniform, texture, screenUV, select, max, min, mix, exp, dot, abs, normalize, length, renderGroup, saturate, smoothstep, pow, log2, cos, sin, clamp, acos, cross, sign } from 'three/tsl';
+import { Fn, exp2, luminance, If, sqrt, cameraPosition, float, floor, int, vec2, vec3, vec4, uniform, texture, screenUV, screenCoordinate, interleavedGradientNoise, select, max, min, mix, exp, dot, abs, normalize, length, renderGroup, saturate, smoothstep, pow, log2, cos, sin, clamp, acos, cross, sign } from 'three/tsl';
 import { temporalNoise } from '../core/noise.js';
 import { createPass, createTarget } from '../core/pass.js';
 import { createTaa } from './taa.js';
@@ -70,11 +70,15 @@ export function createPost(ctx) {
       const ddy = select(dot(b, b).lessThan(dot(t, t)), b, t);
       const n = normalize(cross(ddy, ddx)).toVar();
       const view = normalize(p).negate().toVar();
-      // the radius grows with the distance so that houses and hedges ground themselves in wide views
-      const radius = max(aoRadius, z.mul(0.035)).toVar();
+      // Limit the reach of thin silhouettes across nearby hard surfaces. Within
+      // foliage the wider horizon still accounts for the surrounding canopy.
+      const solid = colorNode.sample(screenUV).level(0).a;
+      const radius = max(z.mul(0.035), min(aoRadius, mix(aoRadius, z.mul(0.1), solid))).toVar();
       const pixels = radius.div(z).div(cam.u.tan.y.mul(2)).toVar();
-      const noise = temporalNoise(env);
-      const noise2 = temporalNoise(env, 5);
+      // Keep angle and step independent and fixed per AO pixel. Advancing both with
+      // the frame swept dark bands sideways from narrow silhouettes.
+      const noise = interleavedGradientNoise(screenCoordinate.xy).toVar();
+      const noise2 = interleavedGradientNoise(screenCoordinate.yx).toVar();
       const visibility = float(0).toVar();
       for (let d = 0; d < 2; d++) {
         const phi = noise.add(d).mul(Math.PI / 2);
@@ -131,8 +135,10 @@ export function createPost(ctx) {
 
       // occlusion darkens the ambient part; pixels in full sunlight keep most of their light
       const ao = float(1).toVar();
+      // On thin blades the depth neighbours can be on unrelated surfaces. Resolve
+      // their occlusion over the tuft, leaving fine detail to the plant material.
       If(isSky.not().and(aoOn.greaterThan(0.5)), () => {
-        const h = texel.mul(1);
+        const h = texel.mul(mix(float(3), float(1), pixel.a));
         const a = texture(aoTarget.texture);
         ao.assign(a.sample(uv).r.add(a.sample(uv.add(h)).r).add(a.sample(uv.sub(h)).r).add(a.sample(uv.add(vec2(h.x, h.y.negate()))).r).add(a.sample(uv.add(vec2(h.x.negate(), h.y))).r).div(5));
         // in corners the light bounces from wall to wall and takes on their colour: red bricks shade to red, not to grey

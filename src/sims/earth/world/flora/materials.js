@@ -1,7 +1,7 @@
 /** Materials of the drawn trees: sprays and wood of the grown models, and their shadow casters. */
 import * as THREE from 'three/webgpu';
 import {
-  Discard, Fn, If, attribute, cameraNear, cameraPosition, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, length, log2, luminance, max, mix, normalize, positionView, positionWorld, property, saturate, select, sin, smoothstep, sqrt,
+  Discard, Fn, If, attribute, cameraNear, cameraPosition, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, interleavedGradientNoise, length, log2, luminance, max, mix, normalize, positionView, positionWorld, property, saturate, select, sin, smoothstep, sqrt,
   step, texture, uniformArray, varyingProperty, vec2, vec3, vec4,
 } from 'three/tsl';
 import { shadowNoise, temporalNoise } from '../../core/noise.js';
@@ -95,7 +95,6 @@ export function createPlantMaterials(ctx, tables, wind) {
       const layer = int(vLayer.x.add(0.5)).toVar();
       const cover = coverage(vUv, layer);
       const albedo = cover.color;
-      const noise = temporalNoise(env).toVar();
       const view = normalize(cameraPosition.sub(positionWorld)).toVar();
       const blade = normalize(vNormal.xyz).toVar();
       const slant = dot(blade, view).toVar();
@@ -123,7 +122,11 @@ export function createPlantMaterials(ctx, tables, wind) {
       });
       // blades seen edge-on would show as lines
       alpha.mulAssign(smoothstep(0.02, 0.2, slant.abs()));
-      Discard(alpha.lessThan(cover.limit(noise)));
+      // Vary coverage within each spray even where its mip is nearly uniform.
+      // A 16-texel patch is about a pixel at level 3 and moves with the leaf.
+      const patch = floor(vUv.mul(leafSize / 16));
+      const threshold = fract(interleavedGradientNoise(patch).add(vNormal.w));
+      Discard(alpha.lessThan(cover.limit(threshold)));
       Discard(vLayer.w.greaterThan(temporalNoise(env, 1)));
 
       const n = texture(leaves.normal, vUv).depth(layer).level(cover.level).toVar();
