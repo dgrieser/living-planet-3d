@@ -3,13 +3,15 @@
  * All share one material; each is one mesh, plus the moving parts of the mills. And the two ferries of Fanø on their route.
  */
 import * as THREE from 'three/webgpu';
+import { landmarkContact } from './landmarks/contact.js';
 import { Model } from './landmarks/kit.js';
 import { QUAY, quay } from './landmarks/quay.js';
 import { andreas, nordby, sonderho } from './landmarks/churches.js';
 import { mill, wartturm } from './landmarks/mills.js';
-import { FERRY, createRoute, ferry, timetable } from './landmarks/ferry.js';
+import { FERRY, createRoute, ferry, loadingRamp, timetable } from './landmarks/ferry.js';
 import { harbour } from './landmarks/harbour.js';
-import { deckAt, FERRYQUAY, ferryquay } from './landmarks/ferryquay.js';
+import { HINGE } from '../model/passage.js';
+import { deckAt, LANDING_HEIGHT, FERRYQUAY, ferryquay } from './landmarks/ferryquay.js';
 import { FORESHORE, foreshore, jettyAt } from './landmarks/foreshore.js';
 import { bunkers } from './landmarks/bunkers.js';
 import { createSeals } from './landmarks/seals.js';
@@ -164,8 +166,10 @@ export async function create(ctx) {
   const ships = [];
   const where = {};
   if (course) loadPaint('ferry');
-  function sail({ eye, date, time }) {
-    const minutes = env.localMinutes.value + date.getUTCSeconds() / 60 + date.getUTCMilliseconds() / 60000;
+  const decks = [];
+  function sail({ time }) {
+    const eye = ctx.view.position;
+    const minutes = env.localMinutes.value;
     for (let i = 0; i < 2; i++) {
       timetable(minutes % 1440, i, where);
       course.at(where.way, where);
@@ -178,6 +182,10 @@ export async function create(ctx) {
       if (!ships[i]) {
         if (!near) continue;
         ships[i] = ships[1 - i]?.clone() ?? mesh(ferry, 0, paints.ferry.material);
+        if (!ships[i].children.length) {
+          const ramp = mesh(loadingRamp, 0);
+          ships[i].add(ramp, ramp.clone());
+        }
         ships[i].name = `ferry ${i}`;
         ships[i].castShadow = ships[i].receiveShadow = true;
         ships[i].userData.flood = 0;
@@ -185,17 +193,35 @@ export async function create(ctx) {
       }
       const ship = ships[i];
       ship.visible = near;
+      decks[i] = null;
       if (!near) continue;
       const swell = Math.min(1, env.wind.value.length() / 14) * (0.35 + 0.65 * where.moving);
       const ground = ctx.terrain.heightAt(x, z); // the surveyed bed is less deep than the dredged channel: only dry ground lifts the ship
       const drop = (x * x + z * z) / (2 * 6371000); // the area frame is flat, the sea is not
-      ship.position.set(x, Math.max(env.seaLevel.value + Math.sin(time * 0.7 + i) * 0.05 * swell, ground > -900 ? ground + 0.3 : -99) - drop, z);
-      ship.rotation.set(Math.sin(time * 0.83 + i * 2) * 0.006 * swell, Math.atan2(where.dx, where.dz), Math.sin(time * 0.61 + i) * 0.012 * swell, 'YXZ');
+      const level = Math.max(env.seaLevel.value + Math.sin(time * 0.7 + i) * 0.05 * swell, ground > -900 ? ground + 0.3 : -99);
+      const { dx, dz, way } = where;
+      ship.position.set(x, level - drop, z);
+      ship.rotation.set(0, Math.atan2(dx, dz), 0, 'YXZ');
+      const end = way === 0 ? -1 : way === 1 ? 1 : 0;
+      const deck = decks[i] = { x, z, dx, dz, height: level + 1.5, end };
+      // Distance from the ship centre to the top of each surveyed slip.
+      if (end < 0) Object.assign(deck, { reach: 29.85, shore: LANDING_HEIGHT });
+      if (end > 0) Object.assign(deck, { reach: 42, shore: 2.05 });
+      ship.children.forEach((ramp, k) => {
+        const side = k ? 1 : -1;
+        const span = side === end ? deck.reach - HINGE : 0.24;
+        const rise = side === end ? deck.shore - deck.height : 1.58;
+        ramp.position.set(0, 1.51, side * HINGE);
+        ramp.rotation.set(-Math.atan2(rise, span), k ? 0 : Math.PI, 0, 'YXZ');
+        ramp.scale.z = Math.hypot(span, rise);
+      });
     }
   }
 
   return {
-    ships, seals,
+    obstacleAt: landmarkContact(places),
+    ships, seals, decks, sail: course ? sail : null,
+    get ferrySheet() { return paints.ferry?.sheet; },
     /** for labels: { id, name: { en, de }, info: { en, de }, x, y, z, top } */
     list: named,
     /** true when a building of the house data is drawn here instead */
@@ -203,7 +229,6 @@ export async function create(ctx) {
     get idle() { return (!course || !!paints.ferry) && places.every((p) => p.root || p.far); },
     update(tick) {
       const { dt, eye, date, cut } = tick;
-      if (course) sail(tick);
       seals?.update(tick);
       kites?.update(tick);
       let budget = ctx.state.fast ? Infinity : 1;

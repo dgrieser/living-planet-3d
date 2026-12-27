@@ -42,6 +42,10 @@ const BREWERY = { style: STYLE.oldTown, shops: false, roof: [158, 84, 56], layer
 
 const KNOWN = {
   fanoe: [
+    // Local midpoint of each shop front relative to the building centre.
+    [-2506.87, -3718.24, { store: { name: 'ny form', x: 3.04, z: -16.87, color: [28, 51, 74] } }],
+    [-1200.82, -4305.9, { store: { name: 'SPAR', x: 2.19, z: 22.09, color: [182, 33, 36] } }],
+    [-372.21, -4754.51, { store: { name: 'SuperBrugsen', x: -20.83, z: 14.4, color: [177, 27, 38] } }],
     // the square of the ferry: information hut, clock
     [181, -5566, HUT], [198, -5577, MODEL],
     [177, -5618.1, SHED], [164.6, -5621.6, SHED], [175.8, -5612.4, SHED], [163.2, -5615.8, SHED], [174.4, -5606.7, SHED], [162, -5610.1, SHED],

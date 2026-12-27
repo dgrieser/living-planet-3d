@@ -122,6 +122,36 @@ export function keepSurvey(before, after) {
   return after;
 }
 
+// Some surveyed gable trims continue past the ridge. A separate
+// triangular filler connects the two overshooting corners to the true
+// ridge vertex. Bring both corners of the strip back to that vertex,
+// preserving the thickness of the reed, and discard the collapsed filler.
+function fitGables(b) {
+  const tips = [];
+  for (const f of b.soffits) {
+    if (f.points.length !== 3) continue;
+    const [high, low, ridge] = [...f.points].sort((a, c) => c[1] - a[1]);
+    if (high[1] < b.ridge + 0.3 || Math.hypot(high[0] - low[0], high[2] - low[2]) > 0.05) continue;
+    if (b.roofs.some((r) => r.points.some((p) => Math.hypot(...sub(p, ridge)) < 0.06))) tips.push({ high, low, ridge });
+  }
+  if (!tips.length) return;
+  b.soffits = b.soffits.flatMap((f) => {
+    let changed = false;
+    const points = f.points.map((p) => {
+      for (const { high, low, ridge } of tips) {
+        if (p === high || p === low || Math.hypot(...sub(p, high)) < 0.03 || Math.hypot(...sub(p, low)) < 0.03) {
+          changed = true;
+          return [ridge[0], ridge[1] + p[1] - high[1], ridge[2]];
+        }
+      }
+      return p;
+    });
+    if (!changed) return [f];
+    const repaired = surface(4, [points, ...f.holes.map((h) => h.map((q) => f.point(...q)))], f.color);
+    return repaired ? [keepSurvey(f, repaired)] : [];
+  });
+}
+
 /**
  * Single corners of the surveyed roofs that shoot metres into the air: the corner sits at the height of the eave in the neighbouring
  * surface, and the roof runs to it as a needle. Returns the faces without them.
@@ -226,6 +256,7 @@ export function readBuildings({ meta, data: s }) {
     }
     for (const face of withoutSpikes(faces)) (face.kind === 4 ? b.soffits : face.kind === 1 || face.kind === 2 ? b.roofs : b.walls).push(face);
     if (b.roofs.length) b.ridge = Math.max(...b.roofs.flatMap((r) => r.points.map((p) => p[1])));
+    if (b.soffits.length && b.roofs.length) fitGables(b);
     if (!b.soffits.length) liftRoofs(b);
     list.push(b);
   }

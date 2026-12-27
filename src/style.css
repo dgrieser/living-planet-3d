@@ -1010,7 +1010,24 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
 .lp-earth-caption__meta { font-size: 0.82rem; font-variant-numeric: tabular-nums; opacity: 0.85; }
 .lp-earth-caption__text { margin-top: 6px !important; font-size: 0.95rem; line-height: 1.45; text-wrap: pretty; }
 
-/* compass, zoom, walking */
+/* Earth mode switches share the panel's existing actions, including the folded rail. */
+.lp-earth-action[hidden] { display: none; }
+.lp-earth-action .lp-icon { width: 19px; height: 19px; }
+.lp-panel__header:has(.lp-earth-action) { padding-inline: 10px; gap: 6px; }
+.lp-panel__actions:has(.lp-earth-action) { gap: 4px; }
+.lp-panel__header:has(.lp-earth-action) .lp-panel__title { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+@media (pointer: coarse), (max-width: 720px) {
+  .lp-panel__actions:has(.lp-earth-action) { --tap: 40px; gap: 3px; }
+}
+@media (max-width: 390px) and (orientation: portrait) {
+  .lp-panel__actions:has(.lp-earth-action) { --tap: min(10.5vw, 39px); }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .lp-panel:not(.is-collapsed) .lp-panel__actions:has(.lp-earth-action) { --tap: min(5.1vw, 38px); }
+  .lp-panel.is-collapsed .lp-panel__actions:has(.lp-earth-action) { --tap: min(12dvh, 42px); gap: 4px; }
+}
+
+/* Zoom, jump and recenter stay within reach during play. */
 .lp-earth-tools { position: absolute; z-index: 4; left: calc(16px + var(--sal)); bottom: 52px; display: flex; flex-direction: column; gap: 8px; }
 .lp-earth-tools__btn {
   appearance: none; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; cursor: pointer;
@@ -1050,8 +1067,8 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
   touch-action: none; user-select: none; -webkit-user-select: none; opacity: 0.62; transition: opacity 200ms ease;
 }
 .lp-earth-stick[hidden] { display: none; }
-/* the caption stands in the same corner on a phone: it goes first */
-.lp-earth-caption.is-shown ~ .lp-earth-stick:not(.is-held) { opacity: 0; }
+/* Keep the movement stick usable even during a place announcement. */
+.lp-sim:has(.lp-earth-stick:not([hidden])) > .lp-earth-caption { bottom: calc(var(--covered-bottom) + 154px); }
 .lp-earth-stick.is-held { opacity: 1; }
 .lp-earth-stick__knob {
   position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%;
@@ -1149,7 +1166,8 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
 .lp-earth-film__area { display: none; position: absolute; left: 7px; top: 5px; font-size: 0.66rem; font-weight: 600; color: #fff; text-shadow: 0 0 3px rgba(0, 0, 0, 0.55), 0 1px 6px rgba(0, 0, 0, 0.5); }
 .lp-earth-film__card.is-elsewhere .lp-earth-film__area { display: block; }
 
-.is-cinema > :is(.lp-earth-tools, .lp-earth-labels, .lp-earth-caption, .lp-earth-sources) { display: none; }
+.is-cinema .lp-earth-tools__btn--zoom,
+.is-cinema > :is(.lp-earth-labels, .lp-earth-caption, .lp-earth-sources) { display: none; }
 
 /* phones: below the header, above the sheet or beside it */
 @media (max-width: 720px) and (orientation: portrait), (orientation: landscape) and (max-height: 500px) {
@@ -1186,6 +1204,9 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
 @media (pointer: coarse) {
   .lp-earth-tools__btn--zoom { display: none; }
   .lp-earth-tools__btn { width: 46px; height: 46px; }
+  .lp-earth-tools__btn--jump { width: 62px; height: 62px; touch-action: none; user-select: none; }
+  .lp-earth-tools__btn--jump:active { background: rgba(68, 153, 232, 0.6); }
+  .lp-earth-tools__btn--jump .lp-icon { width: 27px; height: 27px; }
   .lp-earth-credit__more::after { content: ''; position: absolute; inset: -14px -12px; } /* a finger needs more than the eye */
   .lp-earth-film { scrollbar-width: none; }
 }

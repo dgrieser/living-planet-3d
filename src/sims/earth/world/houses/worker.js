@@ -73,6 +73,7 @@ async function planChunk({ key, base, area, skip, local, pageOffset }) {
     if (own) b.style = own.style ?? b.style;
     const look = lookOf(b, rnd, area === 'fanoe', own, b.z + cz * CHUNK);
     if (area === 'fanoe') look.sign = houseSign(b.name, b.x + cx * CHUNK, b.z + cz * CHUNK);
+    if (own?.store) look.store = own.store;
     b.look = look;
     analyseRoofs(b, look, footprints);
     planFacades(b, look, rnd, footprints, toRoad);

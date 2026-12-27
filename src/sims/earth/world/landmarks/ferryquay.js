@@ -195,12 +195,12 @@ function gangway(m) {
 }
 
 /** along and across the ramp, from the northern corner at the land */
-const RAMP = { x: 200.95, z: -5574.9, along: [0.702, -0.712], length: 21.2 };
+const RAMP = { x: 200.95, z: -5574.9, along: [0.702, -0.712], length: 17 };
 const onRamp = (u, v) => [RAMP.x + RAMP.along[0] * u - RAMP.along[1] * v, RAMP.z + RAMP.along[1] * u + RAMP.along[0] * v];
 const WALK = [0.1, 3.3]; // m across: way for people
 const LANE = [3.55, 7.95]; // m across: way for cars
 const laneAt = (u) => 2.37 - Math.max(0, u - 1) * 0.063;
-const WALK_Y = 2.4;
+export const LANDING_HEIGHT = laneAt(RAMP.length);
 
 /** Bridge for the cars, its sea end follows the deck of the ferry; beside it the old way for people. */
 function ramp(m) {
@@ -223,27 +223,24 @@ function ramp(m) {
     }
     m.quad(p(end, v + w, foot(end)), p(end, v, foot(end)), p(end, v, top(end)), p(end, v + w, top(end)), material);
   };
+  // Bridge the survey cut between the road surface and the ramp hinge.
+  m.quad(p(-2.5, LANE[1], 2.37), p(0, LANE[1], 2.37), p(0, LANE[0], 2.37), p(-2.5, LANE[0], 2.37), ASPHALT);
   strip(...LANE, laneAt, paving(LAYING.grating, [0.052, 0.054, 0.058]), 6);
-  strip(...WALK, () => WALK_Y, SANDED);
+  strip(...WALK, laneAt, SANDED, 6);
   // painted line between the lanes, steel strips along the edges
   strip(5.7, 5.82, (u) => laneAt(u) + 0.012, { color: [0.4, 0.41, 0.4] }, 6);
-  girder(WALK[0] - 0.1, 0.22, () => WALK_Y + 0.08, () => WALK_Y - 0.75, CONCRETE);
-  girder(WALK[1], 0.25, () => WALK_Y + 0.12, (u) => laneAt(u) - 0.8, PALE);
+  girder(WALK[0] - 0.1, 0.22, (u) => laneAt(u) + 0.08, (u) => laneAt(u) - 0.75, CONCRETE);
+  girder(WALK[1], 0.25, (u) => laneAt(u) + 0.12, (u) => laneAt(u) - 0.8, PALE);
   girder(LANE[1], 0.3, (u) => laneAt(u) + 0.55, (u) => laneAt(u) - 0.8, PALE);
-  m.quad(p(0, WALK[0], WALK_Y - 0.6), p(end, WALK[0], WALK_Y - 0.6), p(end, WALK[1], WALK_Y - 0.6), p(0, WALK[1], WALK_Y - 0.6), STEEL);
+  m.quad(p(0, WALK[0], 1.77), p(end, WALK[0], LANDING_HEIGHT - 0.6), p(end, WALK[1], LANDING_HEIGHT - 0.6), p(0, WALK[1], 1.77), STEEL);
   m.quad(p(0, LANE[0], 1.6), p(end, LANE[0], laneAt(end) - 0.7), p(end, LANE[1], laneAt(end) - 0.7), p(0, LANE[1], 1.6), STEEL);
-  // the end: beam in the colour of rust, flaps that lie on the deck of the ship
-  m.quad(p(end, WALK[1], WALK_Y - 0.75), p(end, WALK[0], WALK_Y - 0.75), p(end, WALK[0], WALK_Y), p(end, WALK[1], WALK_Y), OCHRE);
+  // the end: rust-coloured beam under the hinged loading ramp
+  m.quad(p(end, WALK[1], LANDING_HEIGHT - 0.75), p(end, WALK[0], LANDING_HEIGHT - 0.75), p(end, WALK[0], LANDING_HEIGHT), p(end, WALK[1], LANDING_HEIGHT), OCHRE);
   m.quad(p(end, LANE[1], laneAt(end) - 0.8), p(end, LANE[0], laneAt(end) - 0.8), p(end, LANE[0], laneAt(end)), p(end, LANE[1], laneAt(end)), OCHRE);
-  for (let i = 0; i < 4; i++) {
-    const [a, b] = [LANE[0] + 0.06 + i * 1.1, LANE[0] + 1.1 + i * 1.1];
-    const y = laneAt(end);
-    m.slab([p(end, b, y), p(end + 1.5, b, y - 0.14), p(end + 1.5, a, y - 0.14), p(end, a, y)], OCHRE, 0.05);
-  }
   // railings of zinc
   const rail = (v, y) => railing(m, [onRamp(0.2, v), onRamp(end, v)], ZINC, { height: (x, z) => y((x - RAMP.x) * RAMP.along[0] + (z - RAMP.z) * RAMP.along[1]), bars: 0.2, post: 8 });
-  rail(WALK[0], () => WALK_Y + 0.05);
-  rail(WALK[1] + 0.12, () => WALK_Y + 0.08);
+  rail(WALK[0], (u) => laneAt(u) + 0.05);
+  rail(WALK[1] + 0.12, (u) => laneAt(u) + 0.08);
   rail(LANE[1] + 0.15, (u) => laneAt(u) + 0.5);
   // a pipe with the cables beside the walk
   m.tube([p(0.2, -0.45, 1.75), p(9.5, -0.45, 1.75), p(9.5, -0.45, 1.2)], 0.14, ZINC, 8);
@@ -341,6 +338,6 @@ export function quayAt(x, z) {
   const [dx, dz] = [x - RAMP.x, z - RAMP.z];
   const u = dx * RAMP.along[0] + dz * RAMP.along[1];
   const v = dz * RAMP.along[0] - dx * RAMP.along[1];
-  if (u > -0.3 && u < RAMP.length && v > WALK[0] && v < LANE[1]) return v < WALK[1] + 0.2 ? WALK_Y : laneAt(u);
+  if (u > -2.5 && u < RAMP.length && v > WALK[0] && v < LANE[1]) return laneAt(u);
   return LANDING.some((ring) => insideRing(ring, x, z)) ? LANDING_Y : -Infinity;
 }

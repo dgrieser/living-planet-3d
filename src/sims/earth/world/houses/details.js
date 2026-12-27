@@ -2,7 +2,7 @@
  * The parts of a house that stick out of its walls and roofs. Middle level: boards and undersides of the roof overhang, chimneys,
  * parapets, balconies, posts of canopies. Near level: gutters, downpipes, ridge tiles, sills, steps, porches, awnings, shutters.
  */
-import { DOORS, FINISH, OPENING, SIGN_ROWS } from './format.js';
+import { DOORS, FINISH, OPENING, SIGN_ROWS, SIGNS } from './format.js';
 import { STYLE, insideRing, randomOf } from './parse.js';
 import { signColumns, signPlace } from './names.js';
 import { roofLook } from './look.js';
@@ -241,6 +241,21 @@ export function createDetails(layers, area) {
     if (b.style === STYLE.canopy) {
       for (const roof of b.roofs) posts(mesh, b, look, roof);
       return;
+    }
+    if (look.store) {
+      const { name, x, z, color } = look.store;
+      const front = b.walls.find((w) => {
+        const p = w.point(w.width / 2, 0);
+        return Math.hypot(p[0] - x, p[2] - z) < 0.4;
+      });
+      if (front) {
+        const y = Math.min(front.top - 0.82, 2.76);
+        const mid = front.width / 2;
+        const width = name === 'SuperBrugsen' ? 8 : 6;
+        paint(mesh, color, FINISH.sign);
+        box(mesh, front.point(mid, y), front.along, front.n, width + 0.2, width / 8, 0.14);
+        lettering(mesh, front.point(mid, y, 0.15), front.along, front.n, width, [255, 254, 248], SIGNS.fanoe.indexOf(name));
+      }
     }
     soffits(mesh, b, look);
     for (const arch of b.arches ?? []) fitArch(mesh, arch, paint);
@@ -572,7 +587,7 @@ export function createDetails(layers, area) {
         else if (o.type === OPENING.window || o.type === OPENING.french || o.type === OPENING.shop || o.type === OPENING.church) windowParts(mesh, look, wall, o, shutters);
       }
       const shops = openings.filter((o) => o.type === OPENING.shop);
-      if (shops.length) shopDressing(mesh, look, wall, shops, rnd);
+      if (shops.length && !look.store) shopDressing(mesh, look, wall, shops, rnd);
     }
   }
 

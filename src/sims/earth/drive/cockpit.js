@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { finishes, parts } from './trim.js';
+import { finishes, outline, parts } from './trim.js';
 import { frontDoor, sideMirror } from './doors.js';
 import { dashboard } from './dashboard.js';
 import { steeringColumn, steeringWheel } from './wheel.js';
@@ -7,6 +7,38 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { instruments } from './instruments.js';
 import { mirrors } from './mirrors.js';
 import { windshield } from './windshield.js';
+
+// Curved housing, rolled lip, dip lever and swivel on a short windscreen shoe.
+function rearView(p, reflection, aspect) {
+  const { black, rubber, piano, shell } = p;
+  p.box(black, 282, 286, -643, 78, 71, 45, 16, -0.54);
+  p.box(rubber, 282, 278, -627, 67, 55, 39, 14, -0.54);
+  p.pipe(black, 10, [[282, 275, -630], [272, 242, -610], [260, 222, -602], [256, 204, -596]]);
+  const m = p.at(257, 195, -575, 0.165, -0.215, -0.015);
+  m.disc(rubber, 0, 3, -23, 17, 18);
+  const corners = [[-114, 32], [0, 35], [114, 32], [111, -29], [43, -33], [-43, -33], [-111, -29]];
+  const edge = (s) => corners.map(([x, y]) => [x * s, y * s]);
+  m.plate(rubber, edge(0.9), 17, 1, 21, 8);
+  m.plate(shell, edge(0.98), 14, 4, 7, 3);
+  m.plate(black, corners, 14, 6, 6, 1.5);
+  m.plate(piano, edge(0.97), 12, 7, 3);
+  m.box(rubber, 0, -36, 0, 34, 9, 18, 4, -0.29);
+  m.box(black, 0, -40, 4, 26, 4, 9, 1);
+  // One shared panorama, reversed horizontally. Render target V starts at the top.
+  const glass = new THREE.ShapeGeometry(outline(edge(0.935), 11));
+  const { position, uv } = glass.attributes;
+  for (let i = 0; i < uv.count; i++) {
+    uv.setXY(i, 0.5 - position.getX(i) * 0.0025, 0.46 - position.getY(i) * aspect * 0.0025);
+  }
+  m.add(glass, reflection, 0, 0, 7.5);
+  // Bottom edge of the rear window, with the three folded head restraints.
+  m.plate(black, [[-104, -29], [104, -29], [97, -25], [0, -21], [-97, -25]], 2, 8, 1, 0);
+  for (const x of [-59, 0, 59]) {
+    const y = x ? -24 : -26;
+    m.box(black, x, y, 8.5, 30, 14, 1, 0);
+    m.plate(rubber, [[x - 16, y], [x - 14, y + 10], [x + 14, y + 10], [x + 16, y]], 5, 9, 1, 0);
+  }
+}
 
 /** Left-hand drive Scénic III. Parts in millimetres relative to the driver's eye,
  * with the centre line 36 cm to the right. Only the interior is drawn. */
@@ -50,18 +82,8 @@ export function createCabin(ctx, car) {
   box(black, 360, -1080, 380, 1740, 160, 3180);
   box(liner, 360, 377, 770, 1630, 120, 2850, 55);
   box(rubber, 360, 345, -544, 1640, 64, 120, 30);
-  pipe(black, 15, [[252, 333, -591], [252, 190, -599]]);
-  const mirror = p.at(252, 193, -593, 0, -0.12);
-  mirror.box(rubber, 0, 0, 0, 226, 71, 45, 18);
   const aspect = rear.texture.image.width / rear.texture.image.height;
-  const plane = new THREE.PlaneGeometry(202, 50);
-  // Render-target UVs have their origin at the top left on both backends.
-  // Read only the middle of the panorama, reversing the horizontal axis.
-  const half = 0.295 * aspect * 50 / 202;
-  const t = 0.5 - half;
-  const b = 0.5 + half;
-  plane.setAttribute('uv', new THREE.Float32BufferAttribute([0.795, t, 0.205, t, 0.795, b, 0.205, b], 2));
-  mirror.add(plane, reflection, 0, 0, 23);
+  rearView(p, reflection, aspect);
 
   for (const side of [-1, 1]) {
     const x = 360 + side * 839;

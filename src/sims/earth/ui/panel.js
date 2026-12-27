@@ -52,11 +52,9 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
   // the shared cinema helper wants a three.js scene for its guide layers; here the guides are page elements
   const stage = { setViewShift, scene: { traverse() {} }, camera: { layers: { enable() {}, disable() {} } }, requestRender() {} };
   const viewShift = createPanelShift({ sim: stage, viewport });
-  const viewsOf = (area) => [...PLACES[area].map(({ id }) => ({ id, labelKey: `${KEYS}.places.${id}` })), { id: 'space', labelKey: `${KEYS}.places.space` }];
   const panel = createPanel({
     onToggle: () => viewShift.sync(),
     onReset: () => { view.reset(); actions.reset(); },
-    camera: { views: viewsOf(state.area), onSelect: (id) => actions.goToPlace(id) },
   });
 
   // --- when ----------------------------------------------------------------------------------------------------------------
@@ -225,9 +223,7 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
       if (next === area) return;
       area = next;
       film.order(next);
-      panel.setCameraViews(viewsOf(next), state.place);
     },
-    showPlace: (id, announce) => panel.setCameraView(id, { announce }),
     setExposure: (v) => exposure.slider.setValue(v),
     setFov: (v) => fov.slider.setValue(v),
     dispose() {

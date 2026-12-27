@@ -70,6 +70,9 @@ export async function create(ctx) {
   for (let i = 0; i < meta.count; i++) {
     const kind = kindName(i);
     const [x, z] = [data.x[i], data.z[i]];
+    // The survey caught the Esbjerg boarding lane with its boom down.
+    // The ferry's working gate now controls access instead.
+    if (danish && kind === 'gate' && Math.hypot(x - 2237.39, z + 6791.34) < 0.5) continue;
     // what stands on the quay of the ferry: the ground of the survey lies below its model
     if (danish) data.y[i] = Math.max(data.y[i], quayAt(x, z) - (x * x + z * z) / (2 * 6371000));
     const y = data.y[i];
@@ -178,8 +181,17 @@ export async function create(ctx) {
   for (const i of [...small, ...wide]) file(data.x[i], data.z[i], 'points', i);
   for (const p of pieces) file((p.ax + p.bx) / 2, (p.az + p.bz) / 2, 'pieces', p);
   // Probe only the subcells within half a line piece of the bumper.
-  const posts = new Set(['street_lamp', 'traffic_sign', 'traffic_light', 'bollard', 'flagpole', 'post_box', 'bench', 'bus_shelter']);
-  function obstacleAt(x, z, radius) {
+  // Approximate footprints in metres. Long seats and shelters follow
+  // their surveyed orientation. Signs collide only at the supporting post.
+  const sizes = {
+    bench: [0.27, 0.67, 0.6], bus_shelter: [0.54, 1.08], picnic_table: [0.72, 0.38, 0.78],
+    street_cabinet: [0.25, 0.22, 1.05], bin: [0.23, 0, 0.98], bicycle_stand: [0.18, 0.63, 0.8],
+    gate: [0.12, 1.15, 1.1], gravestone: [0.16, 0.24, 0.82], boulder: [0.45, 0, 0.54],
+    statue: [0.45], fountain: [0.94, 0, 0.85], bollard: [0.1, 0, 0.86], post_box: [0.23],
+    playground: [0.65], power_tower: [1.5], mast: [0.4], hunting_stand: [0.82], table_set: [0.7],
+  };
+  function obstacleAt(probe) {
+    const { x, z, radius, base } = probe;
     const reach = radius + PIECE.other / 2;
     for (let iz = Math.floor((z - reach) / SMALL); iz <= (z + reach) / SMALL; iz++) {
       for (let ix = Math.floor((x - reach) / SMALL); ix <= (x + reach) / SMALL; ix++) {
@@ -189,21 +201,27 @@ export async function create(ctx) {
         if (!cell) continue;
         const sub = ix - cx * PER + PER * (iz - cz * PER);
         for (const i of cell.points[sub] ?? []) {
-          if ((x - data.x[i]) ** 2 + (z - data.z[i]) ** 2 < (radius + 0.1) ** 2 && posts.has(kindName(i))) return 'metal';
+          const dx = x - data.x[i], dz = z - data.z[i];
+          if (dx * dx + dz * dz > (radius + 2.2) ** 2) continue;
+          const kind = kindName(i);
+          if (kind === 'manhole' || kind === 'buoy' || kind === 'boat') continue;
+          if ((kind === 'christmas_tree' && !(seasonWas & 1)) || (kind === 'table_set' && !(seasonWas & 2))) continue;
+          const [width, half = 0, height = Infinity] = sizes[kind] ?? [0.105];
+          const c = Math.cos(data.rot[i]), s = Math.sin(data.rot[i]);
+          const u = Math.max(-half, Math.min(half, dx * c + dz * s));
+          probe.touch(kind === 'boulder' ? 'bump' : 'metal', dx - u * c, dz - u * s, width, base + height);
         }
         for (const p of cell.pieces[sub] ?? []) {
-          if (p.kind === 'hedge' || p.kind === 'dike_edge') continue;
-          const dx = p.bx - p.ax;
-          const dz = p.bz - p.az;
+          if (p.kind === 'dike_edge') continue;
+          const dx = p.bx - p.ax, dz = p.bz - p.az;
           const t = Math.max(0, Math.min(1, ((x - p.ax) * dx + (z - p.az) * dz) / (dx * dx + dz * dz || 1)));
-          if ((x - p.ax - dx * t) ** 2 + (z - p.az - dz * t) ** 2 < radius ** 2) {
-            if (p.kind.startsWith('wall')) return 'wall';
-            return p.kind === 'fence_wood' ? 'bump' : 'metal';
-          }
+          const hedge = p.kind === 'hedge';
+          const wall = p.kind.startsWith('wall');
+          const kind = wall ? 'wall' : hedge || p.kind === 'fence_wood' ? 'bump' : 'metal';
+          probe.touch(kind, x - p.ax - dx * t, z - p.az - dz * t, hedge ? 0.32 : wall ? 0.13 : 0.045, base + p.height);
         }
       }
     }
-    return null;
   }
 
   const wideCells = new Map();

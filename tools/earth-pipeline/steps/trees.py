@@ -893,6 +893,8 @@ BY_HAND = {'fanoe': [
     ]),
     # the quay north of the ferry (landmarks/ferryquay.js): what the survey took for trees are lamps, flagpoles and the sheds' masts
     ((0, 0), (1, 0), (178, -5634, 241, -5576), []),
+    # Esbjerg ferry berth and approach: the inventory picked up objects in the water, including the vessel itself.
+    ((2195.66, -6764.97), (0.833147, -0.553052), (-76, -11, 27, 22), []),
     # car park behind it: low hedges between the rows of cars and the street
     ((0, 0), (1, 0), (157, -5735, 181, -5625), [
         (x0 + (x1 - x0) * k / 9, z0 + (z1 - z0) * k / 9, 3.0, 1.05 + 0.12 * (k % 3), 0.62, 'hedge', 118 + 5 * (k % 4))

@@ -111,6 +111,16 @@ function rail(m, points) {
   }
 }
 
+// Unit length, stretched along local +Z from the deck hinge to the quay.
+export function loadingRamp(m) {
+  m.box([-3.9, -0.17, 0], [3.9, 0, 1], GREY);
+  for (const x of [-3.8, 3.8]) {
+    m.box([x - 0.09, 0, 0], [x + 0.09, 0.13, 1], BEIGE);
+    m.box([x - 0.04, 0.13, 0], [x + 0.04, 0.14, 1], ORANGE);
+  }
+  for (const x of [-1.95, 0, 1.95]) m.box([x - 0.035, 0, 0], [x + 0.035, 0.009, 1], DARK);
+}
+
 export function ferry(m) {
   hull(m);
   // --- houses on both sides of the car deck, the saloon above it
@@ -154,8 +164,7 @@ export function ferry(m) {
         }
       }
       m.box([-6.2, FLOOR, 6.2], [-5.4, 8.2, 7.3], BLUE);
-      // ramp, folded up at sea, between two posts
-      m.slab([[-3.9, 2.95, 24.7], [-3.9, 1.45, 24.05], [3.9, 1.45, 24.05], [3.9, 2.95, 24.7]], GREY, 0.18, BEIGE);
+      // Posts either side of the hinged ramp.
       for (const x of [-4.15, 4.15]) m.box([x - 0.16, 1.5, 23.3], [x + 0.16, 3.1, 23.75], WHITE);
       const bollard = [[0.13, 1.5], [0.13, 1.95], [0.19, 1.96], [0.19, 2.05], [0, 2.05]];
       for (const x of [-4.3, 3.6]) for (const z of [20.6, 21.3]) m.at([x, 0, z], 0, () => m.turned(bollard, BLUE, { sides: 10 }));

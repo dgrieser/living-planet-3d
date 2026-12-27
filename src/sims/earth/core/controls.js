@@ -12,6 +12,8 @@
  */
 import * as THREE from 'three/webgpu';
 import { createStride, EYE_HEIGHT, surfaceOf } from '../model/stride.js';
+import { contact, walk } from '../model/contact.js';
+import { carry } from '../model/passage.js';
 import { createDrive } from '../drive/drive.js';
 import { DEG } from '../model/geodesy.js';
 import { createFlight, naturalPitch, offsetPlace, course, turn } from './flight.js';
@@ -54,6 +56,8 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
   let resting = null;
   let mode = 'fly';
   let drive = null;
+  let ride = null;
+  let walkingSpeed = 0;
   let glance = 0;
   const rotation = new THREE.Euler();
   const pedals = new Set();
@@ -547,6 +551,7 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
   }
 
   function applyKeys(dt) {
+    walkingSpeed = 0;
     const run = held.has('Shift');
     let [x, y] = [stick.x, stick.y];
     let [dh, dp] = [0, 0];
@@ -568,10 +573,9 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     if (size > 0.02) {
       if (mode === 'walk') top = stride.speed(run || Math.hypot(stick.x, stick.y) > 0.94, depth);
       else top = Math.min(4e6, 3 + agl * 1.1) * (run ? 3 : 1);
-      if (mode === 'walk' && !stride.airborne) top *= footingFactor(x / size, y / size);
       top *= Math.min(1, size) / size;
     }
-    const k = ease(dt, mode === 'fly' ? 0.22 : stride.airborne ? 1.25 : stride.swimming ? 0.36 : 0.13);
+    const k = ease(dt, mode === 'fly' ? 0.22 : stride.airborne ? 0.18 : stride.swimming ? 0.36 : 0.065);
     pace.x += (x * top - pace.x) * k;
     pace.y += (y * top - pace.y) * k;
     const speed = pace.length();
@@ -581,8 +585,19 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
       // the heading follows the meridians, so that one keeps going straight on
       const { bearing } = course(to, { lat, lon });
       if (height > 50000) heading += turn(heading + Math.atan2(pace.x, pace.y) + Math.PI, bearing);
-      lat = to.lat;
-      lon = to.lon;
+      if (mode === 'walk' && terrain.heightAt && course({ lat, lon }, { lat: frame.latDeg, lon: frame.lonDeg }).distance < 25000) {
+        const [x, , z] = frame.fromLonLat(lon, lat, 0, triple);
+        const [tx, , tz] = frame.fromLonLat(to.lon, to.lat, 0, triple);
+        const feet = stride.swimming ? height - 0.32 : stride.foot ?? ground;
+        const result = walk(ctx, x, z, tx - x, tz - z, feet, stride.airborne);
+        walkingSpeed = result.travelled / dt;
+        // Project back onto the ellipsoid, keeping the camera stable at rest.
+        if (result.travelled > 0) ({ lat, lon } = frame.toLonLat(result.x, triple[1], result.z));
+      } else {
+        lat = to.lat;
+        lon = to.lon;
+        walkingSpeed = speed;
+      }
       moved = true;
     } else pace.set(0, 0);
     if (lift && mode === 'fly') {
@@ -602,12 +617,6 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     }
     return moved;
   }
-  /** Slower uphill, no way up walls. */
-  function footingFactor(x, y) {
-    const to = offsetPlace({ lat, lon }, 0.8, heading + Math.atan2(x, y));
-    const rise = (footingAt(to.lon, to.lat) - footingAt(lon, lat)) / 0.8;
-    return rise > 0 ? clamp(1 - rise * 0.9, 0.35, 1) * (1 - smooth(1.1, 1.9, rise)) : clamp(1 + rise * 0.35, 0.6, 1);
-  }
 
   // --- flights ---------------------------------------------------------------------------------------------------------------
   /**
@@ -620,6 +629,7 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     stop();
     gesture = null;
     pace.set(0, 0);
+    ride = null;
     stride.reset();
     const from = { lat, lon, agl: Math.max(0.1, height - floorAt(lon, lat)), heading, pitch };
     const agl = pose.agl ?? Math.max(EYE_HEIGHT, (pose.height ?? 100) - floorAt(pose.lon, pose.lat));
@@ -656,6 +666,7 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
   }
   /** Takes a pose (angles in rad) at once. */
   function put(pose) {
+    ride = null;
     ({ lat, lon, heading, pitch } = pose);
     stride.reset();
     pace.set(0, 0);
@@ -689,6 +700,8 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     pitch = -5 * DEG;
   }
   function driveFrame(dt) {
+    // Consume drags while the accelerator is held, including their inertia.
+    if (pedals.has('KeyW')) recenter();
     const down = (key, arrow) => Number(held.has(key) || held.has(arrow) || pedals.has(key));
     drive.update(dt, {
       throttle: down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown'),
@@ -706,6 +719,8 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
   /** On foot, driving or in the air. With `move` the camera goes down to the street ahead or takes off again. */
   function setMode(next, { move = true } = {}) {
     if (drive && next === mode) return;
+    const onBoard = drive?.onBoard || ride;
+    ride = null;
     if (drive) {
       drive.dispose();
       drive = null;
@@ -719,10 +734,11 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
       gesture = null;
       fixedFov = null;
       recenter();
-      drive = createDrive(ctx, sound, { lon, lat, heading, agl: height - floorAt(lon, lat) });
+      drive = createDrive(ctx, sound, { lon, lat, heading, agl: onBoard ? EYE_HEIGHT : height - floorAt(lon, lat) });
       ctx.cut();
     }
     if (next !== mode) {
+      stop(); // A previous look drag must not start coasting on takeoff.
       mode = next;
       onMode?.(mode);
     }
@@ -733,7 +749,7 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     if (!move) return;
     write();
     const agl = height - floorAt(lon, lat);
-    if (mode === 'walk' && agl > 2.5) {
+    if (mode === 'walk' && !onBoard && agl > 2.5) {
       const ahead = pick(middle(ray));
       const spot = ahead ? frame.toLonLat(ahead.x, ahead.y, ahead.z) : { lat, lon };
       const near = course({ lat, lon }, spot).distance < Math.max(600, agl * 8) ? spot : { lat, lon };
@@ -751,7 +767,7 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     }
     const oldGround = ground;
     if (gesture) applyGesture(dt);
-    else coast(dt);
+    else if (mode === 'fly') coast(dt);
     if (drive) return driveFrame(dt);
     if (wheel.rest) {
       const part = Math.abs(wheel.rest) < 0.002 ? wheel.rest : wheel.rest * ease(dt, 0.09);
@@ -759,15 +775,27 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
       if (!zoom(part, wheel.target)) wheel.rest = 0;
       if (!wheel.rest) wheel.target = null;
     }
+    const decks = ctx.modules.landmarks?.decks;
+    const carried = carry(decks, ride);
+    if (carried) {
+      ({ lat, lon } = frame.toLonLat(carried.x, -(carried.x ** 2 + carried.z ** 2) / 12742000, carried.z));
+      heading += carried.turn;
+      stride.lift(carried.lift);
+    }
     const moved = applyKeys(dt);
     if (moved) resting = null;
 
     // stand on the ground, follow it closely when low, never dig in
-    const now = standAt(lon, lat);
+    const now = mode === 'walk' ? null : standAt(lon, lat);
     if (mode === 'walk') {
       frame.fromLonLat(lon, lat, 0, triple);
       cover = terrain.coverAt(triple[0], triple[2]);
-      let floor = terrain.heightAtLonLat(lon, lat);
+      const [x, , z] = triple;
+      const local = terrain.heightAt && Math.hypot(x, z) < 25000 && Math.abs(triple[1]) < 200;
+      const support = local && contact(ctx, x, z, 0.29, stride.foot);
+      ride = support && !support.hit ? support.ride : null;
+      let floor = support ? support.floor : terrain.heightAtLonLat(lon, lat);
+      if (ride) cover = 1;
       let water = ctx.areaId === 'fanoe' ? env.seaLevel.value : -Infinity;
       // The inland water mesh carries its own water level and depth.
       if (cover >= 50 && cover <= 52) {
@@ -778,11 +806,11 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
         }
       }
       depth = water - floor;
-      ground = now;
+      ground = Math.max(floor, water - 1.1);
       // Preserve a preset's eye height on dry ground. A landing in water
       // or a rising tide must engage buoyancy even without another input.
       if (depth > 0.04) resting = null;
-      height = resting !== null ? now + resting : stride.advance(dt, pace.length(), floor, water, reducedMotion());
+      height = resting !== null ? ground + resting : stride.advance(dt, walkingSpeed, floor, water, reducedMotion());
     } else if (resting !== null) {
       ground = now;
       height = now + resting;

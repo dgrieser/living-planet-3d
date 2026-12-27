@@ -2,8 +2,9 @@
  * Names on the landscape: villages and landmarks from the air, and from high above the two areas as doors to fly through.
  * Plain page elements that follow the camera; near the ground nothing covers the view.
  */
+import { PLACES } from '../model/moments.js';
 import { el } from '../../../lib/ui.js';
-import { bindText, getLanguage, onLanguageChange } from '../../../lib/i18n.js';
+import { bindText, getLanguage, onLanguageChange, t } from '../../../lib/i18n.js';
 
 /** Proper names, the same in every language. Coordinates: OpenStreetMap. `from` … `to`: heights of the camera (m) that show the name. */
 const NAMES = {
@@ -72,20 +73,29 @@ export function createLabels(container, { areas, onArea }) {
   }
 
   function write() {
-    for (const l of landmarks) {
-      l.el.textContent = l.place.name[getLanguage()] ?? l.place.name.en;
-      l.half = undefined;
+    for (const label of landmarks) {
+      const { place, key } = label;
+      label.el.textContent = key ? t(key) : place.name[getLanguage()] ?? place.name.en;
     }
+    for (const label of list) label.half = undefined;
   }
   const stopLanguage = onLanguageChange(write);
 
   return {
     setArea: build,
     /** The landmarks of the area: { name: { en, de }, x, y, z, top }, after setArea(). */
-    setPlaces(places = []) {
-      landmarks = places.map((place) => ({ place, from: LANDMARKS.from, to: LANDMARKS.to, el: el('span', 'lp-earth-label lp-earth-label--landmark', { hidden: true }) }));
-      write();
+    setPlaces(places = [], area) {
+      const named = places.filter(({ model }) => model !== 'nordby' && model !== 'sonderho').map((place) => ({ place }));
+      if (area === 'fanoe') {
+        for (const { id, lat, lon } of PLACES.fanoe) {
+          if (['kikkebjerg', 'skovlegeplads', 'spar', 'nyform', 'superbrugsen', 'lookout'].includes(id)) {
+            named.push({ lat, lon, key: `sims.earth.places.${id}` });
+          }
+        }
+      }
+      landmarks = named.map((label) => ({ ...label, ...LANDMARKS, el: el('span', 'lp-earth-label lp-earth-label--landmark', { hidden: true }) }));
       list.push(...landmarks);
+      write();
       root.append(...landmarks.map((l) => l.el));
     },
     set visible(v) {
@@ -104,7 +114,6 @@ export function createLabels(container, { areas, onArea }) {
       for (const label of list) {
         const { place } = label;
         let strength = smooth(label.from, label.from * 1.35, agl) * (1 - smooth(label.to * 0.75, label.to, agl));
-        if (place && strength > 0) strength *= 1 - smooth(LANDMARKS.reach * 0.7, LANDMARKS.reach, Math.hypot(place.x - tick.eye.x, place.y - tick.eye.y, place.z - tick.eye.z));
         let visible = strength > 0.02;
         if (visible) {
           if (place) {
@@ -115,12 +124,16 @@ export function createLabels(container, { areas, onArea }) {
             const ground = label.door ? 0 : terrain.heightAtLonLat(label.lon, label.lat);
             frame.fromLonLat(label.lon, label.lat, ground + (label.door ? 0 : 14), position);
           }
+          if (label.reach) {
+            const distance = Math.hypot(position[0] - tick.eye.x, position[1] - tick.eye.y, position[2] - tick.eye.z);
+            strength *= 1 - smooth(label.reach * 0.7, label.reach, distance);
+          }
           const [x, y, z] = [position[0] - anchor.x, position[1] - anchor.y, position[2] - anchor.z];
           const depth = -(m[2] * x + m[6] * y + m[10] * z + m[14]);
           // beyond the limb of the globe the surface faces away from the camera
           const [nx, ny, nz] = [position[0] - center.x, position[1] - center.y, position[2] - center.z];
           const facing = nx * (c.x - x) + ny * (c.y - y) + nz * (c.z - z) > 0;
-          visible = depth > 1 && facing;
+          visible = strength > 0.02 && depth > 1 && facing;
           if (visible) {
             const vx = m[0] * x + m[4] * y + m[8] * z + m[12];
             const vy = m[1] * x + m[5] * y + m[9] * z + m[13];

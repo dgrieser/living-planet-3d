@@ -65,7 +65,6 @@ export async function createSession({ container, area, quality, forceWebGL, part
       date.setTime(clock.simTime);
       engine.state.date = tick.date = date;
       followSea(tick);
-      controls.before(tick);
     },
     update: onFrame,
   }));
@@ -81,6 +80,11 @@ export async function createSession({ container, area, quality, forceWebGL, part
     }
     if (cancelled()) break;
   }
+
+  // Weather sets local time. Move the ferries before their passengers
+  // and read the resulting camera pose in the same frame.
+  if (modules.landmarks?.sail) await engine.add(() => ({ before: modules.landmarks.sail }));
+  await engine.add(() => ({ before: controls.before }));
 
   const session = {
     area, engine, modules, controls, water,

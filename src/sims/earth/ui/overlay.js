@@ -81,7 +81,14 @@ export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPed
   const speed = el('span', 'lp-earth-pedals__speed');
   pad.append(speed);
   container.append(pad);
-  const jump = button('jump', 'jump', onJump);
+  const jump = button('jump', 'jump', (e) => {
+    if (e.detail === 0) onJump(); // keyboard / assistive activation
+  }, 'lp-earth-tools__btn--jump');
+  jump.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    onJump();
+  });
   const sound = button('sound', 'sound', () => {
     sounds = !sounds;
     onSound(sounds);
@@ -91,12 +98,17 @@ export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPed
     sound.replaceChildren(earthIcon(sounds ? 'sound' : 'mute'));
     sound.setAttribute('aria-pressed', String(sounds));
   }
+  const actions = [compass, walk, drive, sound];
+  for (const action of actions) {
+    action.className = 'lp-panel__action lp-earth-action';
+  }
   updateSound();
   jump.hidden = sound.hidden = ahead.hidden = true;
   let walking = false;
   container.append(root);
   let shown = null;
   return {
+    actions,
     heading(degrees) {
       const v = Math.round(degrees);
       if (v === shown) return;
@@ -173,11 +185,13 @@ export function createStick(container, output, unlock) {
   root.addEventListener('pointermove', onMove);
   root.addEventListener('pointerup', onUp);
   root.addEventListener('pointercancel', onUp);
+  root.addEventListener('lostpointercapture', onUp);
   return {
     show(visible) {
       root.hidden = !visible;
       if (!visible) {
         pointer = null;
+        root.classList.remove('is-held');
         set(0, 0);
       }
     },

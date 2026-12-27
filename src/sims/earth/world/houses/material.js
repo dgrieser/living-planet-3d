@@ -82,11 +82,7 @@ export function createHouseMaterials(ctx, tables, survey) {
   /** Minutes since noon … the evening goes on after midnight. */
   const evening = select(env.localMinutes.lessThan(720), env.localMinutes.add(1440), env.localMinutes);
 
-  function shell() {
-    const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
-    material.name = 'houses';
-    material.maskNode = kit.dither(6).lessThan(fade);
-    material.maskShadowNode = shadowNoise().lessThan(fade);
+  function shell(reflected = false) {
     const coord = attribute('coord', 'vec3');
     const id = int(coord.z.add(0.5));
     const local = id.mod(FACES_PER_PAGE);
@@ -95,6 +91,26 @@ export function createHouseMaterials(ctx, tables, survey) {
     const vUv = varying(coord.xy, 'vHouseUv');
     const vNormal = varying(attribute('normal', 'vec3'), 'vHouseNormal');
 
+    // Mirrors only need the surveyed colours and a few pixels per bay.
+    // Share the actual face table, without sampling scans or tracing interiors.
+    if (reflected) {
+      const mirror = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
+      mirror.colorNode = Fn(() => {
+        const [grid, layout, paint] = faces;
+        const cell = vUv.sub(grid.zw).div(max(grid.xy, vec2(0.1))).toVar();
+        const count = vec2(mod(layout.y, 256), floor(layout.y.div(256)));
+        const pane = abs(fract(cell).sub(0.5)).lessThan(vec2(0.27, 0.26)).all()
+          .and(cell.greaterThanEqual(vec2(0)).all()).and(cell.lessThan(count).all()).and(layout.x.greaterThanEqual(0));
+        const surface = select(pane, vec3(0.041, 0.064, 0.085), unpack(paint.y));
+        const sun = saturate(dot(normalize(vNormal), env.lightDir));
+        return surface.mul(sun.mul(0.84).add(0.48)).mul(env.night.mul(-0.9).add(1));
+      })();
+      return mirror;
+    }
+    const material = new THREE.MeshStandardNodeMaterial({ metalness: 0 });
+    material.name = 'houses';
+    material.maskNode = kit.dither(6).lessThan(fade);
+    material.maskShadowNode = shadowNoise().lessThan(fade);
     let projected;
     if (survey) {
       const uv = attribute('surveyUv', 'vec4');
@@ -716,7 +732,10 @@ export function createHouseMaterials(ctx, tables, survey) {
         roughness.assign(select(is(code, FINISH.metal), 0.42, select(is(code, FINISH.gloss).or(is(code, FINISH.sign)), 0.38, select(is(code, FINISH.glass), 0.08, 0.85))).add(grime.r.sub(0.5).mul(0.12)));
         metal.assign(select(is(code, FINISH.metal), 0.65, select(is(code, FINISH.glass), 0.25, 0)));
         const late = step(evening, 1380);
-        glow.assign(color.mul(select(is(code, FINISH.lamp), 0.2, select(is(code, FINISH.text).and(vUv.x.lessThan(2 / signColumns(ctx.areaId))), late.mul(0.02).add(0.001), select(is(code, FINISH.sign), late.mul(0.003), 0)))).mul(env.night).mul(env.exposure));
+        // Shop names precede the cottage names, sometimes sharing a column.
+        const entry = floor(vUv.x.mul(signColumns(ctx.areaId))).mul(SIGN_ROWS).add(floor(vUv.y.mul(SIGN_ROWS)));
+        const shopText = isText.and(entry.lessThan((SIGNS[ctx.areaId] ?? SIGNS.luebbecke).length));
+        glow.assign(color.mul(select(is(code, FINISH.lamp), 0.2, select(shopText, late.mul(0.02).add(0.001), select(is(code, FINISH.sign), late.mul(0.003), 0)))).mul(env.night).mul(env.exposure));
       });
       // undersides see only the ground; beside a house that is rather paving than the meadow of the environment map
       const down = smoothstep(0.1, -0.6, N.y).toVar();
@@ -738,6 +757,7 @@ export function createHouseMaterials(ctx, tables, survey) {
   return {
     ranges,
     shell: shell(),
+    mirror: () => shell(true),
     middle: detail(ranges.middle),
     near: detail(ranges.near),
     dispose() {

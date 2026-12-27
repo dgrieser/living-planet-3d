@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { loadBundle } from '../src/sims/earth/core/bundle.js';
-import { MOMENTS } from '../src/sims/earth/model/moments.js';
+import { createRoute, FERRY } from '../src/sims/earth/world/landmarks/ferry.js';
+import { readBuildings } from '../src/sims/earth/world/houses/parse.js';
+import { MOMENTS, PLACES } from '../src/sims/earth/model/moments.js';
 import { attendance, createColony, MAX_SEALS } from '../src/sims/earth/model/seals.js';
 import { CHUNK, DETAIL_CELL, FINISH, SIGN_ROWS, SIGNS } from '../src/sims/earth/world/houses/format.js';
 import { cottageAt } from '../src/sims/earth/world/houses/cottages.js';
@@ -49,6 +51,28 @@ console.log('✔ Nordby seals haul out, swim, return and leave with tide and sea
 // storefront must never receive a house name, even in the expanded atlas.
 const base = new URL('../public/earth/fanoe/', import.meta.url);
 globalThis.fetch = async (url) => new Response(readFileSync(new URL(url, base)));
+// No survey tree crowns inside either ferry at its berth.
+const route = createRoute(JSON.parse(readFileSync(new URL('ferry-route.json', base))).points);
+for (const end of [0, 1]) {
+  const { x, z, dx, dz } = route.at(end, {});
+  const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+  const { tx, tz, tRadius } = (await loadBundle(`trees/${cx}_${cz}.bin.gz`)).data;
+  for (let i = 0; i < tx.length; i++) {
+    const a = tx[i] / 64 + cx * CHUNK - x, b = tz[i] / 64 + cz * CHUNK - z;
+    const r = tRadius[i] / 10;
+    assert.ok(Math.abs(a * dx + b * dz) > FERRY.length / 2 + r || Math.abs(a * dz - b * dx) > FERRY.beam / 2 + r);
+  }
+}
+
+// Both ends of the green gable trim by Nordby harbour must terminate
+// on the surveyed roof. The uncorrected strip overshoots it by 2.12 m.
+const nordby = readBuildings(await loadBundle('buildings/0_-6.bin.gz'));
+const gable = nordby.find((b) => Math.hypot(b.x - 108.54, b.z - 599.25) < 0.1);
+assert.ok(gable.soffits.length > 0);
+assert.ok(gable.soffits.every((f) => f.points.every((p) => p[1] <= gable.ridge + 0.03)));
+assert.ok(gable.soffits.some((f) => f.points.some(([x, y, z]) => Math.hypot(x + 7.96, y - 5.46, z + 1.24) < 0.03)));
+assert.equal(PLACES.fanoe.find((p) => p.id === 'lookout').agl, 8);
+
 let reply;
 globalThis.self = { postMessage(message) { reply = message; } };
 await import('../src/sims/earth/world/houses/worker.js');

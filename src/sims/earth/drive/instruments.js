@@ -54,11 +54,11 @@ export function instruments({ terrain, env, modules, i18n }, car) {
     const temp = Math.round(modules.weather?.values.temperature);
     const average = tripSeconds ? i18n.formatNumber(3.6 * car.travel / tripSeconds, { minimumFractionDigits: 1 }) : '–';
     const title = i18n.t('sims.earth.tools.averageSpeed');
-    const key = [minute, temp, car.gear, Math.round(car.rpm / 100), average, title].join('/');
+    const key = [minute, temp, Math.round(car.rpm / 10), average, title].join('/');
     if (!moving && previous === key) return;
     previous = moving ? null : key;
 
-    // Long cyan TFT to the left, with the speed inside the rev counter.
+    // Long cyan TFT to the left, speed at left and the rev counter at centre.
     g.fillStyle = '#081523';
     g.fillRect(0, 0, 1024, 192);
     const glow = g.createLinearGradient(0, 0, 0, 128);
@@ -70,8 +70,11 @@ export function instruments({ terrain, env, modules, i18n }, car) {
     g.fillRect(0, 0, 690, 128);
     g.fillStyle = '#6dedff';
     g.fillRect(8, 8, 674, 2);
-    print(car.gear < 0 ? 'R' : 'D' + car.gear, 54, 95, 78);
-    print('EDC', 18, 95, 106, '#77dbec');
+    g.fillStyle = '#54e2ff';
+    g.fillRect(15, 17, 3, 100);
+    for (let i = 0; i <= 8; i++) g.fillRect(22, 18 + i * 12, i % 4 ? 6 : 12, 3);
+    print(Math.round(Math.abs(car.speed) * 3.6), 78, 111, 85);
+    print('km/h', 20, 111, 112, '#a7faff');
     g.fillStyle = '#061827';
     g.beginPath();
     g.arc(315, 124, 114, Math.PI, 2 * Math.PI);
@@ -89,8 +92,8 @@ export function instruments({ terrain, env, modules, i18n }, car) {
       g.restore();
     }
     g.restore();
-    print(Math.round(Math.abs(car.speed) * 3.6), 78, 315, 99);
-    print('km/h', 18, 315, 119, '#a7faff');
+    print(Math.round(car.rpm / 10) * 10, 48, 315, 94);
+    print('rpm', 19, 315, 117, '#a7faff');
     print(title, 23, 560, 60, '#a7faff');
     print(average + ' km/h', 27, 560, 96);
 

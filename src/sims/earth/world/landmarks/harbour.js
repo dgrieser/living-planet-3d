@@ -117,7 +117,8 @@ export function harbour(m) {
     m.box([-0.23, 1.6, 0.04], [0.02, 1.72, 0.1], WHITE, '');
     m.face(Array.from({ length: 12 }, (_, i) => [Math.cos((i / 6) * Math.PI) * 0.15, 1.98 + Math.sin((i / 6) * Math.PI) * 0.15, 0.1]), WHITE);
   });
-  // barrier, open
-  m.box([202.6, 2.2, -5567.9], [203, 3.35, -5567.5], WHITE);
-  for (let i = 0; i < 8; i++) m.beam([202.8 + i * 0.09, 3.2 + i * 0.62, -5567.7], [202.8 + (i + 1) * 0.09, 3.2 + (i + 1) * 0.62, -5567.7], 0.08, 0.08, i % 2 ? RED : WHITE);
+  // Open barrier, with its motor on the kerb beside the loading lane.
+  m.box([203.9, 2.2, -5566.6], [204.3, 3.35, -5566.2], WHITE);
+  const arm = (i) => [204.1 + i * 0.09, 3.2 + i * 0.62, -5566.4];
+  for (let i = 0; i < 8; i++) m.beam(arm(i), arm(i + 1), 0.08, 0.08, i % 2 ? RED : WHITE);
 }

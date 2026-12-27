@@ -1,7 +1,7 @@
 /** First-person locomotion, in metres and real seconds. Visual sway is
  * separate from the position used for walking, steering and links. */
 export const EYE_HEIGHT = 1.7;
-const GRAVITY = 9.81;
+const GRAVITY = 16;
 const WALK_SPEED = 1.52;
 const RUN_SPEED = 8.5;
 const clamp = (x) => Math.min(1, Math.max(0, x));
@@ -18,10 +18,11 @@ export function surfaceOf(id) {
 
 export function createStride(impact) {
   const view = { bob: 0, sway: 0, roll: 0 };
-  let swimming, airborne, velocity, foot, phase, heave, settle, queued, strength, immersion;
+  let swimming, airborne, velocity, foot, phase, heave, settle, queued, grace, strength, immersion;
   function reset() {
     foot = null;
-    swimming = airborne = queued = false;
+    swimming = airborne = false;
+    queued = grace = 0;
     velocity = heave = settle = strength = immersion = 0;
     phase = 0.62;
     view.bob = view.sway = view.roll = 0;
@@ -44,16 +45,25 @@ export function createStride(impact) {
       swimming = deep;
     }
     const contact = (kind, force) => impact(kind, force, Math.floor(phase) % 2 ? -1 : 1);
-    if (queued && !airborne && !swimming && depth < 0.75) {
-      velocity = 3.75 * (1 - 0.6 * Math.max(0, depth));
+    // Keep a short grace period over a ledge and remember a jump
+    // pressed just before landing. A takeoff consumes both allowances.
+    if (!airborne && !swimming && foot > Math.max(floor, water) + 0.38) {
+      airborne = true;
+      velocity = 0;
+      grace = 0.1;
+    }
+    if (queued > 0 && (!airborne || grace > 0) && !swimming && depth < 0.75) {
+      queued = grace = 0;
+      velocity = 6.4 * (1 - 0.6 * Math.max(0, depth));
       airborne = true;
       contact(depth > 0.04 ? 'wade' : 'step', 0.68);
     }
-    queued = false;
+    queued -= dt;
+    grace -= dt;
     if (airborne) {
       foot += velocity * dt - GRAVITY * dt * dt * 0.5;
       velocity -= GRAVITY * dt;
-      if (foot <= floor || (depth > 0.2 && foot <= water && velocity < 0)) {
+      if (foot <= floor + 1e-6 || (depth > 0.2 && foot <= water && velocity < 0)) {
         airborne = false;
         foot = Math.max(foot, floor);
         settle = deep ? 0.09 : 0.075;
@@ -99,7 +109,9 @@ export function createStride(impact) {
 
   return {
     reset, advance, speed, view,
-    jump() { if (!airborne && !swimming) queued = true; },
+    jump() { if (!swimming) queued = 0.14; },
+    lift(dy) { if (foot !== null) foot += dy; },
+    get foot() { return foot; },
     get swimming() { return swimming; },
     get airborne() { return airborne; },
   };

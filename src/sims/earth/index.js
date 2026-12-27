@@ -121,6 +121,7 @@ export default function mount(container, meta) {
       session?.controls.setMode(state.mode === 'drive' ? 'fly' : 'drive');
     },
     onPedal(key, down) {
+      if (down && key === 'KeyW') session?.controls.recenter();
       if (down) session?.controls.pedals.add(key);
       else session?.controls.pedals.delete(key);
     },
@@ -282,7 +283,7 @@ export default function mount(container, meta) {
     session = next;
     const { engine, controls } = session;
     if (engine.sources.survey) attribution.setArea(area, engine.sources.survey.credit);
-    labels.setPlaces(session.modules.landmarks?.list);
+    labels.setPlaces(session.modules.landmarks?.list, area);
     const canvas = engine.renderer.domElement;
     canvas.tabIndex = 0;
     canvas.setAttribute('role', 'application');
@@ -625,6 +626,8 @@ export default function mount(container, meta) {
       setFov: (v) => { prefs.set('fov', v); if (session) session.controls.fov = v; },
     },
   });
+
+  panel.el.querySelector('.lp-panel__actions').prepend(...tools.actions);
 
   // --- development hook ---------------------------------------------------------------------------------------------------------------
   function exposeHook() {
