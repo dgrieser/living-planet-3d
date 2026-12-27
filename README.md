@@ -801,9 +801,9 @@ remembered: every visit starts from the teaching defaults.
 
 ## Deployment
 
-Every push to `main` runs [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml),
-which lints, runs every check script (`npm run check`), builds and publishes `dist/` to GitHub Pages. The workflow can also be started
-manually from the *Actions* tab (`workflow_dispatch`).
+Pull requests targeting `main` run lint, `npm run check` and the production build in
+[`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml). Pushes to `main` and manual runs from the
+*Actions* tab (`workflow_dispatch`) also publish `dist/` to GitHub Pages.
 
 Pages must be configured once in **Settings → Pages → Build and deployment → Source:
 GitHub Actions**.
