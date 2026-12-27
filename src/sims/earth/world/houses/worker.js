@@ -3,6 +3,7 @@ import { loadBundle } from '../../core/bundle.js';
 import { CHUNK, DETAIL_CELL, OPENING } from './format.js';
 import { STYLE, createFootprints, estimateGround, insideRing, randomOf, readBuildings } from './parse.js';
 import { mend } from './mend.js';
+import { houseSign } from './names.js';
 import { known } from './known.js';
 import { lookOf, roofLook } from './look.js';
 import { planFacades, writeCell } from './facade.js';
@@ -71,6 +72,7 @@ async function planChunk({ key, base, area, skip, local, pageOffset }) {
     const rnd = randomOf(b.seed * 977 + b.id);
     if (own) b.style = own.style ?? b.style;
     const look = lookOf(b, rnd, area === 'fanoe', own, b.z + cz * CHUNK);
+    if (area === 'fanoe') look.sign = houseSign(b.name, b.x + cx * CHUNK, b.z + cz * CHUNK);
     b.look = look;
     analyseRoofs(b, look, footprints);
     planFacades(b, look, rnd, footprints, toRoad);
@@ -260,7 +262,7 @@ self.onmessage = async ({ data: job }) => {
   try {
     if (job.layers) {
       layers = job.layers;
-      details = createDetails(layers);
+      details = createDetails(layers, job.area);
     }
     const plan = await planChunk(job);
     const result = plan && (job.kind === 'shell' ? buildShell(plan) : buildDetails(plan, job.level, job.ix, job.iz));

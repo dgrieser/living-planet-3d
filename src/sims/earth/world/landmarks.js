@@ -12,6 +12,7 @@ import { harbour } from './landmarks/harbour.js';
 import { deckAt, FERRYQUAY, ferryquay } from './landmarks/ferryquay.js';
 import { FORESHORE, foreshore, jettyAt } from './landmarks/foreshore.js';
 import { bunkers } from './landmarks/bunkers.js';
+import { createSeals } from './landmarks/seals.js';
 import { createKites } from './landmarks/kites.js';
 import { DANIBO, danibo, forecourtAt } from './landmarks/danibo.js';
 import { createLandmarkMaterial } from './landmarks/material.js';
@@ -82,6 +83,7 @@ export async function create(ctx) {
   group.name = 'landmarks';
   ctx.world.add(group);
   const models = new Set(places.map((p) => p.model));
+  const seals = ctx.areaId === 'fanoe' ? createSeals(ctx) : null;
   const kites = ctx.areaId === 'fanoe' ? createKites(ctx) : null;
   const lamps = [];
   const floors = places.map((p) => MODELS[p.model]?.floor).filter(Boolean);
@@ -193,7 +195,7 @@ export async function create(ctx) {
   }
 
   return {
-    ships,
+    ships, seals,
     /** for labels: { id, name: { en, de }, info: { en, de }, x, y, z, top } */
     list: named,
     /** true when a building of the house data is drawn here instead */
@@ -202,6 +204,7 @@ export async function create(ctx) {
     update(tick) {
       const { dt, eye, date, cut } = tick;
       if (course) sail(tick);
+      seals?.update(tick);
       kites?.update(tick);
       let budget = ctx.state.fast ? Infinity : 1;
       const wind = env.wind.value;
@@ -225,6 +228,7 @@ export async function create(ctx) {
     },
     dispose() {
       ctx.lamps.set('landmarks', []);
+      seals?.dispose();
       kites?.dispose();
       for (const f of floors) ctx.terrain.floors.delete(f);
       group.removeFromParent();

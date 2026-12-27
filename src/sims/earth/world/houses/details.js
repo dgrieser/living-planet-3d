@@ -4,6 +4,7 @@
  */
 import { DOORS, FINISH, OPENING, SIGN_ROWS } from './format.js';
 import { STYLE, insideRing, randomOf } from './parse.js';
+import { signColumns, signPlace } from './names.js';
 import { roofLook } from './look.js';
 import { roofAt } from './roofs.js';
 import { fitArch } from './arch.js';
@@ -18,7 +19,8 @@ const shade = (c, k) => c.map((v) => Math.max(1, Math.min(255, Math.round(v * k)
 const lower = (p, d) => [p[0], p[1] - d, p[2]];
 const middle = (a, b) => add(a, sub(b, a), 0.5);
 
-export function createDetails(layers) {
+export function createDetails(layers, area) {
+  const columns = signColumns(area);
   /** Colour (sRGB) and finish of the next shapes; a name is a scanned layer. */
   const paint = (mesh, color, finish) => { mesh.color = [Math.round(color[0]), Math.round(color[1]), Math.round(color[2]), typeof finish === 'string' ? layers[finish] ?? FINISH.matt : finish]; };
 
@@ -428,13 +430,13 @@ export function createDetails(layers) {
   /** One name of the sign atlas; o = middle of the lower edge, the letters are an eighth as high as the field is wide. */
   function lettering(mesh, o, along, out, w, color, name) {
     paint(mesh, color, FINISH.text);
-    const u = Math.floor(name / SIGN_ROWS) / 2;
+    const u = Math.floor(name / SIGN_ROWS) / columns;
     const v = (name % SIGN_ROWS) / SIGN_ROWS;
     const h = w / 8;
     const first = mesh.count;
     for (const [x, y] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
       const p = add(add(o, along, (x - 0.5) * w), UP, y * h);
-      mesh.vertex(...p, u + x / 2, v + (1 - y) / SIGN_ROWS, out);
+      mesh.vertex(...p, u + x / columns, v + (1 - y) / SIGN_ROWS, out);
     }
     mesh.index.push(first, first + 1, first + 2, first, first + 2, first + 3);
   }
@@ -446,7 +448,8 @@ export function createDetails(layers) {
     const r = Math.max(...shops.map((o) => o.x + o.w / 2));
     const sign = [[46, 58, 78], [138, 40, 34], [36, 74, 56], [44, 44, 46], [96, 62, 40], [62, 66, 70]][Math.floor(rnd() * 6)];
     const w = Math.min(r - l, wall.width - 0.5);
-    const name = Math.floor(rnd() * SIGN_ROWS * 2);
+    const generic = Math.floor(rnd() * SIGN_ROWS * 2);
+    const name = look.sign ?? generic;
     // a board across the front, or letters on the wall
     const board = look.timbered || rnd() < 0.6;
     if (board) {
@@ -546,6 +549,15 @@ export function createDetails(layers) {
   function nearLevel(mesh, b, look, rnd) {
     if (b.style === STYLE.canopy) return;
     look.gutterColor = rnd() < 0.62 ? ZINC : rnd() < 0.5 ? [98, 66, 48] : [126, 84, 62];
+    if (look.sign != null && !b.walls.some((wall) => wall.grid?.openings.some((o) => o.type === OPENING.shop))) {
+      const place = signPlace(b, look);
+      if (place) {
+        const { wall, x, y, w } = place;
+        const [r, g, blue] = wall.color ?? look.tint;
+        const ink = 0.3 * r + 0.6 * g + 0.1 * blue > 148 ? [39, 43, 46] : [246, 244, 233];
+        lettering(mesh, wall.point(x, y, 0.024), wall.along, wall.n, w, ink, look.sign);
+      }
+    }
     const shutters = (look.old || look.timbered) && !look.fanoe && !look.shopFront && rnd() < 0.3 ? [3, 1, 5][Math.floor(rnd() * 3)] : 0;
     const capped = [];
     for (const roof of b.roofs) {

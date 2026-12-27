@@ -69,6 +69,10 @@ export const MOMENTS = Object.freeze([
     when: { month: 1, day: 16, hour: 22.5, moon: 0, within: 15 }, weather: 'clear', mood: 'night', scene: 'ridge',
   },
   {
+    id: 'nordbySeals', area: 'fanoe', camera: { lat: 55.44764785, lon: 8.40743364, agl: 1.9, heading: 90, pitch: -6 },
+    when: { month: 7, day: 4, hour: 15.5, tide: 'low', within: 8 }, weather: 'fair', mood: 'noon', scene: 'seals',
+  },
+  {
     id: 'beachSunset', area: 'fanoe', camera: { lat: 55.4322, lon: 8.3535, agl: 1.7, heading: 292, pitch: -3 },
     when: { month: 8, day: 27, at: 'sunset', offset: -14, tide: 'low', within: 7 }, weather: 'fair', mood: 'sunset', scene: 'beach',
   },

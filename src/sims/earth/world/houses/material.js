@@ -9,6 +9,7 @@ import {
   Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, log2, mat4, max, min, mix, mod,
   normalize, positionWorld, pow, reflect, saturate, select, sign, sin, smoothstep, sqrt, step, texture, uint, uniform, uniformArray, varying, vec2, vec3, vec4, atan,
 } from 'three/tsl';
+import { signNames, signColumns } from './names.js';
 import { shadowNoise } from '../../core/noise.js';
 import { CELLS_PER_PAGE, DOORS, DOOR_PICTURES, FACES_PER_PAGE, FACES_PER_ROW, FACE_TEXELS, FINISH, FRAMES, OPENING, PAGE, SIGNS, SIGN_ROWS, UNIT } from './format.js';
 
@@ -29,24 +30,25 @@ const bits = (v, shift, count) => mod(floor(v.div(2 ** shift)), 2 ** count);
 const octal = (list) => uint(list.reduce((sum, v, i) => sum + v * 8 ** i, 0));
 const is = (type, id) => abs(type.sub(id)).lessThan(0.5);
 
-/** The names over the shops, white on black. */
+/** Shop and house lettering, white on transparent. */
 function signTexture(areaId) {
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 1024;
+  const width = canvas.width = signColumns(areaId) * 512;
+  const height = canvas.height = SIGN_ROWS * 64;
   const g = canvas.getContext('2d', { willReadFrequently: true });
   g.fillStyle = '#fff';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   const fonts = ['600 44px Georgia, "Times New Roman", serif', '700 42px "Helvetica Neue", Arial, sans-serif', 'italic 600 46px Georgia, serif', '500 42px "Trebuchet MS", "Segoe UI", sans-serif'];
-  (SIGNS[areaId] ?? SIGNS.luebbecke).forEach((name, i) => {
+  signNames(areaId).forEach((name, i) => {
     g.font = fonts[(i * 7) % 4];
-    g.fillText(i % 5 === 1 ? name.toUpperCase() : name, 256 + Math.floor(i / SIGN_ROWS) * 512, (i % SIGN_ROWS) * 64 + 33, 496);
+    g.fillText(i < (SIGNS[areaId] ?? SIGNS.luebbecke).length && i % 5 === 1 ? name.toUpperCase() : name, 256 + Math.floor(i / SIGN_ROWS) * 512, (i % SIGN_ROWS) * 64 + 33, 496);
   });
-  const { data } = g.getImageData(0, 0, 1024, 1024);
-  const cover = new Uint8Array(1024 * 1024);
+  const { data } = g.getImageData(0, 0, width, height);
+  const cover = new Uint8Array(width * height);
   for (let i = 0; i < cover.length; i++) cover[i] = data[i * 4 + 3];
-  const tex = new THREE.DataTexture(cover, 1024, 1024, THREE.RedFormat);
-  tex.name = 'shop signs';
+  const tex = new THREE.DataTexture(cover, width, height, THREE.RedFormat);
+  tex.name = 'shop and house names';
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = true;
@@ -711,7 +713,7 @@ export function createHouseMaterials(ctx, tables, survey) {
         roughness.assign(select(is(code, FINISH.metal), 0.42, select(is(code, FINISH.gloss).or(is(code, FINISH.sign)), 0.38, select(is(code, FINISH.glass), 0.08, 0.85))).add(grime.r.sub(0.5).mul(0.12)));
         metal.assign(select(is(code, FINISH.metal), 0.65, select(is(code, FINISH.glass), 0.25, 0)));
         const late = step(evening, 1380);
-        glow.assign(color.mul(select(is(code, FINISH.lamp), 0.2, select(is(code, FINISH.text), late.mul(0.02).add(0.001), select(is(code, FINISH.sign), late.mul(0.003), 0)))).mul(env.night).mul(env.exposure));
+        glow.assign(color.mul(select(is(code, FINISH.lamp), 0.2, select(is(code, FINISH.text).and(vUv.x.lessThan(2 / signColumns(ctx.areaId))), late.mul(0.02).add(0.001), select(is(code, FINISH.sign), late.mul(0.003), 0)))).mul(env.night).mul(env.exposure));
       });
       // undersides see only the ground; beside a house that is rather paving than the meadow of the environment map
       const down = smoothstep(0.1, -0.6, N.y).toVar();

@@ -1,5 +1,6 @@
-/** What a ship under way leaves on the sea: churned white water behind the stern, the bow wave, the fan of Kelvin waves. */
-import { If, abs, dot, exp, float, log2, max, min, mix, saturate, sign, sin, smoothstep, sqrt, vec2 } from 'three/tsl';
+/** Ship wakes, from churned water to Kelvin waves, and the bow ripples of swimming seals. */
+import { If, Loop, abs, dot, exp, float, int, length, log2, max, min, mix, saturate, sign, sin, smoothstep, sqrt, vec2 } from 'three/tsl';
+import { BANK } from '../../model/seals.js';
 
 /** speed of the ferries at full speed (m/s), half their beam (m) */
 const FULL_SPEED = 5.2;
@@ -63,5 +64,25 @@ export function wakeAt({ env, surfaces: kit }, xz, footprint) {
       });
     });
   }
+  // A pair of fine bow ripples part around a swimming seal's head.
+  // Limit the loop to the water immediately around the Nordby bank.
+  const at = xz.add(env.anchor.xz);
+  If(env.swimmerCount.greaterThan(0).and(length(at.sub(vec2(BANK.x, BANK.z))).lessThan(45)), () => {
+    Loop({ start: int(0), end: env.swimmerCount, type: 'int' }, ({ i }) => {
+      const seal = env.swimmers.element(i);
+      const from = at.sub(seal.xy).toVar();
+      If(dot(from, from).lessThan(9), () => {
+        const strength = length(seal.zw).toVar();
+        const course = seal.zw.div(max(strength, 0.01)).toVar();
+        const across = vec2(course.y.negate(), course.x);
+        const side = dot(from, across).toVar();
+        const aft = float(0.7).sub(dot(from, course)).toVar();
+        const offset = abs(side).sub(aft.mul(0.32)).toVar();
+        const envelope = smoothstep(0, 0.22, aft).mul(smoothstep(3, 0.4, aft)).mul(smoothstep(0.1, 0.02, footprint));
+        const wave = sin(offset.mul(25)).mul(exp(offset.pow2().mul(-20))).mul(envelope).mul(strength).mul(0.12);
+        slope.addAssign(across.mul(sign(side)).add(course.mul(0.32)).mul(wave));
+      });
+    });
+  });
   return { slope, foam, churned };
 }

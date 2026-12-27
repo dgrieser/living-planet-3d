@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { uniform, renderGroup, uniformArray } from 'three/tsl';
+import { MAX_SEALS } from '../model/seals.js';
 
 const shared = (value, type) => uniform(value, type).setGroup(renderGroup);
 
@@ -84,6 +85,9 @@ export function createEnv() {
     seaLevel: shared(0),
     /** 1 while the sea is drawn as a surface; from high above (0) the satellite's picture shows it */
     seaShown: shared(1),
+    /** Surface swimmers. Position and direction scaled by wake strength. */
+    swimmers: uniformArray(Array.from({ length: MAX_SEALS }, () => new THREE.Vector4()), 'vec4').setGroup(renderGroup),
+    swimmerCount: shared(0, 'int'),
     /** ships under way (world/landmarks.js): x, z of the middle in the area frame, share of the full speed, half length (m); 0 length = none */
     ships: uniformArray([new THREE.Vector4(), new THREE.Vector4()], 'vec4').setGroup(renderGroup),
     /** … and x, z of the direction they move in */
