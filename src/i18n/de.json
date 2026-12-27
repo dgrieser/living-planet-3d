@@ -1299,8 +1299,8 @@
         }
       },
       "hints": {
-        "touch": "Ziehen bewegt dich, zwei Finger bringen dich näher heran, doppeltes Tippen lässt dich landen.",
-        "mouse": "Ziehen bewegt dich, das Mausrad bringt dich näher heran, mit der rechten Taste siehst du dich um, ein Doppelklick lässt dich landen."
+        "touch": "Ziehen zum Bewegen, zwei Finger zum Zoomen, Doppeltippen zum Landen. Halte den Steuerknüppel zum Rennen am Rand.",
+        "mouse": "Ziehen zum Bewegen, Mausrad zum Zoomen, Rechtsziehen zum Umsehen, Doppelklick zum Landen. Halte die Umschalttaste zum Rennen."
       },
       "water": {
         "level": "Wasserstand",
@@ -1381,6 +1381,7 @@
         "away": "Weiter weg",
         "walk": "Landen und zu Fuß gehen",
         "fly": "Abheben",
+        "averageSpeed": "Durchschnitt",
         "drive": "Scénic fahren · WASD oder Pfeile, Leertaste bremst, Ziehen zum Umsehen",
         "ahead": "Nach vorn schauen (R)",
         "left": "Nach links lenken",
@@ -1389,7 +1390,7 @@
         "gas": "Gas geben",
         "jump": "Springen (Leertaste)",
         "sound": "Bewegungsgeräusche",
-        "stick": "Zum Gehen oder Schwimmen schieben. Am Rand wirst du schneller.",
+        "stick": "Zum Gehen oder Schwimmen schieben. Zum Rennen oder schnelleren Schwimmen am Rand halten.",
         "canvas": "Landschaft. Bewegen mit den Pfeiltasten oder W, A, S, D, steigen und sinken mit E und Q, zoomen mit Plus und Minus, rennen mit gedrückter Umschalttaste, springen mit der Leertaste. Im tiefen Wasser schwimmst du automatisch."
       },
       "readout": {

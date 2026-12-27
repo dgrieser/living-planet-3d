@@ -1169,6 +1169,8 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
 }
 @media (max-width: 720px) and (orientation: portrait) {
   .lp-earth-film { --edge: 20px; }
+  /* Leave the Scénic's central speedometer visible on the driver's right. */
+  .lp-earth-pedals:not([hidden]) ~ .lp-earth-tools { left: calc(14px + var(--sal)); right: auto; }
   /* they ride on the sheet */
   .lp-earth-tools { transition: bottom 300ms var(--lp-ease); }
   .lp-earth-caption { transition: opacity 0.9s ease, transform 0.9s ease, bottom 300ms var(--lp-ease); }

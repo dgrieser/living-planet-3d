@@ -2,7 +2,7 @@ import * as THREE from 'three/webgpu';
 
 // Recessed central TFT and adjacent navigation screen. Rasterise nearby
 // roads infrequently, then pan and rotate the cached map under the arrow.
-export function instruments({ terrain }, car) {
+export function instruments({ terrain, env, modules, i18n }, car) {
   const panel = document.createElement('canvas');
   panel.width = 1024;
   panel.height = 192;
@@ -40,47 +40,81 @@ export function instruments({ terrain }, car) {
     g.textAlign = 'center';
     g.fillText(text, x, y);
   }
+  let tripSeconds = 0;
+  let previous;
+  const two = (n) => String(Math.floor(n)).padStart(2, '0');
   function update(dt) {
+    if (car.travel > 0) tripSeconds += dt;
+    const moving = Math.abs(car.speed) > 0.1;
     if (row || !sampled || Math.hypot(car.x - x, car.z - z) > 36) refresh();
     age += dt;
     if (age < 0.065) return;
     age = 0;
-    g.fillStyle = '#060b11';
+    const minute = Math.floor(env.localMinutes.value);
+    const temp = Math.round(modules.weather?.values.temperature);
+    const average = tripSeconds ? i18n.formatNumber(3.6 * car.travel / tripSeconds, { minimumFractionDigits: 1 }) : '–';
+    const title = i18n.t('sims.earth.tools.averageSpeed');
+    const key = [minute, temp, car.gear, Math.round(car.rpm / 100), average, title].join('/');
+    if (!moving && previous === key) return;
+    previous = moving ? null : key;
+
+    // Long cyan TFT to the left, with the speed inside the rev counter.
+    g.fillStyle = '#081523';
     g.fillRect(0, 0, 1024, 192);
-    print(car.gear < 0 ? 'R' : 'D' + car.gear, 54, 72, 115, '#a3d8ff');
-    print(Math.round(Math.abs(car.speed) * 3.6), 137, 256, 137);
-    print('km/h', 22, 256, 171);
+    const glow = g.createLinearGradient(0, 0, 0, 128);
+    glow.addColorStop(0, '#0f3243');
+    glow.addColorStop(0.1, '#17647d');
+    glow.addColorStop(0.7, '#051a2a');
+    glow.addColorStop(1, '#082839');
+    g.fillStyle = glow;
+    g.fillRect(0, 0, 690, 128);
+    g.fillStyle = '#6dedff';
+    g.fillRect(8, 8, 674, 2);
+    print(car.gear < 0 ? 'R' : 'D' + car.gear, 54, 95, 78);
+    print('EDC', 18, 95, 106, '#77dbec');
+    g.fillStyle = '#061827';
+    g.beginPath();
+    g.arc(315, 124, 114, Math.PI, 2 * Math.PI);
+    g.fill();
+    g.lineWidth = 6;
+    g.strokeStyle = '#65edff';
+    g.stroke();
     g.save();
-    g.translate(496, 130);
+    g.translate(315, 124);
     for (let i = 0; i <= 50; i++) {
       g.save();
-      g.rotate((i / 50 - 0.5) * 3.36);
-      g.fillStyle = i > 42 ? '#ff503c' : i * 100 < car.rpm ? '#82dbff' : '#334566';
-      g.fillRect(-2, -116, 5, i % 10 ? 13 : 25);
-      if (i % 10 === 0) print(i / 10, 22, 0, -66);
+      g.rotate((i / 50 - 0.5) * 3);
+      g.fillStyle = i > 42 ? '#ff503c' : i * 100 < car.rpm ? '#daffff' : '#318aab';
+      g.fillRect(-2, -105, 4, i % 10 ? 11 : 18);
       g.restore();
     }
-    g.rotate((car.rpm / 5000 - 0.5) * 3.36);
-    g.fillStyle = '#ff5c3c';
-    g.fillRect(-3, -102, 6, 105);
     g.restore();
-    print('×1000', 18, 496, 163);
-    print('EDC', 27, 676, 77);
-    print('1.5 dCi', 22, 676, 122, '#8eacc3');
-    g.save();
-    g.beginPath();
-    g.rect(764, 8, 245, 176);
-    g.clip();
-    g.translate(886, 108);
-    g.rotate(-car.yaw);
-    g.scale(6, 6);
-    g.drawImage(map, -40 - (car.x - x) / 3, -40 - (car.z - z) / 3);
-    g.restore();
-    g.fillStyle = '#0366ff';
-    g.strokeStyle = '#fff';
-    g.lineWidth = 3;
-    g.fill(new Path2D('M886 85L904 126L886 118L868 126Z'));
-    g.stroke(new Path2D('M886 85L904 126L886 118L868 126Z'));
+    print(Math.round(Math.abs(car.speed) * 3.6), 78, 315, 99);
+    print('km/h', 18, 315, 119, '#a7faff');
+    print(title, 23, 560, 60, '#a7faff');
+    print(average + ' km/h', 27, 560, 96);
+
+    // The adjacent display idles on the local clock and outside air temperature.
+    if (!moving) {
+      print(two(minute / 60) + ':' + two(minute % 60), 38, 864, 110, '#b9faff');
+      if (Number.isFinite(temp)) print(temp + '°C', 19, 981, 27, '#77ccee');
+    } else {
+      g.save();
+      g.beginPath();
+      g.rect(704, 0, 320, 192);
+      g.clip();
+      g.translate(864, 112);
+      g.rotate(-car.yaw);
+      g.scale(7, 7);
+      g.drawImage(map, -40 - (car.x - x) / 3, -40 - (car.z - z) / 3);
+      g.restore();
+      g.fillStyle = '#0366ff';
+      g.strokeStyle = '#fff';
+      g.lineWidth = 3;
+      const arrow = new Path2D('M864 85L882 126L864 118L846 126Z');
+      g.fill(arrow);
+      g.stroke(arrow);
+    }
     texture.needsUpdate = true;
   }
   return { texture, update };

@@ -10,14 +10,19 @@ const feet = createStride((kind, force, side) => steps.push({ kind, force, side 
 const advance = (speed, water = -Infinity, reduce = false) => feet.advance(0.01, speed, 0, water, reduce);
 assert.deepEqual([1, 6, 43, 30].map(surfaceOf), ['paving', 'gravel', 'sand', 'grass']);
 assert.equal(advance(0), EYE_HEIGHT);
-assert.ok(feet.speed(true, 0) > 2 * feet.speed(false, 0));
-for (let i = 0; i < 200; i++) advance(1.52);
+const walk = feet.speed(false, 0);
+const sprint = feet.speed(true, 0);
+assert.ok(sprint > 5 * walk);
+for (let i = 0; i < 200; i++) {
+  advance(walk);
+  assert.ok(Math.abs(feet.view.bob) <= 0.01);
+}
 assert.equal(steps.length, 4);
 assert.ok(steps.every((s, i) => s.kind === 'step' && (!i || s.side !== steps[i - 1].side)));
 feet.jump();
 let peak = 0;
 for (let i = 0; i < 80; i++) {
-  peak = Math.max(peak, advance(4.65));
+  peak = Math.max(peak, advance(sprint));
   if (i === 34) feet.jump();
 }
 assert.ok(!feet.airborne && peak > 2.4 && peak < 2.43);
@@ -35,6 +40,13 @@ advance(1, 1.1);
 assert.ok(!feet.swimming);
 feet.reset();
 assert.equal(advance(0, 0), EYE_HEIGHT);
+steps.length = 0;
+for (let i = 0; i < 200; i++) {
+  advance(sprint);
+  const { bob, sway, roll } = feet.view;
+  assert.ok(Math.abs(bob) <= 0.015 && Math.abs(sway) <= 0.01 && Math.abs(roll) <= 0.0015);
+}
+assert.equal(steps.length, 8, 'Sprint at about four footfalls per second');
 console.log('✔ Footfall timing, sprint, jump, wading, swimming, reduced motion');
 
 // Land via a preset before the inland mesh streams in. No keypress

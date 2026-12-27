@@ -8,7 +8,7 @@ const PATHS = {
   right: '<path d="M9 5l7 7-7 7"/>',
   gas: '<path d="M5 15l7-7 7 7"/>',
   brake: '<path d="M5 9l7 7 7-7"/>',
-  jump: '<path d="M12 17V3m-6 6 6-6 6 6M5 21h14"/>',
+  jump: '<circle cx="12" cy="4" r="1.7"/><path d="m4 5 3 3 5-.2 4.5-1.6L19 2m-7 5.8-1 5.1-3.5 3.6L4 14m7-1.1 5-1.4 2.5 4.5M7 21h10"/>',
   sound: '<path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/>',
   mute: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m-6 0 6-6"/>',
   walk: '<circle cx="13" cy="4.2" r="1.7"/><path d="m8.2 21 2.6-6.2L13.6 17l1 4"/><path d="M10.8 14.8 12 8.6l-3.6 1.8-.9 3.2"/><path d="m12 8.6 2.4 3 3 .8"/>',

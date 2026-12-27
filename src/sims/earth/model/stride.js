@@ -2,6 +2,8 @@
  * separate from the position used for walking, steering and links. */
 export const EYE_HEIGHT = 1.7;
 const GRAVITY = 9.81;
+const WALK_SPEED = 1.52;
+const RUN_SPEED = 8.5;
 const clamp = (x) => Math.min(1, Math.max(0, x));
 const mix = (a, b, t) => a + (b - a) * t;
 const ease = (dt, tau) => 1 - Math.exp(-dt / tau);
@@ -29,7 +31,7 @@ export function createStride(impact) {
   function speed(run, depth) {
     if (swimming) return run ? 1.64 : 0.94;
     const wade = clamp((depth - 0.03) / 1.27);
-    return mix(run ? 4.65 : 1.52, 0.82, Math.sqrt(wade));
+    return mix(run ? RUN_SPEED : WALK_SPEED, 0.82, Math.sqrt(wade));
   }
 
   /** Floor and water are absolute elevations. A jump follows a ballistic
@@ -70,8 +72,8 @@ export function createStride(impact) {
 
     // One whole phase per step or arm pull. Distance controls cadence,
     // with longer strides on the run and a slower recovery in water.
-    const run = clamp((speed - 1.6) / 2.8);
-    const stride = swimming ? 1.08 : mix(0.78, 1.48, run);
+    const run = clamp((speed - WALK_SPEED) / (RUN_SPEED - WALK_SPEED));
+    const stride = swimming ? 1.08 : mix(0.78, 2.15, run);
     const moving = !airborne && speed > 0.16;
     if (moving) {
       const was = Math.floor(phase);
@@ -88,9 +90,10 @@ export function createStride(impact) {
     const angle = phase * Math.PI;
     const wave = Math.sin(angle - 0.65);
     const dip = -Math.cos(angle * 2 - 0.48);
-    view.bob = reduce ? 0 : weight * dip * mix(0.026 + 0.026 * run, 0.046, immersion) + immersion * Math.sin(heave) * 0.024 - settle;
-    view.sway = weight * wave * mix(0.032, 0.084, immersion);
-    view.roll = weight * wave * mix(0.005 + 0.004 * run, 0.036, immersion);
+    // Keep the horizon steady on foot while retaining the full swimming stroke.
+    view.bob = reduce ? 0 : weight * dip * mix(0.009 + 0.006 * run, 0.046, immersion) + immersion * Math.sin(heave) * 0.024 - settle;
+    view.sway = weight * wave * mix(0.01, 0.084, immersion);
+    view.roll = weight * wave * mix(0.001 + 0.0005 * run, 0.036, immersion);
     return foot + EYE_HEIGHT;
   }
 

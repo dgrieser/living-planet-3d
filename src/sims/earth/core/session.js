@@ -2,6 +2,7 @@
  * One visit to an area: its engine with the parts of the world, the camera controls and the water level. The clock and
  * the visitor's choices live longer than that and are handed in.
  */
+import { t, formatNumber } from '../../../lib/i18n.js';
 import { createEngine } from './engine.js';
 import { createControls } from './controls.js';
 import { createFanoeWater } from '../data/fanoeWater.js';
@@ -36,6 +37,7 @@ export async function createSession({ container, area, quality, forceWebGL, part
     return null;
   }
   engine.renderer.onDeviceLost = (info) => onError(new Error(`${info.api} device lost: ${info.message}`));
+  engine.i18n = { t, formatNumber };
   const controls = createControls(engine, controlOptions);
   const water = area === 'fanoe' ? createFanoeWater({}) : null;
   const { env } = engine;

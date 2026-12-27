@@ -1299,8 +1299,8 @@
         }
       },
       "hints": {
-        "touch": "Drag to move, pinch to come closer, double-tap to land.",
-        "mouse": "Drag to move, scroll to come closer, right-drag to look around, double-click to land."
+        "touch": "Drag to move, pinch to zoom, double-tap to land. Hold the thumbstick at the edge to run.",
+        "mouse": "Drag to move, scroll to zoom, right-drag to look around, double-click to land. Hold Shift to run."
       },
       "water": {
         "level": "Water level",
@@ -1381,6 +1381,7 @@
         "away": "Further away",
         "walk": "Go down and walk",
         "fly": "Take off",
+        "averageSpeed": "Average speed",
         "drive": "Drive a Scénic · WASD or arrows, Space to brake, drag to look",
         "ahead": "Look ahead (R)",
         "left": "Steer left",
@@ -1389,7 +1390,7 @@
         "gas": "Accelerate",
         "jump": "Jump (Space)",
         "sound": "Movement sounds",
-        "stick": "Push to walk or swim. Push to the edge to speed up.",
+        "stick": "Push to walk or swim. Hold at the edge to run or swim faster.",
         "canvas": "Landscape. Move with the arrow keys or W, A, S, D, climb and sink with E and Q, zoom with plus and minus, hold Shift to run and press Space to jump. Swim automatically in deep water."
       },
       "readout": {
