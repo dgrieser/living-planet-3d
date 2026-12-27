@@ -1,12 +1,13 @@
 import { createEngineSound } from '../drive/audio.js';
 
-// Four recordings per surface. Half-second slots for shoes and splashes,
-// followed by four 900 ms strokes. A little pan follows the planted foot.
-const samples = { paving: 0, grass: 2, sand: 4, gravel: 6, wade: 8, splash: 8, swim: 10 };
+// Eight isolated contacts per material, in padded half-second slots.
+// Arm strokes use the final four 900 ms slots. Wading and landing in
+// water share the same pool, with a deeper pitch for the landing.
+const samples = { paving: 0, grass: 4, gravel: 8, sand: 12, wade: 16, splash: 16, wood: 20, deck: 24, swim: 28 };
 
 export function createFoley(enabled) {
   let context, output, steps, loading;
-  let previous = -1;
+  const pools = new Map();
   let motor, drive;
   const controller = new AbortController();
   function unlock() {
@@ -50,17 +51,39 @@ export function createFoley(enabled) {
     },
     play(kind, force, side) {
       if (!enabled || !steps || context.state !== 'running') return;
-      previous = (previous + 1 + Math.floor(Math.random() * 3)) % 4;
-      const duration = kind === 'swim' ? 0.9 : 0.5;
+      const start = samples[kind];
+      const stroke = kind === 'swim';
+      const duration = stroke ? 0.9 : 0.5;
+      // Shuffle without replacement. Keep the last two contacts out of
+      // the first draw of the next bag as well.
+      let pool = pools.get(start);
+      if (!pool) {
+        pool = { slots: Array.from({ length: stroke ? 4 : 8 }, (_, i) => i), next: 0 };
+        pools.set(start, pool);
+      }
+      const { slots, next } = pool;
+      const choice = next + Math.floor(Math.random() * (slots.length - (next ? next : 2)));
+      [slots[next], slots[choice]] = [slots[choice], slots[next]];
+      pool.next = (next + 1) % slots.length;
       const source = context.createBufferSource();
       source.buffer = steps;
-      source.playbackRate.value = (kind === 'splash' ? 0.74 : 0.96) + 0.09 * Math.random();
+      const pitch = kind === 'splash' ? 0.77 : force > 1.3 ? 0.9 : 1 + side * 0.012;
+      const rate = pitch + (Math.random() - 0.5) * 0.093;
+      source.playbackRate.value = rate;
+
       const gain = context.createGain();
-      gain.gain.value = force * (kind === 'sand' || kind === 'grass' ? 0.46 : 0.76);
+      const level = Math.min(1.32, force) * (0.45 + Math.random() * 0.095);
+      const now = context.currentTime;
+      const end = now + duration / rate;
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(level, now + 0.009);
+      gain.gain.setValueAtTime(level, end - 0.085);
+      gain.gain.linearRampToValueAtTime(0, end);
       const pan = context.createStereoPanner();
-      pan.pan.value = side * (kind === 'swim' ? 0.3 : 0.105);
+      pan.pan.value = side * (stroke ? 0.26 : 0.083);
       source.connect(gain).connect(pan).connect(output);
-      source.start(0, samples[kind] + previous * duration, duration);
+      source.start(now, start + slots[next] * duration, duration);
+      source.stop(end);
     },
     dispose() {
       this.driving(false);

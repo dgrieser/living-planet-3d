@@ -3,10 +3,10 @@ import { attribute, mix, positionWorldDirection, smoothstep, texture, vec3 } fro
 import { passage } from '../model/passage.js';
 import { KIND } from '../world/landmarks/kit.js';
 
-// One wide rear view shared by the three mirrors. Reuse resident meshes,
+// One wide rear view shared by the two door mirrors. Reuse resident meshes,
 // without another pass of shadows, weather, streaming or temporal history.
 export function mirrors(ctx, car) {
-  const target = new THREE.RenderTarget(416, 128);
+  const target = new THREE.RenderTarget(156, 48);
   const scene = new THREE.Scene();
   const ambient = new THREE.HemisphereLight(0xfffaff, 0x807777, 1.65);
   const sun = new THREE.DirectionalLight(0xffedd5, 2.7);
@@ -14,7 +14,7 @@ export function mirrors(ctx, car) {
   const horizon = mix(vec3(0.65, 0.76, 0.85), vec3(0.14, 0.37, 0.67), smoothstep(0, 0.45, positionWorldDirection.y));
   scene.backgroundNode = horizon.mul(ctx.env.night.mul(-0.96).add(1));
   scene.fog = new THREE.Fog(0xffffff, 32, 132);
-  const camera = new THREE.PerspectiveCamera(42, 416 / 128, 0.08, 146);
+  const camera = new THREE.PerspectiveCamera(42, target.width / target.height, 0.08, 146);
   const basic = (color) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
   const buildings = ctx.modules.buildings?.materials.mirror() ?? basic(0xb69b87);
   const road = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
@@ -120,7 +120,7 @@ export function mirrors(ctx, car) {
   return {
     texture: target.texture,
     update(dt) { age += dt; },
-    render(renderer) { if (age >= (car.speed ? 0.11 : 0.5)) refresh(renderer); },
+    render(renderer) { if (age >= (car.speed ? 0.16 : 0.6)) refresh(renderer); },
     dispose() {
       target.dispose();
       buildings.dispose();

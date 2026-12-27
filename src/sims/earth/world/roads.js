@@ -9,6 +9,7 @@ import {
   Discard, Fn, If, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, dFdx, dFdy, dot, float, floor, fract, int, length, luminance,
   mat4, max, min, mix, modelViewMatrix, normalize, positionLocal, positionWorld, renderGroup, saturate, select, sign, smoothstep, step, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
+import { quayWalkAt } from './landmarks/quay.js';
 import { advanceFade } from './lod.js';
 
 const CHUNK = 1024;
@@ -362,6 +363,18 @@ export async function create(ctx) {
   }
 
   function build(chunk, { meta, index, floats, bytes, low, high }) {
+    // The road bake drapes a pavement over the retaining wall and stairs.
+    // Cull just those slabs and kerbs, keeping the top/side draw ranges.
+    if (ctx.areaId === 'fanoe' && chunk.cx === 0 && chunk.cz === -6) {
+      for (let i = 0; i < index.length; i += 3) {
+        const a = index[i], b = index[i + 1], c = index[i + 2];
+        const surface = bytes[a * 12 + 4];
+        if (surface !== 2 && surface !== 7) continue;
+        const x = (floats[a * 6] + floats[b * 6] + floats[c * 6]) / 3;
+        const z = (floats[a * 6 + 2] + floats[b * 6 + 2] + floats[c * 6 + 2]) / 3 + chunk.cz * CHUNK;
+        if (Number.isFinite(quayWalkAt(x, z, 1.65))) index[i + 1] = a;
+      }
+    }
     const geometry = new THREE.BufferGeometry();
     const big = new THREE.InterleavedBuffer(floats, 6);
     geometry.setAttribute('position', new THREE.InterleavedBufferAttribute(big, 3, 0));

@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { createFrame } from '../src/sims/earth/core/frame.js';
+import { Model } from '../src/sims/earth/world/landmarks/kit.js';
+import { QUAY, quay, quayWalkAt } from '../src/sims/earth/world/landmarks/quay.js';
+import { FOREST, playground } from '../src/sims/earth/world/landmarks/playground.js';
+import { SHOPS } from '../src/sims/earth/world/landmarks/shops.js';
+import { landmarkContact } from '../src/sims/earth/world/landmarks/contact.js';
+import { contact, walk } from '../src/sims/earth/model/contact.js';
 import { loadBundle } from '../src/sims/earth/core/bundle.js';
 import { createRoute, FERRY } from '../src/sims/earth/world/landmarks/ferry.js';
 import { readBuildings } from '../src/sims/earth/world/houses/parse.js';
 import { MOMENTS, PLACES } from '../src/sims/earth/model/moments.js';
-import { attendance, createColony, MAX_SEALS } from '../src/sims/earth/model/seals.js';
+import { attendance, BANK, createColony, MAX_SEALS } from '../src/sims/earth/model/seals.js';
 import { CHUNK, DETAIL_CELL, FINISH, SIGN_ROWS, SIGNS } from '../src/sims/earth/world/houses/format.js';
 import { cottageAt } from '../src/sims/earth/world/houses/cottages.js';
 import { houseSign, signColumns, signNames } from '../src/sims/earth/world/houses/names.js';
@@ -46,6 +53,64 @@ for (const fps of [15, 60]) {
   assert.ok(seals.every((s) => s.phase === 'away'));
 }
 console.log('✔ Nordby seals haul out, swim, return and leave with tide and season');
+
+// Test the real meshes in the same frame used by first-person collision.
+const frame = createFrame(55.4, 8.405);
+function checkView(place, build, pose, level, checkAccess) {
+  const model = new Model(() => 0);
+  build(model);
+  const geometry = model.geometry();
+  const root = { visible: true, children: [{ geometry }] };
+  const entry = { ...place, y: -(place.x ** 2 + place.z ** 2) / 12742000, root };
+  const landmarks = { obstacleAt: landmarkContact([entry]) };
+  const [x, , z] = frame.fromLonLat(pose.lon, pose.lat, 0);
+  const ctx = { terrain: { heightAt: () => level }, modules: { landmarks } };
+  assert.equal(contact(ctx, x, z, 0.29, level).hit, null, place.id + ' view is clear');
+  assert.ok(geometry.attributes.position.array.every(Number.isFinite));
+  checkAccess?.(ctx);
+  geometry.dispose();
+  const heading = pose.heading * Math.PI / 180;
+  return (east, south) => {
+    const dx = east - x, dz = south - z;
+    const ahead = dx * Math.sin(heading) - dz * Math.cos(heading);
+    assert.ok(ahead > 0 && Math.abs(dx * Math.cos(heading) + dz * Math.sin(heading)) < ahead * 0.45, place.id + ' is in view');
+  };
+}
+
+// Walk both ways through each mapped gap. An uninterrupted retaining
+// wall would stop the uphill approach, even if steps were drawn on it.
+function checkStairs(ctx) {
+  for (const [x, z, nx, nz] of [
+    [101.18, -5211.16, 0.982, 0.19], [108.16, -5243.99, 0.982, 0.19], [122.15, -5309.45, 0.978, 0.21],
+    [135.95, -5367.85, 0.94, 0.34], [154.34, -5416.72, 0.944, 0.329],
+  ]) {
+    const start = quayWalkAt(x - 0.8 * nx, z - 0.8 * nz);
+    let feet = start;
+    for (const direction of [1, -1]) {
+      for (let i = 0; i < 22; i++) {
+        const d = direction === 1 ? 0.8 + i / 10 : 3 - i / 10;
+        const next = walk(ctx, x - d * nx, z - d * nz, -direction * nx / 10, -direction * nz / 10, feet, false);
+        assert.ok(next.travelled > 0.099 && Math.abs(next.floor - feet) < 0.2, 'Clear, even treads at ' + z);
+        feet = next.floor;
+      }
+      assert.ok(direction === 1 ? feet > start + 0.48 : feet < start + 0.06);
+    }
+  }
+}
+
+const sealsView = MOMENTS.find((m) => m.id === 'nordbySeals').camera;
+const [qx, , qz] = frame.fromLonLat(sealsView.lon, sealsView.lat, 0);
+const level = quayWalkAt(qx, qz);
+assert.ok(level > 1.4 && level < 1.55, 'Seal view stands on the lower promenade');
+assert.equal(quayWalkAt(154, qz), -Infinity, 'Channel stays open');
+checkView(QUAY, quay, sealsView, level, checkStairs)(BANK.x, BANK.z);
+checkView(FOREST, playground, PLACES.fanoe.find((p) => p.id === FOREST.id), 8.02)(1283.17, 2123.19);
+for (const shop of SHOPS) {
+  const pose = PLACES.fanoe.find((p) => p.id === shop.id);
+  const build = (model) => model.at([0, shop.level, 0], 0, () => shop.build(model));
+  checkView(shop, build, pose, shop.level)(shop.x, shop.z);
+}
+console.log('✔ Promenade, rope course and shop cameras face their landmarks with room to stand');
 
 // Run the actual detail worker on the cells with named houses. A generic
 // storefront must never receive a house name, even in the expanded atlas.

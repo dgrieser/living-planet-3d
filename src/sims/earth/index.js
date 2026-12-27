@@ -187,7 +187,6 @@ export default function mount(container, meta) {
     labels.update(engine, viewport.clientWidth, viewport.clientHeight);
     tools.heading(controls.pose.heading);
     tools.swimming(controls.swimming);
-    if (controls.car) tools.driving(controls.car);
     sinceUpdate += tick.dt;
     if (sinceUpdate < 0.25) return;
     restingFor = controls.flying || busy ? 0 : restingFor + sinceUpdate;

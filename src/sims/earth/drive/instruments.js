@@ -63,13 +63,18 @@ export function instruments({ terrain, env, modules, i18n }, car) {
     g.fillRect(0, 0, 1024, 192);
     const glow = g.createLinearGradient(0, 0, 0, 128);
     glow.addColorStop(0, '#0f3243');
-    glow.addColorStop(0.1, '#17647d');
-    glow.addColorStop(0.7, '#051a2a');
-    glow.addColorStop(1, '#082839');
+    glow.addColorStop(0.1, '#176e85');
+    glow.addColorStop(0.7, '#0b3045');
+    glow.addColorStop(1, '#092837');
     g.fillStyle = glow;
     g.fillRect(0, 0, 690, 128);
     g.fillStyle = '#6dedff';
     g.fillRect(8, 8, 674, 2);
+    // Coolant scale on the left, fuel ribbon across the trip computer.
+    g.fillStyle = '#6dedff';
+    g.fillRect(434, 18, 223, 2);
+    g.fillRect(434, 27, 223, 2);
+    for (let i = 0; i <= 8; i++) g.fillRect(434 + i * 27.5, 18, 2, i % 4 ? 4 : 11);
     g.fillStyle = '#54e2ff';
     g.fillRect(15, 17, 3, 100);
     for (let i = 0; i <= 8; i++) g.fillRect(22, 18 + i * 12, i % 4 ? 6 : 12, 3);
@@ -79,11 +84,19 @@ export function instruments({ terrain, env, modules, i18n }, car) {
     g.beginPath();
     g.arc(315, 124, 114, Math.PI, 2 * Math.PI);
     g.fill();
+    g.lineWidth = 13;
+    g.strokeStyle = '#2193ad';
+    g.stroke();
     g.lineWidth = 6;
     g.strokeStyle = '#65edff';
     g.stroke();
     g.save();
     g.translate(315, 124);
+    g.lineWidth = 7;
+    g.strokeStyle = '#bdffff';
+    g.beginPath();
+    g.arc(0, 0, 87, Math.PI, Math.PI + Math.PI * Math.min(1, car.rpm / 5000));
+    g.stroke();
     for (let i = 0; i <= 50; i++) {
       g.save();
       g.rotate((i / 50 - 0.5) * 3);

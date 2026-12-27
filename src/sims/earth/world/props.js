@@ -16,6 +16,7 @@ import { BURN, createGlow } from './props/lights.js';
 import { createWires } from './props/wires.js';
 import { createTurbines } from './props/turbines.js';
 import { CLOTH, createFlags } from './props/flags.js';
+import { quayWalkAt } from './landmarks/quay.js';
 import { quayAt } from './landmarks/ferryquay.js';
 
 const SMALL = 64;
@@ -70,6 +71,11 @@ export async function create(ctx) {
   for (let i = 0; i < meta.count; i++) {
     const kind = kindName(i);
     const [x, z] = [data.x[i], data.z[i]];
+    // The log and rope courses at Skovlegeplads have their own meshes and collision.
+    if (danish && kind === 'playground' && Math.hypot(x - 1285, z - 2096) < 70) continue;
+    // The quay mesh includes the surveyed waterside posts, down to the
+    // mooring irons. Don't leave a second, invisible obstacle in the walk.
+    if (danish && kind === 'bollard' && Number.isFinite(quayWalkAt(x, z, 0.7))) continue;
     // The survey caught the Esbjerg boarding lane with its boom down.
     // The ferry's working gate now controls access instead.
     if (danish && kind === 'gate' && Math.hypot(x - 2237.39, z + 6791.34) < 0.5) continue;
@@ -155,6 +161,9 @@ export async function create(ctx) {
       for (let p = 0; p < parts; p++) {
         const a = p / parts;
         const b = (p + 1) / parts;
+        // The mapped barrier here is the row of posts on the sea wall.
+        const mid = (a + b) / 2;
+        if (danish && kind === 'guard_rail' && Number.isFinite(quayWalkAt(x0 + (x1 - x0) * mid, z0 + (z1 - z0) * mid, 2.3))) continue;
         pieces.push({
           kind, variant, height, white, seed, run: run + length * a,
           from: p > 0 ? JOINT.cut : k > first ? JOINT.bend : JOINT.end, to: p + 1 < parts ? JOINT.cut : k + 2 < first + n ? JOINT.bend : JOINT.end,

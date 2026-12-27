@@ -12,7 +12,8 @@ const ease = (dt, tau) => 1 - Math.exp(-dt / tau);
 export function surfaceOf(id) {
   if ([1, 2, 3, 4, 5, 9, 60, 61].includes(id)) return 'paving';
   if ([41, 43, 44, 45, 46, 48, 50, 51, 52, 53].includes(id)) return 'sand';
-  if ([6, 7, 8, 14, 20, 21, 22, 23, 24, 25, 26, 27].includes(id)) return 'gravel';
+  if ([6, 7, 8].includes(id)) return 'gravel';
+  if (id === 14 || id === 26) return 'sand';
   return 'grass';
 }
 

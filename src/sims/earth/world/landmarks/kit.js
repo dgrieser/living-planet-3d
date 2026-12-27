@@ -277,7 +277,14 @@ export class Model {
   }
 
   /** Surface of revolution about y (or a prism with few `sides`): profile [[radius, y], …] from bottom to top. */
-  turned(profile, material, { sides = 24, smooth = sides > 12, start = 0, sweep = Math.PI * 2, tile = null } = {}) {
+  turned(profile, material, { sides = 24, smooth = sides > 12, rounded = false, start = 0, sweep = Math.PI * 2, tile = null } = {}) {
+    // Most turned pieces have hard creases at the profile knots.
+    // For rounded castings, share a normal across neighbouring bands.
+    const tangents = rounded && profile.map(([r, y], i) => {
+      const [a, b] = profile[i - 1] ?? [r, y];
+      const [c, d] = profile[i + 1] ?? [r, y];
+      return r === 0 ? [0, Math.sign(a - c)] : [d - b, a - c];
+    });
     let run = 0;
     for (let k = 0; k + 1 < profile.length; k++) {
       const [r0, y0] = profile[k];
@@ -288,11 +295,14 @@ export class Model {
       for (let i = 0; i < sides; i++) {
         const [a, b] = [start + (sweep * i) / sides, start + (sweep * (i + 1)) / sides];
         const p = (r, y, t) => [Math.sin(t) * r, y, Math.cos(t) * r];
-        const n = (t) => [Math.sin(t) * nr, ny, Math.cos(t) * nr];
+        const n = (t, end) => {
+          const [radial, vertical] = rounded ? tangents[k + end] : [nr, ny];
+          return [Math.sin(t) * radial, vertical, Math.cos(t) * radial];
+        };
         const r = Math.max(r0, r1);
         const corners = [[r0, y0, a], [r0, y0, b], [r1, y1, b], [r1, y1, a]].filter(([q], j, all) => j < 1 || !(q < 1e-6 && all[j - 1][0] < 1e-6));
         const uv = tile === 'own' ? null : corners.map(([, y, t]) => [t * r, run + (y === y0 ? 0 : slope)]);
-        this.face(corners.map((c) => p(...c)), material, { normals: smooth ? corners.map((c) => n(c[2])) : null, uv: smooth ? uv : null });
+        this.face(corners.map((c) => p(...c)), material, { normals: smooth ? corners.map((c) => n(c[2], c[1] === y0 ? 0 : 1)) : null, uv: smooth ? uv : null });
       }
       run += slope;
     }

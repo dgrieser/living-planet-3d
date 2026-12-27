@@ -78,8 +78,6 @@ export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPed
     for (const evt of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(evt, up);
     pad.append(b);
   }
-  const speed = el('span', 'lp-earth-pedals__speed');
-  pad.append(speed);
   container.append(pad);
   const jump = button('jump', 'jump', (e) => {
     if (e.detail === 0) onJump(); // keyboard / assistive activation
@@ -114,11 +112,6 @@ export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPed
       if (v === shown) return;
       shown = v;
       compass.firstElementChild.style.transform = `rotate(${-v}deg)`;
-    },
-    driving(car) {
-      // The centre instrument cluster is beyond the edge on tall phones.
-      const speedText = Math.round(Math.abs(car.speed) * 3.6) + ' km/h';
-      if (speed.textContent !== speedText) speed.textContent = speedText;
     },
     swimming(inWater) {
       if (jump.hidden !== (!walking || inWater)) jump.hidden = !walking || inWater;

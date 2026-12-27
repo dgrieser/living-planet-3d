@@ -31,8 +31,8 @@ export function finishes() {
   grain.magFilter = THREE.LinearFilter;
   grain.needsUpdate = true;
 
-  const shell = finish(0x494848, 0x404040, 18);
-  const leather = finish(0x383635, 0x44413e, 22);
+  const shell = finish(0x454343, 0x484441, 24);
+  const leather = finish(0x383533, 0x504d47, 29);
   const cloth = finish(0x414044, 0x0b0b0b, 10);
   const grille = finish(0xac9f92, 0x716963, 22);
   grille.map = grain;
@@ -69,9 +69,9 @@ export function finishes() {
     liner: finish(0xb7afa4, 0x171616, 9),
     rubber: finish(0x2d2b2c, 0x282728, 19),
     black: finish(0x0c0b0c, 0x030303, 10),
-    piano: finish(0x171617, 0x666464, 84, 0.043),
+    piano: finish(0x171617, 0x73706c, 89, 0.075),
     silver: finish(0x898380, 0x999590, 40, 0.12),
-    chrome: finish(0x423e3d, 0xeeeeee, 85, 0.95),
+    chrome: finish(0x4c4845, 0xeeeeee, 96, 1.15),
     red: new THREE.MeshBasicMaterial({ color: 0xff402b }),
   };
 }

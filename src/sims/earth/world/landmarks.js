@@ -5,7 +5,9 @@
 import * as THREE from 'three/webgpu';
 import { landmarkContact } from './landmarks/contact.js';
 import { Model } from './landmarks/kit.js';
-import { QUAY, quay } from './landmarks/quay.js';
+import { FOREST, playground } from './landmarks/playground.js';
+import { SHOPS, shopSigns } from './landmarks/shops.js';
+import { QUAY, quay, quayWalkAt } from './landmarks/quay.js';
 import { andreas, nordby, sonderho } from './landmarks/churches.js';
 import { mill, wartturm } from './landmarks/mills.js';
 import { FERRY, createRoute, ferry, loadingRamp, timetable } from './landmarks/ferry.js';
@@ -23,13 +25,15 @@ import { DATA_URL } from '../data/sources.js';
 const MILLS = new Set(['sonderho_mill', 'koenigsmuehle', 'struckhof']);
 /** models without a name on the map, seen from nearby only: the square and the quay of the ferry in Nordby, the house at the old quay */
 const HARBOUR = { id: 'harbour', model: 'harbour', x: 170, z: -5550, range: 1800 };
-const UNNAMED = [HARBOUR, { id: 'danibo', model: 'danibo', x: DANIBO.x, z: DANIBO.z, rot: -DANIBO.turn, range: 5000 }, QUAY, FERRYQUAY, FORESHORE]
+const UNNAMED = [HARBOUR, FOREST, ...SHOPS, { id: 'danibo', model: 'danibo', x: DANIBO.x, z: DANIBO.z, rot: -DANIBO.turn, range: 5000 }, QUAY, FERRYQUAY, FORESHORE]
   .map((p) => ({ ...p, y: -(p.x ** 2 + p.z ** 2) / (2 * 6371000) })); // their heights are above the sea, and the sea falls away from the flat frame of the area
 /** model → { build, flood: floodlight at the foot (klux), sheet: painted picture on some of its faces, floor: (x, z) → what one stands on } */
 const MODELS = {
   andreas: { build: andreas, flood: 0.004 }, nordby: { build: nordby, flood: 0.001 }, sonderho: { build: sonderho, flood: 0.0015 }, wartturm: { build: wartturm, flood: 0 },
   harbour: { build: (m) => m.at([-HARBOUR.x, 0, -HARBOUR.z], 0, () => harbour(m)), flood: 0 },
-  quay: { build: quay, flood: 0 },
+  playground: { build: playground, flood: 0 },
+  shop: { build: (m, p) => m.at([0, p.level, 0], 0, () => p.build(m)), flood: 0, sheet: 'shops' },
+  quay: { build: quay, flood: 0, floor: quayWalkAt },
   ferryquay: { build: ferryquay, flood: 0, floor: deckAt }, foreshore: { build: foreshore, flood: 0, floor: jettyAt },
   bunkers: { build: (m, place) => bunkers(m, place.bunkers), flood: 0 },
   danibo: { build: danibo, flood: 0, sheet: 'danibo', floor: forecourtAt },
@@ -108,11 +112,12 @@ export async function create(ctx) {
   let gone = false;
   function loadPaint(name) {
     paints[name] = null;
-    const { size, blank } = SHEETS[name];
     const use = (sheet, options) => {
       Object.assign(sheet, { name, flipY: false, colorSpace: THREE.SRGBColorSpace, needsUpdate: true, ...options });
       paints[name] = { sheet, material: createLandmarkMaterial(ctx, sheet) };
     };
+    if (name === 'shops') return use(new THREE.CanvasTexture(shopSigns()), { anisotropy: ctx.quality.anisotropy });
+    const { size, blank } = SHEETS[name];
     const load = async () => {
       const res = await fetch(`${DATA_URL}models/${name}.webp`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -220,6 +225,11 @@ export async function create(ctx) {
 
   return {
     obstacleAt: landmarkContact(places),
+    footing(x, z) {
+      if (ctx.areaId !== 'fanoe') return;
+      if (Number.isFinite(jettyAt(x, z))) return 'wood';
+      if (Number.isFinite(quayWalkAt(x, z)) || Number.isFinite(deckAt(x, z))) return 'paving';
+    },
     ships, seals, decks, sail: course ? sail : null,
     get ferrySheet() { return paints.ferry?.sheet; },
     /** for labels: { id, name: { en, de }, info: { en, de }, x, y, z, top } */

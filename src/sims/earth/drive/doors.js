@@ -50,7 +50,7 @@ export function sideMirror(p, side, reflection, aspect) {
   const geo = new THREE.ShapeGeometry(outline(edge(0.9), 28));
   const { position, uv } = geo.attributes;
   for (let i = 0; i < uv.count; i++) {
-    // All three mirrors share the same reversed rear panorama.
+    // Both door mirrors share the same reversed rear panorama.
     uv.setXY(i, 0.5 + side * 0.34 - 0.296 * position.getX(i) / 190,
       0.5 - 0.296 * aspect * position.getY(i) / 190);
   }

@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { finishes, outline, parts } from './trim.js';
+import { finishes, parts } from './trim.js';
 import { frontDoor, sideMirror } from './doors.js';
 import { dashboard } from './dashboard.js';
 import { steeringColumn, steeringWheel } from './wheel.js';
@@ -7,38 +7,6 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { instruments } from './instruments.js';
 import { mirrors } from './mirrors.js';
 import { windshield } from './windshield.js';
-
-// Curved housing, rolled lip, dip lever and swivel on a short windscreen shoe.
-function rearView(p, reflection, aspect) {
-  const { black, rubber, piano, shell } = p;
-  p.box(black, 282, 286, -643, 78, 71, 45, 16, -0.54);
-  p.box(rubber, 282, 278, -627, 67, 55, 39, 14, -0.54);
-  p.pipe(black, 10, [[282, 275, -630], [272, 242, -610], [260, 222, -602], [256, 204, -596]]);
-  const m = p.at(257, 195, -575, 0.165, -0.215, -0.015);
-  m.disc(rubber, 0, 3, -23, 17, 18);
-  const corners = [[-114, 32], [0, 35], [114, 32], [111, -29], [43, -33], [-43, -33], [-111, -29]];
-  const edge = (s) => corners.map(([x, y]) => [x * s, y * s]);
-  m.plate(rubber, edge(0.9), 17, 1, 21, 8);
-  m.plate(shell, edge(0.98), 14, 4, 7, 3);
-  m.plate(black, corners, 14, 6, 6, 1.5);
-  m.plate(piano, edge(0.97), 12, 7, 3);
-  m.box(rubber, 0, -36, 0, 34, 9, 18, 4, -0.29);
-  m.box(black, 0, -40, 4, 26, 4, 9, 1);
-  // One shared panorama, reversed horizontally. Render target V starts at the top.
-  const glass = new THREE.ShapeGeometry(outline(edge(0.935), 11));
-  const { position, uv } = glass.attributes;
-  for (let i = 0; i < uv.count; i++) {
-    uv.setXY(i, 0.5 - position.getX(i) * 0.0025, 0.46 - position.getY(i) * aspect * 0.0025);
-  }
-  m.add(glass, reflection, 0, 0, 7.5);
-  // Bottom edge of the rear window, with the three folded head restraints.
-  m.plate(black, [[-104, -29], [104, -29], [97, -25], [0, -21], [-97, -25]], 2, 8, 1, 0);
-  for (const x of [-59, 0, 59]) {
-    const y = x ? -24 : -26;
-    m.box(black, x, y, 8.5, 30, 14, 1, 0);
-    m.plate(rubber, [[x - 16, y], [x - 14, y + 10], [x + 14, y + 10], [x + 16, y]], 5, 9, 1, 0);
-  }
-}
 
 /** Left-hand drive Scénic III. Parts in millimetres relative to the driver's eye,
  * with the centre line 36 cm to the right. Only the interior is drawn. */
@@ -51,7 +19,7 @@ export function createCabin(ctx, car) {
   const ambient = new THREE.HemisphereLight(0xfff9f0, 0x786960);
   const sun = new THREE.DirectionalLight(0xffedd5);
   const dome = new THREE.PointLight(0xffd5aa, 0, 1.87);
-  dome.position.set(0.34, 0.22, 0.07);
+  dome.position.set(0.26, 0.27, -0.06);
   const displayLight = new THREE.PointLight(0x59ddff, 0.018, 0.46);
   displayLight.position.set(0.253, -0.285, -0.793);
   scene.add(ambient, sun, dome, displayLight);
@@ -83,7 +51,6 @@ export function createCabin(ctx, car) {
   box(liner, 360, 377, 770, 1630, 120, 2850, 55);
   box(rubber, 360, 345, -544, 1640, 64, 120, 30);
   const aspect = rear.texture.image.width / rear.texture.image.height;
-  rearView(p, reflection, aspect);
 
   for (const side of [-1, 1]) {
     const x = 360 + side * 839;
@@ -157,12 +124,12 @@ export function createCabin(ctx, car) {
     render(renderer, worldCamera, under) {
       const day = 1 - ctx.env.night.value;
       ambient.intensity = 1.14 + day * 2.21;
-      dome.intensity = 1.19 - 1.03 * day;
+      dome.intensity = 1.46 - 1.29 * day;
       materials.light.value.setRGB(0.78 + day * 0.45, 0.57 + day * 0.69, 0.39 + day * 0.94);
       materials.labels.color.setScalar(0.57 + 0.43 * day);
       sun.position.copy(ctx.env.sunDir.value).applyAxisAngle(along, car.yaw);
       sun.intensity = day * 1.72;
-      screen.color.setScalar(1.85 - 0.6 * day);
+      screen.color.setScalar(2.1 - 0.85 * day);
       camera.fov = worldCamera.fov;
       camera.aspect = worldCamera.aspect;
       const { view } = worldCamera;

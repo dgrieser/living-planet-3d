@@ -103,6 +103,16 @@ export async function create(ctx) {
     const key = ix * 65536 + iz;
     let value = memory.get(key);
     if (value !== undefined && value >= 0) return value;
+    // The woodland clearings at Skovlegeplads are mown right up to
+    // the equipment. The land-cover map puts tall grass through it.
+    if (ctx.areaId === 'fanoe') {
+      const x = (ix + 0.5) * ring.cell, z = (iz + 0.5) * ring.cell;
+      if ((x > 1273 && x < 1307 && z > 2095 && z < 2130) ||
+          (x > 1230 && x < 1256 && z > 2092 && z < 2122)) {
+        memory.set(key, 0);
+        return 0;
+      }
+    }
     value = 0;
     const n = ring.cell > 4 ? 4 : 3;
     for (let a = 0; a < n; a++) {

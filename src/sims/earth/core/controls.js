@@ -40,7 +40,10 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
   const dom = ctx.renderer.domElement;
 
   const stride = createStride((kind, force, side) => {
-    sound?.play(kind === 'step' ? surfaceOf(cover) : kind, force, side);
+    if (kind === 'step') {
+      kind = ride ? 'deck' : ctx.modules.landmarks?.footing?.(triple[0], triple[2]) ?? surfaceOf(cover);
+    }
+    sound?.play(kind, force, side);
   });
   let cover = -1;
   let depth = 0;

@@ -45,6 +45,6 @@ export const DETAIL_CELL = Object.freeze({ middle: 512, near: 128 });
 /** What the shops of the two towns call themselves; only the first two columns may be assigned at random. */
 export const SIGNS = Object.freeze({
   luebbecke: ['Bäckerei', 'Apotheke', 'Blumen', 'Optik', 'Friseur', 'Buchhandlung', 'Café am Markt', 'Schuhhaus', 'Reisebüro', 'Uhren · Schmuck', 'Mode', 'Fleischerei', 'Eiscafé', 'Drogerie', 'Weinhandlung', 'Schreibwaren', 'Fahrräder', 'Haushaltswaren', 'Gasthaus', 'Goldschmiede', 'Änderungsschneiderei', 'Teehaus', 'Raumausstatter', 'Spielwaren', 'Hörakustik', 'Konditorei', 'Kosmetik', 'Lederwaren', 'Restaurant', 'Fotostudio', 'Antiquitäten', 'Second Hand'],
-  fanoe: ['Bageri', 'Købmand', 'Café', 'Kro', 'Galleri', 'Blomster', 'Cykler', 'Fiskehus', 'Antik', 'Isbar', 'Boghandel', 'Keramik', 'Garn & Uld', 'Slagter', 'Vinhandel', 'Rav & Smykker', 'Restaurant', 'Tøj', 'Ismejeri', 'Frisør', 'Turistinformation', 'Bolcher', 'Grill', 'Legetøj', 'Smørrebrød', 'Bistro', 'Apotek', 'Røgeri', 'Vandrerhjem', 'Kaffebar', 'Tehus', 'Strandhus', 'ny form', 'SPAR', 'SuperBrugsen'],
+  fanoe: ['Bageri', 'Købmand', 'Café', 'Kro', 'Galleri', 'Blomster', 'Cykler', 'Fiskehus', 'Antik', 'Isbar', 'Boghandel', 'Keramik', 'Garn & Uld', 'Slagter', 'Vinhandel', 'Rav & Smykker', 'Restaurant', 'Tøj', 'Ismejeri', 'Frisør', 'Turistinformation', 'Bolcher', 'Grill', 'Legetøj', 'Smørrebrød', 'Bistro', 'Apotek', 'Røgeri', 'Vandrerhjem', 'Kaffebar', 'Tehus', 'Strandhus'],
 });
 export const SIGN_ROWS = 16;

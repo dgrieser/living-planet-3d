@@ -64,7 +64,11 @@ function fascia(p, screen) {
     plane.setAttribute('uv', atlasUV(start, 0, span, rows, 1024, 192));
     binnacle.add(plane, screen, x, y, 7.5);
   }
-  box(shell, -91, -352, -794, 367, 21, 130, 9, 0.08);
+  // Recessed storage lid and its lips below the main TFT.
+  box(rubber, -91, -353, -794, 378, 25, 135, 9, 0.08);
+  box(shell, -91, -348, -794, 367, 19, 130, 9, 0.08);
+  box(black, -91, -340, -776, 343, 2.5, 4, 1, 0.08);
+  box(p.leather, -91, -341, -737, 355, 4, 9, 2);
   box(rubber, -91, -347, -731, 360, 3, 5);
   p.pipe(p.leather, 8, [[67, -343, -743], [66, -330, -755], [64, -328, -778]]);
   box(piano, 466, -555, -558, 589, 23, 31, 10, 0, 0.071, 0.045);
@@ -75,21 +79,23 @@ function fascia(p, screen) {
 
 function vents(p, wide) {
   const { plate, disc, box, black, chrome, silver, piano, rubber, label } = p;
-  const span = wide ? 191 : 73;
+  const span = wide ? 204 : 73;
   const frame = [[-span, 28], [-span * 0.63, 45], [0, 49], [span * 0.63, 45], [span, 28],
     [span - 4, -27], [span * 0.65, -44], [-span * 0.65, -44], [-span + 4, -27]];
   plate(silver, frame, 26, 6, 13, 4);
   plate(piano, frame, 26, 9, 8, 3);
   for (const side of wide ? [-1, 1] : [1]) {
-    const x = wide ? side * 86 : -15;
-    const width = wide ? 119 : 86;
+    const x = wide ? side * 91 : -15;
+    const width = wide ? 136 : 86;
     const half = width / 2;
     plate(black, [[x - half, 31], [x + half, 31], [x + half - 7, -34], [x - half + 7, -34]], 16, 10.5, 4);
     for (let i = -2; i <= 2; i++) {
       box(rubber, x, 12 * i, 12, width - i * i * 4, 2.8, 7, 1, -0.17);
+      box(piano, x, 12 * i + 0.8, 15.4, width - i * i * 4, 0.96, 1.3, 0);
       box(rubber, x + 17 * i, 0, 11.2, 1.7, 56, 1, 0);
     }
     box(chrome, x, 1, 16, 29, 6, 9, 3);
+    box(black, x, 0, 20, 19, 1, 1.4, 0);
     const roll = side * (span - 23);
     disc(rubber, roll, 0, 10, 15, 7);
     for (const i of [-1, 0, 1]) box(silver, roll, i * 5, 14, 5 + i, 2, 1, 0);
@@ -97,6 +103,7 @@ function vents(p, wide) {
   if (!wide) return;
   plate(silver, [[-14, 32], [14, 32], [9, -28], [-9, -28]], 6, 14, 7, 2);
   box(black, 0, -2, 16, 23, 1, 2, 0);
+  box(chrome, 0, -26, 15, 12, 1.5, 2, 0);
   label('△', 0, 15, 16, 45, 24, '#ff634a');
   label('▣', 0, -14, 16, 25, 12);
 }
