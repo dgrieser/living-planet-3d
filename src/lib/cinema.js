@@ -1,6 +1,6 @@
 import { haptic, isTouch } from './device.js';
 import { bindAttr } from './i18n.js';
-import { GUIDE_LAYER, LABEL_LAYER } from './pipeline.js';
+import { GUIDE_LAYER, LABEL_LAYER } from './layers.js';
 import { createIcon, el } from './ui.js';
 
 const IDLE_MS = 3000; // the two buttons and the mouse pointer leave the picture alone after this long

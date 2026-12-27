@@ -1,8 +1,8 @@
-// Validates the Living Earth simulation clock (src/sims/earth/clock.js): live mode following the
+// Validates the Living Earth simulation clock (src/sims/earth/model/clock.js): live mode following the
 // wall clock, scrubbing and rate changes leaving it, the derived mode (live / replay / forecast /
 // climatology), the range clamp, and local-time helpers (time zone offsets incl. daylight saving,
 // nautical time from the longitude, local midnight).
-import * as C from '../src/sims/earth/clock.js';
+import * as C from '../src/sims/earth/model/clock.js';
 
 let failed = 0;
 const check = (label, actual, expected, tolerance = 0) => {

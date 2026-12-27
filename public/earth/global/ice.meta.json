@@ -1,0 +1,30 @@
+{
+ "product": [
+  "global/ice.webp"
+ ],
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "NOAA/NSIDC Sea Ice Index v4 (G02135)",
+   "licence": "public domain",
+   "attribution": "Fetterer et al., National Snow and Ice Data Center, doi:10.7265/a98x-0f50",
+   "date": "2021–2025"
+  }
+ ],
+ "stats": {
+  "value": "sea-ice concentration, linear",
+  "atlas": [
+   [
+    "jan",
+    "apr"
+   ],
+   [
+    "jul",
+    "oct"
+   ]
+  ],
+  "bytes": {
+   "ice.webp": 115168
+  }
+ }
+}

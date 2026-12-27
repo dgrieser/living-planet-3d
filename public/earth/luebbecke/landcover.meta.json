@@ -1,0 +1,114 @@
+{
+ "product": "landcover",
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "ALKIS (land use, buildings, parcels)",
+   "licence": "dl-de/zero-2.0",
+   "attribution": "© Geobasis NRW",
+   "date": "2026-10-12"
+  },
+  {
+   "name": "Digital orthophotos DOP (2022, 2024) and iDOP, RGB and near infrared",
+   "licence": "dl-de/zero-2.0",
+   "attribution": "© Geobasis NRW",
+   "date": "2022–2025"
+  },
+  {
+   "name": "DGM1, DOM1, nDOM50",
+   "licence": "dl-de/zero-2.0",
+   "attribution": "© Geobasis NRW",
+   "date": "2022–2024"
+  },
+  {
+   "name": "Declared fields (Teilschläge) 2026",
+   "licence": "dl-de/by-2.0",
+   "attribution": "Land NRW, Abrufdatum 24.12.2026",
+   "date": "2026"
+  },
+  {
+   "name": "Tree species and vitality loss of conifers",
+   "licence": "dl-de/by-2.0",
+   "attribution": "Land NRW (Wald und Holz NRW)",
+   "date": "2022–2025"
+  },
+  {
+   "name": "Landbedeckung NRW",
+   "licence": "dl-de/by-2.0",
+   "date": "2023",
+   "attribution": "Enthält modifizierte Copernicus Sentinel-2 Daten [2023], verarbeitet durch Geobasis NRW"
+  },
+  {
+   "name": "OpenStreetMap (roads, paths, waters, pitches, squares)",
+   "licence": "ODbL 1.0",
+   "attribution": "© OpenStreetMap contributors",
+   "date": "2026-12-24"
+  }
+ ],
+ "stats": {
+  "bytes": 27863105,
+  "tiles": 5115,
+  "metresPerPixel": 0.3652,
+  "photoClassifierAccuracy": 0.9046,
+  "hectares": {
+   "winter_wheat": 1905.0,
+   "meadow": 1732.7,
+   "other_cereal": 1069.5,
+   "maize": 1067.8,
+   "forest_mixed": 893.1,
+   "forest_conifer": 889.7,
+   "lawn": 878.5,
+   "rough_grass": 762.5,
+   "clearing": 535.3,
+   "other_crop": 494.6,
+   "rapeseed": 491.0,
+   "building": 421.7,
+   "forest_deciduous": 394.7,
+   "asphalt_road": 386.6,
+   "asphalt_yard": 337.7,
+   "paving": 290.2,
+   "garden_bed": 125.7,
+   "gravel_track": 123.9,
+   "root_crop": 105.0,
+   "canal": 82.7,
+   "field_grass": 81.1,
+   "lake": 71.8,
+   "bog": 61.0,
+   "scrub": 57.4,
+   "concrete": 49.0,
+   "dirt_path": 38.0,
+   "stream": 20.1,
+   "cemetery": 18.2,
+   "rail_ballast": 14.2,
+   "bare_soil": 10.3,
+   "sports_turf": 7.0,
+   "dune_bare": 5.5,
+   "cobble": 0.8,
+   "quay": 0.1,
+   "reed": 0.0
+  },
+  "fields": 6428,
+  "fieldsDeclared": 4988,
+  "rowDirectionSeenInPhoto": 0.774,
+  "water": {
+   "bytes": 4170053,
+   "vertices": 341906,
+   "triangles": 393952,
+   "hectares": {
+    "canal": 82.7,
+    "harbour_basin": 0.5,
+    "bog_pool": 46.6,
+    "pond": 30.1,
+    "stream": 15.7,
+    "ditch": 4.5
+   },
+   "streamKm": 144.2,
+   "bodies": {
+    "pond": 514,
+    "canal": 1,
+    "bog_pool": 775,
+    "harbour_basin": 1
+   }
+  }
+ }
+}

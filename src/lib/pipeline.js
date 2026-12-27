@@ -17,9 +17,9 @@
  */
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { GUIDE_LAYER, LABEL_LAYER } from './layers.js';
 
-export const GUIDE_LAYER = 2;
-export const LABEL_LAYER = 3;
+export { GUIDE_LAYER, LABEL_LAYER };
 
 const LEVELS = 6; // blur pyramid, every level half the size of the one before
 const GLARE_PIXELS = 324000; // size of its first level, whatever the screen – the glow always looks the same

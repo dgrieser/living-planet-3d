@@ -32,8 +32,7 @@
       "axialTilt": "Drag to rotate · Pinch to zoom · Tap Earth to pin a place",
       "magnetosphere": "Drag to rotate · Pinch to zoom · Launch a CME and watch the shield give way",
       "solarOrbit": "Drag to rotate · Pinch to zoom · Tap a planet to fly there",
-      "moonTides": "Drag to rotate, pinch to zoom · Drag the Moon to move it · Tap Earth to set the tide gauge",
-      "earth": "Drag to turn the globe · Pinch to zoom · Two fingers tilt the view"
+      "moonTides": "Drag to rotate, pinch to zoom · Drag the Moon to move it · Tap Earth to set the tide gauge"
     }
   },
   "home": {
@@ -1154,299 +1153,328 @@
     },
     "earth": {
       "title": "Living Earth",
-      "description": "The real Earth from space down to the ground: terrain and sea floor, seasonal imagery, snow, sea ice, city lights and the weather – clouds placed by satellite, rain, snow, fog and wind –, Lübbecke and Fanø in metre detail with their buildings, trees and the tide on the Wadden Sea, the Sun, the Moon and the sky of any moment. Work in progress (milestone M6).",
-      "controls": {
-        "time": "Time of day",
+      "description": "The real Earth, from space down to a doorstep: walk through the old town of Lübbecke and along the beach of the Danish island of Fanø, at any hour of any day, in the light, the weather and the tide of that moment.",
+      "areas": {
+        "luebbecke": {
+          "name": "Lübbecke",
+          "position": "Westphalia, Germany · {lat}° N, {lon}° E"
+        },
+        "space": {
+          "name": "From space"
+        },
+        "fanoe": {
+          "name": "Fanø",
+          "position": "Danish Wadden Sea · {lat}° N, {lon}° E"
+        }
+      },
+      "loading": {
+        "label": "Loading",
+        "start": "Packing the bags …",
+        "engine": "Letting in the light …",
+        "world": "Building houses, planting trees …",
+        "ground": "The ground is taking shape …",
+        "retry": "Reload"
+      },
+      "time": {
+        "day": "Time of day",
         "date": "Date",
-        "rate": "Speed of time",
+        "dateField": "Choose a date",
         "play": "Let time run",
         "pause": "Stop time",
-        "now": "Back to now (live)",
-        "place": "Place",
-        "camera": "Camera views",
-        "quality": "Quality",
-        "seaLevel": "Water level",
-        "seaLevelReset": "Back to the real sea level",
-        "walk": "Walk here",
-        "walkStop": "Stop walking"
+        "live": "Live",
+        "liveHint": "Live: this very moment, with today’s weather and tide",
+        "today": "Back to today",
+        "playYear": "Let the year go by",
+        "pauseYear": "Stop the year",
+        "rate": "Speed of time",
+        "rates": {
+          "real": "1×",
+          "minute": "1 min/s",
+          "tenMinutes": "10 min/s",
+          "hour": "1 h/s"
+        },
+        "sunriseAt": "Sunrise {time}",
+        "sunsetAt": "Sunset {time}"
       },
-      "rates": {
-        "realtime": "Real time (1×)",
-        "minute": "1 minute per second",
-        "tide": "Tide: 30 minutes per second",
-        "day": "1 day per second",
-        "season": "1 month per second"
+      "sections": {
+        "places": "Places",
+        "moments": "Moments",
+        "weather": "Weather",
+        "more": "Weather, camera & quality"
       },
       "places": {
-        "globe": "Globe",
-        "luebbecke": "Lübbecke",
-        "fanoe": "Fanø"
+        "space": "Earth from space",
+        "oldTown": "Over the old town",
+        "market": "Market square",
+        "reineberg": "Reineberg",
+        "wurzelbrink": "Wurzelbrink",
+        "beechForest": "Beech forest",
+        "canal": "Canal",
+        "moor": "Raised bog",
+        "beach": "Beach",
+        "sonderho": "Sønderho",
+        "mill": "Mill",
+        "harbour": "Nordby harbour",
+        "paelebjerg": "Pælebjerg",
+        "southTip": "South tip",
+        "islandView": "The whole island"
       },
-      "views": {
-        "globe": "Whole Earth",
-        "europe": "Europe",
-        "luebbeckeOverview": "Town and ridge",
-        "reineberg": "From the Reineberg",
-        "wurzelbrink": "Along the ridge",
-        "fanoeOverview": "Island and flats",
-        "nordby": "Nordby harbour",
-        "sonderho": "Sønderho"
+      "placeTexts": {
+        "space": "Lübbecke and Fanø are marked: tap a name to fly down.",
+        "oldTown": "The town at the foot of the Wiehen Hills, where the North German Plain begins.",
+        "market": "The heart of the town, with the old town hall and St Andrew’s Church.",
+        "reineberg": "A castle once stood here. Below lie the town and the wide plain.",
+        "wurzelbrink": "On the ridge of the Wiehen Hills, the last hills before the sea.",
+        "beechForest": "Tall beeches on the northern slope. In early May, the forest floor is still full of light.",
+        "canal": "Germany’s longest artificial waterway links the Rhine region with the Elbe.",
+        "moor": "The largest raised bog in North Rhine-Westphalia, rewetted after centuries of peat cutting.",
+        "beach": "Sand so wide and so firm that cars once raced here.",
+        "sonderho": "Thatched skippers’ houses, built end-on to the west wind.",
+        "mill": "The Dutch windmill of Sønderho, built in 1895.",
+        "harbour": "The ferry from Esbjerg lands here after twelve minutes.",
+        "paelebjerg": "The highest dune on the island. At 21 metres, it feels like a mountain here.",
+        "southTip": "Beyond the last dunes, the island dissolves into sandbanks and channels.",
+        "islandView": "Sixteen kilometres of island: the North Sea on one side, the tidal flats on the other."
+      },
+      "moments": {
+        "marketEvening": {
+          "title": "Summer evening on the square",
+          "text": "The last sun on the gables. It is still light, and it is still warm."
+        },
+        "ridgeDawn": {
+          "title": "Fog in the valley",
+          "text": "October, just after sunrise: cold air has collected in the plain, and only the ridge stands clear."
+        },
+        "beechMay": {
+          "title": "Beech forest in May",
+          "text": "For a few days, the new leaves are so thin that the whole forest glows green."
+        },
+        "rapeseed": {
+          "title": "Rapeseed in bloom",
+          "text": "In the second week of May, the plain turns yellow, all the way to the hills."
+        },
+        "moorMist": {
+          "title": "Mist over the bog",
+          "text": "A clear night in September has cooled the wet ground. The mist lasts for an hour, no longer."
+        },
+        "firstSnow": {
+          "title": "First snow",
+          "text": "December, four thirty in the afternoon. The street lamps come on, and it starts to snow."
+        },
+        "winterStars": {
+          "title": "Winter stars",
+          "text": "New Moon in January. Orion stands above the dark ridge of the Wiehen Hills."
+        },
+        "beachSunset": {
+          "title": "Sunset at low tide",
+          "text": "The sea has drawn back, and the wet sand holds the sky."
+        },
+        "stormSurge": {
+          "title": "Storm surge, 5 December 2013",
+          "text": "Storm Xaver pushes the North Sea into the Wadden Sea. The gauge at Esbjerg measured this level, hour by hour."
+        },
+        "heather": {
+          "title": "Heather in August",
+          "text": "Behind the dunes, the heath turns purple for three weeks."
+        },
+        "sonderhoLanes": {
+          "title": "Morning in Sønderho",
+          "text": "Sandy lanes between thatched roofs, much as the skippers left them."
+        },
+        "millAutumn": {
+          "title": "The mill in autumn",
+          "text": "Low light, clean air, and the wind comes straight off the sea."
+        },
+        "harbourNight": {
+          "title": "Blue hour at the harbour",
+          "text": "It has just stopped raining. Across the water, the lights of Esbjerg come on."
+        },
+        "sealBank": {
+          "title": "Where the seals rest",
+          "text": "Twice a day, the sandbanks south of the island rise out of the sea."
+        }
+      },
+      "hints": {
+        "touch": "Drag to move, pinch to come closer, double-tap to land.",
+        "mouse": "Drag to move, scroll to come closer, right-drag to look around, double-click to land."
+      },
+      "water": {
+        "level": "Water level",
+        "tide": "Back to the real tide",
+        "drain": "Drain the sea",
+        "refill": "Let the sea back in",
+        "rising": "rising",
+        "falling": "falling",
+        "source": {
+          "observed": "measured at Esbjerg",
+          "predicted": "predicted by DMI",
+          "model": "calculated"
+        }
+      },
+      "weather": {
+        "real": "Real weather",
+        "clear": "Clear",
+        "fair": "Fair",
+        "cumulus": "Cumulus",
+        "overcast": "Overcast",
+        "rain": "Rain",
+        "storm": "Storm",
+        "thunderstorm": "Thunderstorm",
+        "fog": "Fog",
+        "snow": "Snow",
+        "blizzard": "Blizzard"
+      },
+      "weatherSource": {
+        "live": "Open-Meteo, now",
+        "archive": "Open-Meteo archive",
+        "forecast": "Open-Meteo forecast",
+        "climate": "typical for the date",
+        "manual": "set by hand"
+      },
+      "conditions": {
+        "clear": "clear",
+        "fair": "fair",
+        "partlyCloudy": "partly cloudy",
+        "cloudy": "cloudy",
+        "overcast": "overcast",
+        "fog": "fog",
+        "drizzle": "drizzle",
+        "rain": "rain",
+        "heavyRain": "heavy rain",
+        "sleet": "sleet",
+        "snow": "snow",
+        "blizzard": "blizzard",
+        "thunderstorm": "thunderstorm"
+      },
+      "controls": {
+        "walk": "Walk",
+        "fly": "Fly",
+        "share": "Share this view",
+        "exposure": "Brightness",
+        "fov": "Field of view",
+        "quality": "Picture quality",
+        "labels": "Place names",
+        "clouds": "Clouds",
+        "trees": "Trees"
       },
       "quality": {
         "auto": "Auto",
         "low": "Low",
+        "medium": "Medium",
         "high": "High",
         "ultra": "Ultra"
       },
-      "sections": {
-        "more": "Camera, quality & view",
-        "view": "Show"
+      "share": {
+        "copied": "Link copied",
+        "copiedText": "It leads to exactly this view, at this time and in this weather.",
+        "failed": "The link is in the address bar",
+        "failedText": "Your browser did not allow copying. Copy the address to share this view."
       },
-      "view": {
-        "atmosphere": "Atmosphere (sky and haze)",
-        "stars": "Stars",
-        "moon": "Moon",
-        "labels": "Place labels",
-        "depthTint": "Depth colours on the sea floor",
-        "snowIce": "Snow and sea ice of the date",
-        "lights": "City lights at night",
-        "clouds": "Clouds (weather model)",
-        "weather": "Rain, snow and fog",
-        "buildings": "Buildings",
-        "trees": "Trees (NRW laser scan)"
+      "tools": {
+        "label": "Camera",
+        "north": "Face north",
+        "closer": "Closer",
+        "away": "Further away",
+        "walk": "Go down and walk",
+        "fly": "Take off",
+        "stick": "Walk: push in the direction you want to go",
+        "canvas": "Landscape. Move with the arrow keys or W, A, S, D, climb and sink with E and Q, zoom with plus and minus, hold Shift to run."
       },
       "readout": {
-        "localTime": "Local time, centre of the view",
-        "modes": {
-          "live": "Live",
-          "replay": "Replay",
-          "forecast": "Forecast",
-          "climatology": "Climatology"
-        },
-        "modeHints": {
-          "live": "The sky of this very moment. Weather, water and snow join in later milestones.",
-          "replay": "A moment in the past: the Sun, the Moon and the sky are exact for it.",
-          "forecast": "Inside the forecast window of the weather models – the weather layers join in later milestones.",
-          "climatology": "Beyond any data: astronomy stays exact, the weather will be typical for the date – not observed."
-        },
-        "place": "Centre of the view",
-        "ground": "Ground height",
-        "altitude": "Camera above ground",
+        "localTime": "Local time",
         "sun": "Sun",
-        "sunUp": "{alt}° high, azimuth {az}°",
-        "sunDown": "{alt}° below the horizon, azimuth {az}°",
-        "sunriseSunset": "Sunrise / sunset",
-        "polarDay": "polar day – the Sun does not set",
-        "polarNight": "polar night – the Sun does not rise",
+        "above": "{angle}° high in the {direction}",
+        "below": "{angle}° below the horizon",
         "moon": "Moon",
-        "moonValue": "{phase}, {lit} % lit, {alt}° high",
-        "renderer": "Renderer",
-        "webgpu": "WebGPU",
-        "webgl2": "WebGL 2 (fallback)",
-        "aboveSea": "{h} m above sea level",
-        "belowSea": "{h} m below sea level",
-        "clouds": "Clouds",
-        "cloudsValue": "GFS run {run} UTC, +{step} h",
-        "cloudsNone": "No weather data for this date (GFS from 2021)",
-        "cloudsLoading": "Loading the weather model…",
-        "cloudsOff": "Hidden",
-        "cloudsSatellite": "{model} · placed by Meteosat {time} UTC",
+        "moonValue": "{phase}, {lit}% lit",
         "weather": "Weather",
-        "weatherValue": "{temp} °C · wind {dir} {wind} m/s · {precip} · {vis}",
-        "weatherNone": "No weather data for this date (GFS from 2021)",
-        "weatherZoom": "Come closer than 150 km for the local weather",
-        "visibilityGood": "visibility over 10 km",
-        "visibilityKm": "visibility {km} km",
-        "precip": {
-          "dry": "dry",
-          "lightRain": "light rain",
-          "rain": "rain, {rate} mm/h",
-          "heavyRain": "heavy rain, {rate} mm/h",
-          "lightSnow": "light snow",
-          "snow": "snow",
-          "heavySnow": "heavy snow",
-          "sleet": "sleet"
-        },
-        "water": "Water level, Fanø",
-        "waterValue": "{level} m, {trend} · {source} · {next}",
-        "waterElsewhere": "Only around Fanø for now (mean sea level elsewhere)",
-        "rising": "rising",
-        "falling": "falling",
-        "nextHigh": "high water {time}",
-        "nextLow": "low water {time}",
-        "waterSource": {
-          "observed": "gauge Esbjerg (DMI)",
-          "predicted": "DMI prediction",
-          "model": "tide model"
-        }
+        "weatherValue": "{temperature} °C, {condition}",
+        "wind": "Wind",
+        "windValue": "{speed} km/h from the {direction}",
+        "clouds": "Cloud cover",
+        "water": "Water level",
+        "waterValue": "{level} m, {trend} ({source})",
+        "waterByHand": "{level} m, set by hand",
+        "nextWater": "Next tides",
+        "nextWaterValue": "high {high}, low {low}",
+        "camera": "Height above ground",
+        "source": "Weather data"
       },
       "moonPhases": {
-        "new": "new moon",
+        "new": "new Moon",
         "waxingCrescent": "waxing crescent",
         "firstQuarter": "first quarter",
         "waxingGibbous": "waxing gibbous",
-        "full": "full moon",
+        "full": "full Moon",
         "waningGibbous": "waning gibbous",
         "lastQuarter": "last quarter",
         "waningCrescent": "waning crescent"
       },
       "compass": {
-        "N": "N",
-        "NE": "NE",
-        "E": "E",
-        "SE": "SE",
-        "S": "S",
-        "SW": "SW",
-        "W": "W",
-        "NW": "NW"
+        "N": "north",
+        "NE": "northeast",
+        "E": "east",
+        "SE": "southeast",
+        "S": "south",
+        "SW": "southwest",
+        "W": "west",
+        "NW": "northwest"
       },
-      "hemisphere": {
-        "north": "N",
-        "south": "S",
-        "east": "E",
-        "west": "W"
-      },
-      "provenance": {
-        "measured": "measured",
-        "modelled": "modelled",
-        "generated": "generated"
-      },
-      "attribution": {
-        "sources": "Data sources",
-        "title": "Data sources and licences",
-        "licence": "Licence",
-        "close": "Close"
+      "legend": {
+        "measured": "Measured: terrain, house outlines and roofs, where the trees stand, the tide at Esbjerg",
+        "modelled": "Calculated: Sun, Moon and stars, light and air, weather, seasons",
+        "invented": "Invented to fit: façades, branches and leaves, single clouds and waves"
       },
       "info": {
-        "title": "How does a digital twin know the world?",
+        "title": "Two places, a thousand moments",
         "body": [
-          "Every pixel of this Earth is one of three kinds. Measured: the terrain comes from radar and laser surveys, the colours from the Sentinel-2 satellites, which photograph every place on Earth every few days. Modelled: where the Sun and the Moon stand at any instant and how sunlight scatters in the air follow from physics with an error far below what the eye can see; where the clouds lie comes from a weather model. Generated: what nobody has measured – here the stars and the shape of each small cloud, later a single leaf – is made up to match the measured data.",
-          "Measured data are always a snapshot: the satellite picture is a cloud-free mosaic of a whole year, the terrain model was flown in a particular year. A digital twin brings them together on one clock, so that the light, the sky and – in later milestones – the weather, the tides, snow and leaves belong to the same moment.",
-          "Some things can never be exact: no instrument records where every small cloud or raindrop is. The weather of the twin will match the observations at the scale they are made – a weather model's grid, a radar pixel – and fill in the rest so that it looks right without pretending to be measured."
+          "Lübbecke lies where the last hills end and the North German Plain begins; Fanø lies where the land ends altogether and the sea takes over for a few hours, twice a day. Nearly 350 kilometres separate them, and both are places one can know by heart. That is why they were chosen: not because they are famous, but because every lane, every hedge and every dune can be told apart.",
+          "What makes a place is not only its shape, but its moments. The Sun never stands in the same spot for long, the beeches turn green within a week, a cold night fills the valley with fog, and a storm moves the beach. So you can not only walk around here, but also turn the clock: to a morning in May, to the storm surge of December 2013, or simply to now.",
+          "Leave time running at ten minutes per second and watch the shadows wander across the market square, or the tide run into the channels off Sønderho. The best things here are slow."
         ]
       },
       "model": {
-        "title": "Model card – what is real here",
+        "title": "What is real here?",
         "body": [
-          "This is milestone M6, the weather. Still missing: crops and hedges, the leaves' and fields' seasons and snow on the ground – they arrive in later milestones of the plan (docs/earth-sim).",
-          "Terrain: Mapterhorn elevation tiles (Copernicus DEM, fused with national models). Inside the two hero areas they come at about 0.7 m per pixel from NRW's 1 m DGM1 (laser scan of February 2023) and Denmark's 0.4 m DHM, elsewhere at about 19 m. Lübbecke's heights match the state's own DGM1 to within 3 cm (mean 0.001 m). There they are placed on the ellipsoid with the national references (GCG2016 for Lübbecke, DVR90 for Fanø) instead of the global EGM2008, which differs by 0.2–0.3 m. At sea the GEBCO_2026 grid takes over (450 m; from orbit a 30 km copy that ships with the page). Only about a quarter of the sea floor has been measured by ships; the rest is predicted from satellite altimetry.",
-          "Buildings: in North Rhine-Westphalia the state's LoD2 models – every building, roof shapes fitted to the 2023 laser scan (±1 m), streamed from Geobasis NRW and set onto our terrain; a click shows the building's use and address from the cadastre (ALKIS). On Fanø the footprints come from OpenStreetMap; their heights and roofs are generated from the tags or typical values (gable roofs on small rectangular houses, flat roofs on everything else, including L-shaped houses). Walls and roofs have no photos yet: their colours are generated from the roof type, height or building type, the windows are a pattern, and after dusk about half of them are lit. Buildings cast no shadows yet.",
-          "Trees: in North Rhine-Westphalia every tree of the state's surface model (laser scan 2023, image matching 2024) is found around the camera – its position, height and crown width from the canopy heights, conifer or broadleaf from the colour-infrared photos of March 2025, when only conifers are green. The tree shapes are generated, two forms only (broadleaf and conifer). Broadleaved trees follow a fixed lowland calendar – leaves from mid April, autumn colours in October, bare in winter – not yet the weather of the year. Trees sway in a wind that is not yet the real one. The Wiehengebirge has wide clearings where the spruce died in the drought years after 2018 – they are real. Fanø has no trees yet: its point cloud needs an access token.",
-          "Water: around Fanø the sea rises and falls with the real tide – DMI's gauge at Esbjerg for every past moment since 2001 (including storm surges), DMI's predictions for the future, and a tide model fitted to them for everything else (high and low waters within 9 cm and mostly within 10 minutes of DMI's). The tidal flats fall dry at low water: their heights come from the EMODnet sea-floor model (115 m), so small creeks are missing; the whole Wadden Sea rises and falls at once, while the real tide reaches the inner flats up to an hour later. The water is turbid and green-brown there; small generated waves and foam play on the surface – not yet the real wind sea, breakers or currents. Elsewhere the sea stays at mean sea level.",
-          "Water level: lowering the sea shades the uncovered floor with its main sediments by depth – sand on the shelf, mud on the slope, pale carbonate ooze on the mid-ocean ridges above about 4.5 km, brown clay in the deep basins – or with depth colours and 1000 m contours. That colour scheme is a generalisation, not a map of the real sediments, and the sea floor's relief is shaded five times exaggerated so its gentle slopes show. The sea surface is drawn on the sea floor itself, which is right from the heights of this view and becomes a real surface with the ocean of M5.",
-          "Imagery: from far away NASA's Blue Marble, one cloud-free composite per month (2004), blended between the two months around the date; closer EOX Sentinel-2 cloudless 2025 at about 10 m, a mosaic of a whole year without season. Over North Rhine-Westphalia the state's orthophotos take over – 10 cm, in Lübbecke flown leaf-off on 8 March 2024 south of about 52.31° N and leaf-on on 1 May 2024 north of it, which shows as a seam. Fanø keeps the 10 m imagery: the Danish 12.5 cm orthophotos need an access token (a data request of the plan). The orthophotos are brought onto the colours of the Sentinel-2 mosaic (as photographed they are brighter, with a blue haze cast), and near the ground both are brightened a little, because the mosaic is darker than the real ground. Close to the ground a little generated texture keeps the photo's pixels from reading as tiles. Snow is MODIS/Terra's monthly snow cover of the date's month (from 2000), sea ice the AMSR-E/AMSR2 concentration of the day (2002–2025, with a gap in 2011–12). Dates outside these records show the same month or day of the nearest year – a climatology, not the real date.",
-          "Weather: NOAA's GFS model at 0.25° (about 28 km), from the run a few hours before the moment – back to January 2021 – or the latest forecast up to 16 days ahead: cover of low, middle and high cloud, the cloud ceiling, convective cloud, precipitation rate and type, 10 m wind, 2 m temperature and visibility. Over Europe, North Africa and the Atlantic, Meteosat's cloud mask and cloud-top height (EUMETSAT, every 15 minutes since September 2020) say where the clouds really were: where the satellite saw clear sky the model's cloud is thinned, where it saw cloud the model's layer is filled in up to the observed top. Inside that cover every single cloud is generated – noise shaped by cloud type: decks, heaps of cumulus, towers where deep convection rains, cirrus –, so the large patterns are real and the clouds in them plausible, not photographs. Near the ground the clouds are volumetric, with sunlight through the cloud, shadows on the ground and rain shafts under raining bases; from space they are thin shells. Under cloud the ground is lit by the sky and by the sunlight scattered down through the cloud (a two-stream estimate: about 40 % through a stratus deck). The camera views of Lübbecke and Fanø go down under a low cloud deck when it would hide the place, and the exposure follows the light near the ground like an eye adapting – partly, so an overcast day still looks darker than a sunny one. Rain and snow fall around the camera where the model rains under the clouds, the ground darkens and shines when wet, fog follows the model's visibility, the trees and the waves move with its wind. Wind and temperature in the readout are corrected for the real ground height against the model's smooth ground (a light downscaling – the wind fields of the town and the ridge need flow simulations, not built yet). City lights: NASA Black Marble 2016.",
-          "Sun and Moon: Astronomy Engine, checked against JPL Horizons for Lübbecke and Nordby – within 0.1′ for the Sun and 0.2′ for the Moon, sunrise and sunset within 30 seconds (npm run check:earth). Sky: our own physically based atmosphere – single scattering by air (Rayleigh), aerosol (Mie) and ozone, multiple scattering only approximated, so the sky right after sunset is a little too dark. Stars: generated, turning correctly with the sky; the Moon without surface texture.",
-          "Data are streamed from the providers' public services in this work-in-progress stage; the attribution strip lists what is on screen, the button beside it all sources and their licences."
+          "Measured. The terrain comes from laser scans of the German and Danish surveying authorities, a height for at least every metre. Outlines, heights and roof shapes of the houses come from official registers and 3D city models, and the trees around Lübbecke stand where the laser found a crown, at the height it measured. The water level at Fanø is the reading of the gauge in Esbjerg for every past moment since 2001, storm surges included.",
+          "Calculated. The positions of the Sun and the Moon follow from celestial mechanics and are exact to a fraction of their own width; the sky gets its colour from the scattering of light in air, haze and ozone. The weather comes from weather models: hourly values for one place, back to 1940 and about two weeks ahead. Beyond that you see weather that is typical for the date but never happened. Future tides are predicted, and the leaves, the grass and the crops follow a calendar that the warmth of the year shifts a little.",
+          "Invented. Nobody has photographed every façade, so plaster, windows and doors are made up to suit the age and type of the house. The same goes for branches and leaves, for blades of grass, and for the shape of a single cloud or wave: the amount is right, the individual is imagined. Which windows are lit at night is chance.",
+          "Left out. There are no people, cars or animals, and no interiors. The aerial photos were taken on a few days in different years, so new houses may be missing and felled trees may still stand. The whole Wadden Sea rises and falls at once here, although the real tide reaches the inner flats later. Do not use the water levels for a walk on the flats, or for navigation."
         ]
       },
-      "hint": "Drag to turn the globe · Scroll or pinch to zoom · Right-drag to tilt",
-      "seaLevel": {
-        "real": "Real sea level",
-        "glacial": "Last Glacial Maximum",
-        "shelf": "shelf edge",
-        "drained": "drained"
-      },
-      "walk": {
-        "forward": "Walk forward",
-        "back": "Walk back",
-        "turnLeft": "Turn left",
-        "turnRight": "Turn right"
-      },
-      "hintWalk": "Arrow keys or W A S D to walk · Shift runs · Q / E turn · Drag to look around",
-      "building": {
-        "title": "Building",
-        "use": "Use",
-        "roof": "Roof",
-        "height": "Height",
-        "source": "Source",
+      "sources": {
+        "open": "Sources",
+        "title": "Data and licences",
         "close": "Close",
-        "alkisCode": "ALKIS function {code}",
-        "heightMeasured": "{h} m",
-        "heightGenerated": "≈ {h} m (generated)",
-        "sourceNrw": "Geobasis NRW LoD2 · {id}",
-        "sourceOsm": "OpenStreetMap footprint, generated shape",
-        "address": "Address",
-        "alkisLoading": "Asking ALKIS…",
-        "alkisUnavailable": "not available (ALKIS did not answer)"
-      },
-      "buildingFunctions": {
-        "1000": "Residential building",
-        "1010": "Residential house",
-        "1020": "Residential home",
-        "1100": "Mixed use with housing",
-        "1120": "Residential and commercial building",
-        "1313": "Garden house",
-        "2000": "Commercial or industrial building",
-        "2020": "Office building",
-        "2050": "Commercial building",
-        "2100": "Industrial building",
-        "2463": "Garage",
-        "2700": "Agricultural building",
-        "2723": "Shed",
-        "3000": "Public building",
-        "3021": "School",
-        "3041": "Church",
-        "9998": "Building (use not recorded)"
-      },
-      "roofTypes": {
-        "0": "no data",
-        "1000": "flat roof",
-        "2100": "mono-pitch roof",
-        "2200": "offset mono-pitch roof",
-        "3100": "gable roof",
-        "3200": "hip roof",
-        "3300": "half-hip roof",
-        "3400": "mansard roof",
-        "3500": "pyramid roof",
-        "3600": "cone roof",
-        "3700": "dome",
-        "3800": "sawtooth roof",
-        "3900": "arched roof",
-        "4000": "tower roof",
-        "5000": "mixed roof shapes",
-        "9999": "other roof"
-      },
-      "osmTypes": {
-        "yes": "Building",
-        "house": "House",
-        "detached": "Detached house",
-        "bungalow": "Summer house",
-        "semidetached_house": "Semi-detached house",
-        "terrace": "Terraced houses",
-        "apartments": "Apartment building",
-        "residential": "Residential building",
-        "farm": "Farmhouse",
-        "cabin": "Cabin",
-        "allotment_house": "Allotment house",
-        "garage": "Garage",
-        "shed": "Shed",
-        "barn": "Barn",
-        "industrial": "Industrial building",
-        "church": "Church",
-        "school": "School",
-        "hotel": "Hotel",
-        "bunker": "Bunker",
-        "commercial": "Commercial building",
-        "retail": "Shop"
-      },
-      "osmRoofs": {
-        "gabled": "gable roof",
-        "hipped": "hip roof",
-        "half-hipped": "half-hip roof",
-        "flat": "flat roof",
-        "skillion": "mono-pitch roof",
-        "pyramidal": "pyramid roof",
-        "mansard": "mansard roof"
-      },
-      "osmRoofMaterials": {
-        "thatch": "thatch",
-        "roof_tiles": "tiles",
-        "tar_paper": "roofing felt",
-        "metal": "metal",
-        "concrete": "concrete",
-        "glass": "glass",
-        "grass": "green roof"
+        "products": "What was made from them",
+        "licence": "Licence",
+        "use": {
+          "nrw": "terrain, aerial photos, buildings, land register, trees and fields around Lübbecke",
+          "denmark": "terrain, map, buildings and nature types of Fanø",
+          "osm": "paths, land use, names and small things such as benches and lamps",
+          "sentinel": "satellite picture outside the two areas",
+          "mapterhorn": "terrain outside the two areas",
+          "emodnet": "sea floor of the North Sea",
+          "gebco": "sea floor and terrain of the whole Earth",
+          "nasa": "the Earth from space, city lights, the Moon and the Milky Way",
+          "weather": "weather since 1940, now and in the forecast",
+          "satellite": "the clouds over Europe seen from space",
+          "dmi": "measured and predicted water levels",
+          "materials": "scanned surfaces: bark, leaves, gravel, brick",
+          "photos": "photographed windows, doors and reed roofs of the houses",
+          "astronomy": "positions of the Sun, the Moon and the stars"
+        },
+        "kinds": {
+          "height": "Terrain",
+          "class": "Land cover",
+          "ortho": "Aerial photos",
+          "buildings": "Buildings",
+          "trees": "Trees",
+          "roads": "Roads and squares",
+          "water": "Lakes, streams and canals",
+          "props": "Lamps, fences, benches",
+          "landmarks": "Landmarks"
+        }
       }
     }
   }

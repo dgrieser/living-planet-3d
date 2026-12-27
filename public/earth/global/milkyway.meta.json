@@ -1,0 +1,21 @@
+{
+ "product": [
+  "global/milkyway.webp"
+ ],
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "Deep Star Maps 2020, Milky Way layer",
+   "licence": "public domain",
+   "attribution": "NASA/Goddard Space Flight Center Scientific Visualization Studio; Gaia DR2: ESA/Gaia/DPAC",
+   "date": "2020"
+  }
+ ],
+ "stats": {
+  "projection": "equatorial J2000, seen from inside: u = 0.5 − RA/360° (mod 1), v = (90° − Dec)/180°",
+  "scale": 2.4,
+  "bytes": {
+   "milkyway.webp": 484418
+  }
+ }
+}

@@ -318,7 +318,7 @@ function furnish(page, sim) {
   page.querySelector('.lp-panel')?.addEventListener('pointerdown', toast.hide); // already at work
 
   let timer = 0;
-  if (isTouch() || isCompact()) {
+  if (sim.touchHintKey && (isTouch() || isCompact())) {
     timer = setTimeout(() => {
       // under a sheet that is pulled up there is no room for it: it waits for the next visit
       if (layoutMode() === 'sheet' && page.querySelector('.lp-panel:is(.is-half, .is-full)')) return;

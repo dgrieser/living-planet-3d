@@ -33,7 +33,7 @@ npm run check:hz     # validate habitable-zone physics (Kopparapu flux limits, z
 npm run check:tides   # validate moon-tides physics (2GMR/r³, 1/r³ scaling, spring/neap, periods, tilt models)
 npm run check:mag     # validate magnetosphere physics (ram pressure, standoff, boundary fits, field-line deformation, Kp, aurora, air budget + climate + airless world)
 npm run check:galaxy  # validate galactic-zone model (Sun's orbit, zone edges, metallicity gradient, spiral geometry, point cloud statistics, "life on Earth" scalings, haze/dust/globular generators)
-npm run check:earth   # validate the Living Earth's pure-JS modules: geodesy against PROJ (ECEF, UTM32, ETRF2020, geoid grids ≤ 1 mm, global EGM2008 grid, national hero grids), Sun & Moon against JPL Horizons (≤ 1′, sunrise ±30 s), the simulation clock, the GRIB2 decoder against ecCodes, the terrain/sea-floor, global-layer and hero-region plumbing
+npm run check:earth   # validate the Living Earth's pure-JS modules: geodesy against PROJ (≤ 1 mm), the local frames, Sun & Moon against JPL Horizons (≤ 1′, sunrise ±30 s), the clock, the tides against DMI, weather and seasons
 npm run check         # every check above in one go (what CI runs)
 ```
 
@@ -59,6 +59,7 @@ src/
                      the part of the canvas an overlaying panel leaves free)
   lib/pipeline.js    linear HDR pipeline: glare pyramid, exposure, film curve, labels on top; the governor
                      that trades scene resolution for fluid motion
+  lib/layers.js      camera layers of drawn helpers and labels
   lib/earth.js       Earth's shader: scattering atmosphere, terminator, glint, clouds, city lights; its maps
   lib/moon.js        the Moon with measured colour and relief
   lib/sun.js         star close-up: granulation, spots, prominences, corona, glare
@@ -90,29 +91,17 @@ src/
                      scalings – pure JS), bake.js + volume.js (light and dust as a volume), starfield.js,
                      surroundings.js (neighbour galaxies), homesky.js (the measured sky from the Sun's place),
                      overlays.js, camera.js, cards.js, index.js
-  sims/earth/        Living Earth (work in progress, see below): clock.js (simTime, rate, derived mode,
-                     local time – pure JS), ephemeris.js (Sun & Moon topocentric and in ECEF, rise/set, phase;
-                     wraps astronomy-engine – pure JS), geodesy.js (WGS84 ↔ ECEF, ENU, UTM 32N, ETRF2020 ↔
-                     ITRF2020, geoid grids – pure JS), places.js, sources.js (data sources with licence and
-                     attribution), data/ (gebco.js – sea floor from GEBCO, geoid.js – EGM2008, globalLayers.js –
-                     Blue Marble months, snow, sea ice, night lights from NASA, gfs.js + gfsWorker.js + grib2.js
-                     – GFS weather, satellite.js – Meteosat cloud mask and tops, weatherCodes.js – encodings,
-                     fusion, read-back), render/ (viewport.js – WebGPURenderer + loop, globe.js – streamed land+sea
-                     terrain and imagery, surface.js – the ground and water shader, atmosphere.js – TSL sky,
-                     aerial perspective, fog, clouds.js + cloudNoise.js – volumetric clouds, shells and shadows,
-                     precipitation.js – rain and snow around the camera, exposure.js – exposure that follows
-                     the ground light, terrainNormals.js – per-texel relief normals, resample.js – seamless
-                     enlargement and colour calibration of imagery tiles, sky.js – stars and Moon,
-                     camera.js – geodetic poses and flights, walk.js – first-person walking, buildings.js –
-                     LoD2 tiles and generated buildings, trees.js – instanced trees), data/osmBuildings.js
-                     (footprints → roofs), data/trees.js + treeWorker.js (tree tops in canopy heights), data/tides.js +
-                     tideConstants.js (harmonic tides), data/water.js (Fanø water level from DMI), regions.js
-                     (hero boxes, depth limits, NRW orthophoto coverage), index.js
-public/earth/        small derived data for the Living Earth: EGM2008 geoid 0.5°, GEBCO_2026 sea floor 16′,
-                     national hero geoids, Fanø's OSM building footprints (ODbL)
-tools/earth-pipeline/ scripts that build them (build-geoid.mjs, build-gebco-base.mjs, build-hero-geoids.mjs,
-                     build-osm-buildings.mjs, fit-tides.mjs, weather-testdays.mjs)
-                     and verify_hero_heights.py (hero terrain vs NRW DGM1) – not shipped
+  sims/earth/        Living Earth (work in progress, see below): index.js (state, panel, modules), core/ (engine loop,
+                     coordinate frames, camera flights and controls, material sets, quality levels), data/ (sources with
+                     licences, tile client and its worker, measured water levels), model/ (clock, Sun and Moon, geodesy,
+                     tides, weather, seasons and crops – pure JS), sky/ (atmosphere, clouds, light and shadows, lamps,
+                     weather, rain and snow, stars), world/ (terrain, ground, water, buildings, roads, street furniture,
+                     landmarks, trees, ground cover), post/ (temporal antialiasing, tone mapping), ui/, shared/ (class,
+                     species and area tables, also read by the pipeline)
+public/earth/        baked data of the Living Earth: global/ (globe, stars, Moon), materials/ (ground, facade and plant
+                     textures), luebbecke/ and fanoe/ (terrain, photos, land cover, buildings, trees, roads, water …);
+                     formats in tools/earth-pipeline/PRODUCTS.md
+tools/earth-pipeline/ Python steps that bake public/earth/ from open geodata (not shipped)
 public/textures/     maps of planets, Moon and sky, the star catalogue – sources under *Licence*
 public/previews/     pictures of the simulations for the overview
 tools/texture-pipeline/, tools/sky-pipeline/ scripts that build the maps and the star catalogue from their sources – not shipped
@@ -128,17 +117,12 @@ scripts/
   check-galactic-zone.mjs validates the galactic-zone model (npm run check:galaxy)
   check-sky.mjs      validates the star catalogue and the orientation of the sky (npm run check:sky)
   check-earth-geodesy.mjs validates the Living Earth geodesy against PROJ (npm run check:earth)
+  check-earth-frame.mjs checks the local frames of the hero areas and their tiles (npm run check:earth)
   check-earth-ephemeris.mjs validates the Living Earth ephemeris against JPL Horizons (npm run check:earth)
   check-earth-clock.mjs validates the Living Earth simulation clock (npm run check:earth)
-  check-earth-grib.mjs validates the GRIB2 decoder against ecCodes on GFS fixtures (npm run check:earth)
-  check-earth-layers.mjs checks the sea-floor merge and the date-driven global layers (npm run check:earth)
-  check-earth-hero.mjs checks the hero regions, depth limits and national height grids (npm run check:earth)
-  check-earth-buildings.mjs checks the OSM footprints and the generated walls and roofs (npm run check:earth)
-  check-earth-trees.mjs checks the single-tree detection on a synthetic canopy (npm run check:earth)
-  check-earth-tides.mjs checks the tide model against DMI's predictions and the water-level plumbing (npm run check:earth)
-  check-earth-weather.mjs checks the weather encodings, satellite read-back and fusion, and scores clouds, rain and wind against stations, radar and satellite on test days (npm run check:earth)
-  fixtures/          GFS messages (check-earth-grib.mjs), DMI's high/low waters of Nov 2026 (check-earth-tides.mjs),
-                     the weather test days (check-earth-weather.mjs)
+  check-earth-tides.mjs checks the tide model against DMI's predictions (npm run check:earth)
+  check-earth-weather.mjs checks the weather and season models (npm run check:earth)
+  fixtures/          DMI's high/low waters of Nov 2026 (check-earth-tides.mjs)
 ```
 
 ## App header
@@ -719,65 +703,33 @@ disposers.push(viewShift.dispose);
 
 ## Living Earth (digital twin, work in progress)
 
-A digital-twin Earth simulation – the real globe zoomable from space to street level, with real
-terrain, imagery, sea floor, tides, weather, seasons and snow, and Lübbecke and Fanø modelled in full
-3D detail. The plan, data sources and architecture live in [`docs/earth-sim/`](docs/earth-sim/README.md).
+The real Earth from orbit down to the blade of grass, with two places modelled in full detail: **Lübbecke** (town, ridge,
+moor and canal) and **Fanø** (beach, dunes, heath, thatched villages, tidal flats). It is registered as `earth` and hidden
+behind the work-in-progress flask in the header (`#/sim/earth`). Plan and data sources live in
+[`docs/earth-sim/`](docs/earth-sim/README.md), the architecture as built in
+[chapter 14](docs/earth-sim/14-architecture.md).
 
-**Milestones M0–M6 (foundations, the whole Earth from a distance, hero terrain & imagery, buildings,
-trees, water, weather) are built** and registered as `earth`, hidden behind the work-in-progress flask in the header (`#/sim/earth`):
+- three.js **r187 `WebGPURenderer`** (TSL) with its automatic WebGL 2 fallback – add `?renderer=webgl` to the URL (before
+  the `#`) to force the fallback. Reversed float depth, light in physical units (klux, kcd/m²), own temporal antialiasing.
+- **Ground**: terrain from the national LiDAR models, aerial photos freed from shadows and light, and a land-cover map with
+  45 classes. From above the photos carry the picture; close by scanned materials take over in the colour of the season.
+- **Everything that stands on it is baked from survey data**: buildings from LoD2 models and laser scans with procedural
+  facades that follow age and region, every single tree, roads with kerbs and markings, street furniture, hedges, streams
+  and ponds. Churches, windmills and the Fanø ferries are modelled by hand in code (`world/landmarks/`).
+  About 70 old houses of Nordby and Sønderho look as in their photos, and kites fly over the beach at Rindby.
+- **Ground cover** grows in the vertex shader from the land-cover map: lawns, meadows, dune grass, heath, reed, and crops
+  that are drilled, grow, ripen and are harvested on 16 different schedules.
+- **Water**: the North Sea with the measured or modelled tide at Fanø, flats that fall dry, canal, bog pools and streams.
+  The water level slider drains the sea.
+- **Sky**: scattering atmosphere, ray-marched clouds, cloud shadows, rain, snow and fog, Sun, Moon and stars from the
+  ephemeris, street lamps and lit windows at night.
+- **Weather** comes from Open-Meteo for the chosen moment; without a connection the local climate stands in. Presets show
+  other weather at the same place.
+- **One clock** drives all of it: live, replay or forecast. *Moments* are ready-made combinations of place, time and weather.
+- Quality levels from `low` (phones) to `ultra`; the engine picks one for the device, `?quality=` overrides it.
 
-- three.js **r187 `WebGPURenderer`** (TSL) with its automatic WebGL 2 fallback – add `?renderer=webgl`
-  to the URL (before the `#`) to force the fallback; reversed float depth buffer, CPU float64
-  model-view matrices (`renderer.highPrecision`) for ECEF coordinates.
-- The globe streams **Mapterhorn** terrain (Terrarium tiles, global level z12) draped with **EOX
-  Sentinel-2 cloudless 2025** imagery through 3d-tiles-renderer's `TerrariumMeshPlugin`; every tile gets
-  a node material that shares one TSL graph (`render/surface.js`: sunlight through the atmosphere,
-  per-pixel relief, water with sky reflection and sun glint).
-- **Land and sea floor in one height field**: GEBCO_2026 is merged into every Mapterhorn grid where
-  Mapterhorn has sea (a 16′ copy ships in `public/earth/`, the full grid streams from a cloud-optimised
-  GeoTIFF), heights sit on the ellipsoid with the EGM2008 geoid. The headline **water level** slider
-  lowers the sea to −11 000 m and shows the uncovered floor (sediments by depth, or depth colours with
-  contours).
-- **Date-driven layers from NASA**: Blue Marble monthly imagery in the far view, the month's MODIS snow
-  cover, the day's AMSR sea ice, Black Marble city lights on the night side.
-- **Weather from NOAA GFS** (0.25°, archive from 2021, forecast to 16 days), read from the NOAA Open
-  Data bucket and decoded by our own GRIB2 decoder: cloud cover by layer, ceiling, convective cloud,
-  precipitation rate and type, 10 m wind, 2 m temperature, visibility. **Meteosat's cloud mask and
-  cloud-top height** (EUMETSAT, every 15 min since 2020) place the clouds where the satellite saw them.
-  **Volumetric clouds** near the ground (ray-marched at half resolution in the atmosphere pass, shaped by
-  cloud type from tileable Perlin–Worley noise, drifting with the wind), shells from space, cloud shadows
-  on terrain, trees and buildings; rain shafts, **rain and snow** around the camera, wet ground, height
-  fog from the visibility, trees and waves (and whitecaps) moving with the model's wind. Under cloud the
-  ground gets the sunlight scattered through it; the place views go under a low deck that would hide the
-  place, and the exposure follows the light near the ground.
-- **Hero areas**: Lübbecke and Fanø at ≈ 0.7 m relief (NRW DGM1, Danish DHM via Mapterhorn) on their
-  national height references (GCG2016, DVR90), NRW's 10 cm orthophotos over the whole state (colour-
-  calibrated onto the Sentinel-2 mosaic), relief lit from per-texel normals of the height grids, and a
-  **walk mode** (arrow keys / WASD, drag to look, touch pad).
-- **Buildings**: NRW's LoD2 models streamed live as 3D Tiles 1.1 and set onto the terrain (click one for
-  its use and address from ALKIS), Fanø's OpenStreetMap footprints with generated roofs; windows light up
-  after dusk.
-- **Trees**: every tree of NRW's surface model around the camera, found in the browser from the canopy
-  heights (conifer or broadleaf from leaf-off colour-infrared photos), swaying, leafing out and turning
-  with the season.
-- **Tides at Fanø**: the real water level (DMI gauges since 2001, DMI predictions, a harmonic model fitted
-  to them), tidal flats that fall dry on EMODnet's sea floor, turbid Wadden water with waves and foam.
-- An own **physically based atmosphere** in TSL (Rayleigh, Mie, ozone; CPU-built transmittance table):
-  the sky from the ground, aerial perspective, the limb from orbit, the solar disc, red sunsets on the
-  ground. `@takram/three-atmosphere` was not used – its packages pull React and React Three Fiber in
-  as peer dependencies.
-- **One clock** (live / replay / forecast / climatology, rate presets) and the **ephemeris** drive the
-  light: the Sun, the Moon (true size, position and phase) and a star field turning with the sky.
-- `GlobeControls` (drag, zoom to cursor, tilt) plus camera flights between per-place views; the panel's
-  camera list follows the place (`setCameraViews()` in `lib/ui.js`).
-- Readouts for the centre of the view (position, ground height, Sun, sunrise/sunset, Moon), an
-  attribution strip with the licences of everything on screen, essay and model card.
-
-What is still missing – the server-side weather pipeline and regional models (ICON-D2, DINI), wind
-downscaling, the global tide overlay, an FFT ocean, ground cover, facade photos, Fanø's 12.5 cm
-orthophotos – is listed in the model card and scheduled in
-[`docs/earth-sim/12`](docs/earth-sim/12-roadmap-verification-licences.md#1-milestones), where the M0–M6
-outcomes and the quality pass after M6 are recorded as well.
+The data is baked by `tools/earth-pipeline/` (Python; see its README and `PRODUCTS.md`). Fanø's Danish sources need a free
+Datafordeler key in the environment of the pipeline, never in the client.
 
 ## Adding a simulation
 
@@ -849,9 +801,9 @@ remembered: every visit starts from the teaching defaults.
 
 ## Deployment
 
-Every push to `main` runs [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml),
-which lints, runs every check script (`npm run check`), builds and publishes `dist/` to GitHub Pages. The workflow can also be started
-manually from the *Actions* tab (`workflow_dispatch`).
+Pull requests targeting `main` run lint, `npm run check` and the production build in
+[`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml). Pushes to `main` and manual runs from the
+*Actions* tab (`workflow_dispatch`) also publish `dist/` to GitHub Pages.
 
 Pages must be configured once in **Settings → Pages → Build and deployment → Source:
 GitHub Actions**.
@@ -883,10 +835,28 @@ These things in the tree are **not** covered by that grant and keep their own te
     [`tools/texture-pipeline/planets/README.md`](tools/texture-pipeline/planets/README.md)
 - `src/sims/galactic-zone/magellanic-clouds.webp` – from the same Deep Star Maps 2020
 - `public/previews/` – pictures of the simulations that contain these maps; the same attributions apply
-- `public/earth/` – data derived for the Living Earth: `fanoe-buildings.bin.gz` is a derived database of
-  OpenStreetMap (**ODbL 1.0**, © OpenStreetMap contributors); `hero-geoids.json` holds GCG2016 (© BKG,
-  CC BY 4.0) and DVR90(2023) (© Klimadatastyrelsen, CC BY 4.0); `egm2008-0p5.bin` (NGA, public domain)
-  and `gebco2026-16min.bin.gz` (GEBCO Compilation Group 2026, public domain with acknowledgement). The
-  Data sources list inside the simulation names every source and its terms.
+- `public/earth/` – data derived for the Living Earth. Every file has a `*.meta.json` next to it that names its sources,
+  their licences and the attribution they ask for; the Data sources list inside the simulation shows the same.
+  - `luebbecke/`: height, photos and buildings from © Geobasis NRW (**dl-de/zero-2.0**), forest data of Land NRW (Wald und
+    Holz NRW, **dl-de/by-2.0**), modified Copernicus Sentinel-2 data 2023 processed by Geobasis NRW (**dl-de/by-2.0**).
+  - `fanoe/`: height, photos, buildings and GeoDanmark objects from Klimadatastyrelsen (**CC BY 4.0**), sea floor from the
+    EMODnet Bathymetry Consortium (**CC BY 4.0**), land around the area (`around.pmtiles`) from [Mapterhorn](https://mapterhorn.com/attribution).
+  - `satellite.webp` in both: a table of colours measured by comparing the aerial photos with Sentinel-2 cloudless by EOX
+    (modified Copernicus Sentinel data 2025, **CC BY-NC-SA 4.0**); it holds no part of the mosaic.
+  - Both contain features of OpenStreetMap (© OpenStreetMap contributors): the vector products (buildings, trees, roads,
+    water, street furniture) and the land cover are derived databases under the **ODbL 1.0**.
+  - `global/`: NASA (Earth Observatory, GIBS, Scientific Visualization Studio), GEBCO 2026 Grid (public domain, not for
+    navigation), EMODnet (**CC BY 4.0**), ESA Ocean Colour CCI, NSIDC sea ice, the Bright Star Catalogue, Mapterhorn relief.
+  - `materials/`: scanned surfaces and plants under **CC0**, listed one by one in `materials.json` – except `facade/windows_*`, `facade/doors*`,
+    `facade/brick_old*`,
+    `facade/thatch_moss*` and `facade/thatch_grey*`. These are cut from photos of houses on Fanø, straightened and evened out, and stay under
+    [**CC BY-SA 4.0**](https://creativecommons.org/licenses/by-sa/4.0/): Fanø – Sønderho [(1)](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%281%29.jpg),
+    [(5)](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%285%29.jpg),
+    [(13)](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2813%29.jpg) and [(19)](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_-_S%C3%B8nderho_%2819%29.jpg)
+    by Ragnar1904, [Barkvej 5](https://commons.wikimedia.org/wiki/File:Barkvej_5%2C_Nordby.jpg) by PHE77,
+    [Konsulen](https://commons.wikimedia.org/wiki/File:Konsulen%2C_Hovedgaden_25A%2C_Nordby%2C_Fan%C3%B8.jpg) by Thomas Dahlstrøm Nielsen,
+    [Fanø Navigationsskole](https://commons.wikimedia.org/wiki/File:Fan%C3%B8_Navigationsskole.jpg) by Mojnsen.
+  - `models/`: the paint of the ferry and of the house at the quay of Nordby, drawn by `tools/earth-pipeline/steps/ferry_paint.py` and
+    `danibo_paint.py`. The names on them belong to their owners; both are shown as they stand there.
 - `three` and the other npm dependencies, which ship under their own licences
   (Three.js is MIT).

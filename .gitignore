@@ -3,3 +3,7 @@ dist/
 .vite/
 *.log
 .DS_Store
+__pycache__/
+*.pyc
+# reference photos, raw geodata and material scans of the earth sim: local only, not all of it may be published
+/ref/

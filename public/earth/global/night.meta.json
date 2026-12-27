@@ -1,0 +1,20 @@
+{
+ "product": [
+  "global/night.webp"
+ ],
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "NASA Black Marble 2016 (grey)",
+   "licence": "public domain",
+   "attribution": "NASA Earth Observatory (Joshua Stevens), Suomi NPP VIIRS data from Miguel Román, NASA GSFC",
+   "date": "2016"
+  }
+ ],
+ "stats": {
+  "value": "sRGB-encoded relative radiance of city lights",
+  "bytes": {
+   "night.webp": 325014
+  }
+ }
+}

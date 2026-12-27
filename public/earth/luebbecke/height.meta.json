@@ -1,0 +1,66 @@
+{
+ "sources": [
+  {
+   "name": "DGM1, DOM1 (LiDAR 2023-02)",
+   "licence": "dl-de/zero-2.0",
+   "attribution": "© Geobasis NRW",
+   "date": "2023-02-09"
+  },
+  {
+   "name": "ALKIS (buildings, water)",
+   "licence": "dl-de/zero-2.0",
+   "attribution": "© Geobasis NRW",
+   "date": "2026-10-12"
+  },
+  {
+   "name": "Landbedeckung NRW",
+   "licence": "dl-de/by-2.0",
+   "date": "2023",
+   "attribution": "Enthält modifizierte Copernicus Sentinel-2 Daten [2023], verarbeitet durch Geobasis NRW"
+  },
+  {
+   "name": "OpenStreetMap (water outlines)",
+   "licence": "ODbL 1.0",
+   "attribution": "© OpenStreetMap contributors",
+   "date": "2026-12-24"
+  }
+ ],
+ "files": [
+  "height.pmtiles",
+  "height-17.pmtiles"
+ ],
+ "minzoom": 13,
+ "maxzoom": 17,
+ "focus": [
+  [
+   8.5985,
+   52.2925,
+   8.64,
+   52.314
+  ],
+  [
+   8.605,
+   52.2735,
+   8.65,
+   52.2925
+  ],
+  [
+   8.64,
+   52.306,
+   8.664,
+   52.3185
+  ],
+  [
+   8.606,
+   52.329,
+   8.63,
+   52.3385
+  ],
+  [
+   8.672,
+   52.3165,
+   8.722,
+   52.3345
+  ]
+ ]
+}

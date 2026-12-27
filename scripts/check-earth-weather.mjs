@@ -1,230 +1,191 @@
-/**
- * Checks of the M6 weather (docs/earth-sim/12 §1.7):
- *
- *  1. the byte encodings the GPU reads (precipitation, ceiling, cloud top), wind direction, the read-back of
- *     EUMETSAT's cloud renderings, the satellite–model fusion, the terrain correction, the cloud noise
- *     (seamless, equalised), the drop count, the low cloud layer's heights, the exposure that follows the light
- *     near the ground, the preset views that go under a low deck;
- *  2. the exit criteria on the test-day fixture (tools/earth-pipeline/weather-testdays.mjs): cloud cover
- *     against station observations and the satellite, precipitation timing against stations and radar,
- *     10 m wind against stations – scored with the simulation's own functions.
- */
-import fs from 'node:fs';
+// Checks the weather and the seasons of the Living Earth (model/weatherModel.js, model/phenology.js): the climatological
+// generator reproduces the monthly climate of both areas and never jumps, answers of the weather service become a clean series,
+// wet ground dries within an hour or two of sun and wind, presets stay within their ranges, plants keep their calendar.
+import * as Astronomy from 'astronomy-engine';
 import {
-  encodePrecip, decodePrecip, encodeCeiling, decodeCeiling, encodeCloudTop, decodeCloudTop, windFrom, compassPoint,
-  classifyCloudMask, cloudTopHeight, CTH_STOPS, fuseCover, rainUnderCloud, terrainCorrection, SAT_BROKEN, SAT_THIN,
-  snowFraction, lowCloudLayer,
-} from '../src/sims/earth/data/weatherCodes.js';
-import { exposureFactor, groundIlluminance, shadingCover, EXPOSURE_ADAPT } from '../src/sims/earth/render/exposure.js';
-import { poseUnderDeck, DECK_CLEARANCE_M } from '../src/sims/earth/places.js';
-import { packSatellite, satelliteSlot, satelliteWeight, SATELLITE } from '../src/sims/earth/data/satellite.js';
-import { generateCloudNoise } from '../src/sims/earth/render/cloudNoise.js';
-import { dropCount } from '../src/sims/earth/render/precipitation.js';
+  DAY, HOUR, PRESET_IDS, PRESETS, RANGES, SITES, applyOverride, climateSeries, condition, covers, derive, fromOpenMeteo, humidityOf, sample, solarElevation, windFrom, windSea,
+} from '../src/sims/earth/model/weatherModel.js';
+import { CROP_NAMES, cropState, dayOfYear, meadowState, season, seasonShift, speciesState, wildState } from '../src/sims/earth/model/phenology.js';
 
 let failed = 0;
-const check = (label, ok, detail = '') => {
+const check = (label, actual, expected, tolerance, unit = '') => {
+  const ok = Math.abs(actual - expected) <= tolerance;
   if (!ok) failed++;
-  console.log(`${ok ? '✔' : '✖'} ${label}${detail ? ` – ${detail}` : ''}`);
+  console.log(`${ok ? '✔' : '✖'} ${label}: ${Number(actual.toPrecision(5))}${unit} (expected ${expected}${unit} ± ${tolerance}${unit})`);
 };
-const near = (a, b, tol) => Math.abs(a - b) <= tol;
+const assert = (label, condition) => {
+  if (!condition) failed++;
+  console.log(`${condition ? '✔' : '✖'} ${label}`);
+};
 
-// --- 1. encodings ------------------------------------------------------------------------------------------------------
+const PLACES = { luebbecke: { lat: 52.3028, lon: 8.6183 }, fanoe: { lat: 55.4, lon: 8.405 } };
+const RAD = Math.PI / 180;
+
+console.log('— basics —');
 {
+  const { lat, lon } = PLACES.luebbecke;
+  const observer = new Astronomy.Observer(lat, lon, 0);
   let worst = 0;
-  for (const r of [0.012, 0.1, 0.5, 1, 3, 10, 40, 99]) worst = Math.max(worst, Math.abs(decodePrecip(encodePrecip(r)) / r - 1));
-  check('precipitation code round trip 0.01…100 mm/h', worst < 0.02, `worst ${(worst * 100).toFixed(1)} %`);
-  check('no precipitation encodes as 0 and decodes as 0', encodePrecip(0) === 0 && encodePrecip(0.005) === 0 && decodePrecip(0) === 0);
-  check('precipitation code is monotonic', [0.02, 0.2, 2, 20].every((r, i, a) => i === 0 || encodePrecip(r) > encodePrecip(a[i - 1])));
-  const ceil = [30, 100, 300, 800, 2000, 6000].map((m) => Math.abs(decodeCeiling(encodeCeiling(m)) - m) / Math.max(m, 50));
-  check('ceiling round trip (square-root spacing)', Math.max(...ceil) < 0.08, `worst ${(Math.max(...ceil) * 100).toFixed(1)} %`);
-  check('"no ceiling" encodes as the top, not the ground', encodeCeiling(NaN) === 255 && encodeCeiling(20000) === 255 && decodeCeiling(255) === 12000);
-  check('cloud-top code round trip', near(decodeCloudTop(encodeCloudTop(5432)), 5432, 40) && encodeCloudTop(null) === 0 && decodeCloudTop(0) === null);
-  check('snow fraction from the GFS types', snowFraction(0, 1, 0, 0) === 1 && snowFraction(1, 0, 0, 0) === 0 && snowFraction(1, 1, 0, 0) === 0.5 && snowFraction(0, 0, 0, 1) === 0.6 && snowFraction(0, 0, 1, 0) === 0);
-}
-{
-  const w = windFrom(5, 0);
-  const n = windFrom(0, -7);
-  check('wind direction: u > 0 blows from the west, v < 0 from the north', near(w.fromDeg, 270, 1e-9) && near(n.fromDeg, 0, 1e-9) && near(n.speed, 7, 1e-12));
-  check('compass points', compassPoint(0) === 'N' && compassPoint(44) === 'NE' && compassPoint(200) === 'S' && compassPoint(359) === 'N' && compassPoint(-90) === 'W');
+  for (let i = 0; i < 400; i++) {
+    const date = new Date(Date.UTC(2026, 0, 1) + i * 22.3 * HOUR);
+    const e = Astronomy.Equator(Astronomy.Body.Sun, date, observer, true, true);
+    const altitude = Astronomy.Horizon(date, observer, e.ra, e.dec).altitude;
+    worst = Math.max(worst, Math.abs(Math.asin(solarElevation(+date, lat, lon)) / RAD - altitude));
+  }
+  check('Sun altitude against the ephemeris, worst of 400', worst, 0, 0.6, '°');
+  check('relative humidity at 20 °C, dew point 9.3 °C', humidityOf(20, 9.3), 0.5, 0.01);
+  check('wind that blows to the east comes from', windFrom(5, 0), 270, 1e-9, '°');
+  check('wind that blows to the south comes from', windFrom(0, 5) % 360, 0, 1e-9, '°');
+  check('North Sea waves off Fanø after a day of 15 m/s from the west', windSea(SITES.fanoe, 15, 270), 4.8, 1.2, ' m');
+  assert('an east wind raises only small waves there', windSea(SITES.fanoe, 15, 90) < 0.8);
 }
 
-// --- EUMETSAT read-back ----------------------------------------------------------------------------------------------
-{
-  check('cloud mask colours: white cloud, green land, blue sea, transparent none',
-    classifyCloudMask(255, 255, 255, 255) === 1 && classifyCloudMask(0, 192, 0, 255) === 0 && classifyCloudMask(0, 0, 255, 255) === 0 && classifyCloudMask(0, 0, 0, 0) === -1);
-  let worst = 0;
-  for (const [r, g, b, m] of CTH_STOPS) worst = Math.max(worst, Math.abs(cloudTopHeight(r, g, b, 255) - m));
-  check('cloud-top legend: each stop reads back its own height', worst === 0, `${CTH_STOPS.length} stops`);
-  const mono = CTH_STOPS.every((s, i) => i === 0 || s[3] > CTH_STOPS[i - 1][3]);
-  check('cloud-top legend spans 320…16 000 m, increasing', mono && CTH_STOPS[0][3] < 500 && CTH_STOPS.at(-1)[3] > 15500);
-  check('cloud-top: a colour far from the legend reads as unknown', cloudTopHeight(0, 255, 255, 0) === null && cloudTopHeight(128, 128, 0, 255) === null);
-  // 2 × 1 mask (cloud, clear land), top at the same size
-  const mask = new Uint8Array([255, 255, 255, 255, 0, 192, 0, 255]);
-  const [r, g, b] = CTH_STOPS[60];
-  const top = new Uint8Array([r, g, b, 255, 0, 0, 0, 0]);
-  const p = packSatellite(mask, 2, 1, top, 2, 1);
-  check('satellite packing: cloud + top, clear, validity', p.data[0] === 255 && near(decodeCloudTop(p.data[1]), CTH_STOPS[60][3], 70) && p.data[2] === 255 && p.data[4] === 0 && p.data[6] === 255 && p.cloudy === 1 && p.valid === 2);
-  const now = Date.UTC(2026, 9, 31, 12, 0);
-  check('satellite slot: quarter hours, not before the archive, not before it is published',
-    satelliteSlot(Date.UTC(2026, 5, 1, 10, 7), now) === Date.UTC(2026, 5, 1, 10, 0) && satelliteSlot(Date.UTC(2019, 0, 1), now) === null && satelliteSlot(now, now) <= now - 20 * 60000);
-  check('satellite weight: full within 20 min, gone after an hour', satelliteWeight(0, 15 * 60000) === 1 && satelliteWeight(0, 60 * 60000) === 0 && near(satelliteWeight(0, 40 * 60000), 0.5, 1e-9));
-  check('satellite box covers both hero areas', SATELLITE.box.south < 52 && SATELLITE.box.north > 56 && SATELLITE.box.west < 8 && SATELLITE.box.east > 9);
-}
+for (const [id, place] of Object.entries(PLACES)) {
+  const site = SITES[id];
+  const YEARS = 40;
+  console.log(`— climatological generator, ${id}, ${YEARS} years —`);
+  const start = Date.UTC(2031, 0, 1);
+  const spinUp = 45 * 24;
+  const series = climateSeries(id, place, start, YEARS * 8766, spinUp);
+  const months = Array.from({ length: 12 }, () => ({ n: 0, temperature: 0, precipitation: 0, cover: 0, wind: 0 }));
+  const raw = {};
+  const v = {};
+  let bad = 0;
+  const extremes = { temperature: [99, -99], rain: 0, snow: 0, wave: 0, fogHours: 0, thunderHours: 0 };
+  for (let i = spinUp; i < series.count; i++) {
+    const ms = series.start + i * HOUR;
+    sample(series, ms, raw);
+    derive(raw, id, solarElevation(ms, place.lat, place.lon), v);
+    if (Object.values(v).some((x) => !Number.isFinite(x)) || v.cloudTop <= v.cloudBase || v.wetness < 0 || v.wetness > 1 || v.cloudLow > 1) bad++;
+    const m = months[new Date(ms).getUTCMonth()];
+    m.n++;
+    m.temperature += v.temperature;
+    m.precipitation += raw.rain + raw.snowfall;
+    m.cover += 1 - (1 - v.cloudLow) * (1 - v.cloudMid * 0.8) * (1 - v.cloudHigh * 0.5);
+    m.wind += Math.hypot(v.windX, v.windZ);
+    extremes.temperature = [Math.min(extremes.temperature[0], v.temperature), Math.max(extremes.temperature[1], v.temperature)];
+    extremes.rain = Math.max(extremes.rain, v.rain);
+    extremes.snow = Math.max(extremes.snow, v.snow);
+    extremes.wave = Math.max(extremes.wave, v.waveHeight);
+    extremes.fogHours += (v.fogDensity > 0.004) / YEARS;
+    extremes.thunderHours += v.thunder / YEARS;
+  }
+  const worst = (f) => Math.max(...months.map((m, i) => Math.abs(f(m, i))));
+  check('monthly mean temperature, worst month', worst((m, i) => m.temperature / m.n - site.temperature[i]), 0, 1.3, ' K');
+  check('monthly precipitation, worst month', worst((m, i) => (m.precipitation / YEARS) / site.precipitation[i] - 1), 0, 0.4);
+  check('yearly precipitation', months.reduce((a, m) => a + m.precipitation, 0) / YEARS, site.precipitation.reduce((a, b) => a + b, 0), 110, ' mm');
+  check('monthly cloud cover, worst month', worst((m, i) => m.cover / m.n - site.cover[i]), 0, 0.14);
+  check('monthly wind speed, worst month', worst((m, i) => m.wind / m.n / site.wind[i] - 1), 0, 0.2);
+  assert(`every hour is finite and in range (${bad} bad)`, bad === 0);
+  assert(`extremes are believable (${extremes.temperature.map((t) => t.toFixed(0)).join(' … ')} °C, rain ≤ ${extremes.rain.toFixed(0)} mm/h, snow ≤ ${(extremes.snow * 100).toFixed(0)} cm, waves ≤ ${extremes.wave.toFixed(1)} m)`,
+    extremes.temperature[0] > -24 && extremes.temperature[1] < 41 && extremes.rain < 45 && extremes.snow < 1 && extremes.wave < 7.5);
+  assert(`fog ${extremes.fogHours.toFixed(0)} h and thunder ${extremes.thunderHours.toFixed(0)} h in a year`, extremes.fogHours > 60 && extremes.fogHours < 700 && extremes.thunderHours > 5 && extremes.thunderHours < 90);
 
-// --- fusion, rain, terrain --------------------------------------------------------------------------------------------
-{
-  const model = { low: 0.8, middle: 0.5, high: 0.3 };
-  const clear = fuseCover(model, { cloud: 0, topM: null, valid: 1 }, 1);
-  check('fusion: satellite clear thins the model cloud', near(clear.low, 0.8 * SAT_THIN, 1e-9) && near(clear.high, 0.3 * SAT_THIN, 1e-9));
-  const cu = fuseCover({ low: 0, middle: 0, high: 0 }, { cloud: 1, topM: 1800, valid: 1 }, 1);
-  check('fusion: satellite cloud with a low top where the model has none → a broken low field', near(cu.low, SAT_BROKEN, 1e-9) && cu.middle < 1e-9 && cu.high < 1e-9);
-  const ci = fuseCover({ low: 0.6, middle: 0, high: 0 }, { cloud: 1, topM: 10500, valid: 1 }, 1);
-  check('fusion: a high top adds cirrus and keeps the model\'s low cloud', near(ci.high, 1, 1e-9) && near(ci.low, 0.6, 1e-9));
-  check('fusion: no picture, no change', fuseCover(model, null, 1).low === 0.8 && fuseCover(model, { cloud: 0, topM: null, valid: 1 }, 0).low === 0.8);
-  check('rain only under cloud', rainUnderCloud(2, 0) === 0 && rainUnderCloud(2, 1) === 2 && rainUnderCloud(2, 0.25) > 0 && rainUnderCloud(2, 0.25) < 2);
-  const tc = terrainCorrection({ windSpeed: 8, tempC: 10, groundHeight: 250, modelHeight: 150 });
-  check('terrain correction: 100 m above the model ground → −0.65 K, wind unchanged', near(tc.tempC, 9.35, 1e-9) && tc.windSpeed === 8);
-  check('terrain correction without heights changes nothing', terrainCorrection({ windSpeed: 5, tempC: 3, groundHeight: null, modelHeight: 100 }).tempC === 3);
-}
-
-// --- cloud noise ---------------------------------------------------------------------------------------------------------
-{
-  const S = 24;
-  const n = generateCloudNoise(S);
+  const again = climateSeries(id, place, start + 20 * DAY, 48);
+  const [a, b] = [{}, {}];
   let seam = 0;
-  let inner = 0;
-  for (let z = 0; z < S; z++) {
-    for (let y = 0; y < S; y++) {
-      for (let c = 0; c < 4; c++) {
-        seam += Math.abs(n[((z * S + y) * S + S - 1) * 4 + c] - n[((z * S + y) * S) * 4 + c]);
-        inner += Math.abs(n[((z * S + y) * S + S / 2 - 1) * 4 + c] - n[((z * S + y) * S + S / 2) * 4 + c]);
+  for (let h = 0; h < 47; h++) {
+    sample(series, start + 20 * DAY + h * HOUR, a);
+    sample(again, start + 20 * DAY + h * HOUR, b);
+    seam = Math.max(seam, Math.abs(a.temperature - b.temperature), Math.abs(a.wetness - b.wetness), Math.abs(a.waveHeight - b.waveHeight), 10 * Math.abs(a.snow - b.snow));
+  }
+  check('the same date has the same weather in every block', seam, 0, 0.02);
+}
+
+console.log('— answers of the weather service —');
+{
+  const start = Date.UTC(2026, 6, 10) / 1000;
+  const n = 48;
+  const hours = Array.from({ length: n }, (_, i) => i);
+  const wetHour = (i) => i >= 4 && i < 7;
+  const hourly = {
+    time: hours.map((i) => start + i * 3600),
+    temperature_2m: hours.map((i) => (i > 44 ? null : 18 + 6 * Math.sin(((i - 9) / 24) * 2 * Math.PI))),
+    dew_point_2m: hours.map(() => 11),
+    rain: hours.map((i) => (wetHour(i) ? 2 : 0)), showers: hours.map(() => 0), snowfall: hours.map(() => 0), snow_depth: hours.map(() => 0),
+    weather_code: hours.map((i) => (wetHour(i) ? 61 : 1)),
+    cloud_cover_low: hours.map((i) => (wetHour(i) ? 95 : 15)), cloud_cover_mid: hours.map(() => 20), cloud_cover_high: hours.map(() => 30),
+    visibility: hours.map((i) => (i === 30 ? 400 : 24000)),
+    wind_speed_10m: hours.map(() => 4), wind_direction_10m: hours.map(() => 270), wind_gusts_10m: hours.map(() => 8),
+  };
+  const place = PLACES.luebbecke;
+  const series = fromOpenMeteo({ hourly }, 'luebbecke', place);
+  check('hours without data are cut off at the end', series.count, 45, 0);
+  const at = (h) => sample(series, (start + h * 3600) * 1000);
+  check('west wind blows to the east', at(10).windX, 4, 1e-4, ' m/s');
+  check('sums of an hour give the rate in its middle', at(5).rain, 2, 1e-6, ' mm/h');
+  check('ground in the rain', at(6).wetness, 1, 0.02);
+  assert(`dry two hours after the rain on a summer morning (${at(9.5).wetness.toFixed(2)})`, at(9.5).wetness < 0.35);
+  const fog = derive(at(30), 'luebbecke', 0);
+  check('visibility of 400 m in fog', 3.912 / fog.fogDensity, 400, 60, ' m');
+  assert('an instant outside the series is not covered', !covers(series, (start - 60) * 1000) && covers(series, (start + 3600) * 1000));
+  assert('an empty answer gives no series', fromOpenMeteo({ hourly: { time: [] } }, 'luebbecke', place) === null && fromOpenMeteo(null, 'luebbecke', place) === null);
+  // nothing jumps between two frames of a fast time-lapse
+  let jump = 0;
+  const [a, b] = [{}, {}];
+  for (let m = 0; m < 40 * 60; m += 5) {
+    derive(at(m / 60), 'luebbecke', 0.3, a);
+    derive(at((m + 1) / 60), 'luebbecke', 0.3, b);
+    jump = Math.max(jump, Math.abs(a.cloudLow - b.cloudLow), Math.abs(a.temperature - b.temperature) / 5, Math.abs(a.cloudBase - b.cloudBase) / 1500, Math.abs(a.wetness - b.wetness));
+  }
+  check('largest change within a minute', jump, 0, 0.03);
+}
+
+console.log('— presets —');
+for (const id of Object.keys(PLACES)) {
+  const day = {};
+  derive(sample(climateSeries(id, PLACES[id], Date.UTC(2032, 6, 1), 24), Date.UTC(2032, 6, 1, 12)), id, 0.8, day);
+  const wrong = PRESET_IDS.filter((name) => {
+    const v = applyOverride({ ...day }, name, id);
+    return Object.entries(RANGES).some(([k, [lo, hi]]) => !(v[k] >= lo && v[k] <= hi)) || v.cloudTop <= v.cloudBase;
+  });
+  assert(`all ${PRESET_IDS.length} presets stay within the ranges at ${id}${wrong.length ? `: ${wrong.join()}` : ''}`, wrong.length === 0);
+  const words = PRESET_IDS.map((name) => condition(applyOverride({ ...day }, name, id)));
+  assert(`their names agree with the readout (${words.join(', ')})`, ['clear', 'partlyCloudy', 'partlyCloudy', 'overcast', 'rain', 'heavyRain', 'thunderstorm', 'fog', 'snow', 'blizzard'].every((w, i) => words[i] === w || (i === 1 && words[i] === 'fair')));
+  assert('single values can be set', applyOverride({ ...day }, { rain: 500, cloudLow: 0.5 }, id).rain === RANGES.rain[1]);
+}
+assert('no preset names an unknown value', Object.values(PRESETS).every((p) => Object.keys(p).every((k) => k === 'wind' || RANGES[k])));
+
+console.log('— seasons —');
+{
+  const day = (m, d) => dayOfYear(Date.UTC(2026, m - 1, d));
+  const west = seasonShift({ latitude: 52.3 });
+  const island = seasonShift({ latitude: 55.4 });
+  const firstDay = (name, key, level, shift, from = 1) => { for (let d = from; d < 366; d++) if (speciesState(name, d, shift)[key] >= level) return d; return 366; };
+  check('Lübbecke: birch in half leaf', firstDay('birch', 'leaves', 0.5, west), day(4, 20), 8, '. day');
+  check('Lübbecke: beech in half leaf', firstDay('beech', 'leaves', 0.5, west), day(5, 1), 7, '. day');
+  check('Fanø is later in spring by', firstDay('birch', 'leaves', 0.5, island) - firstDay('birch', 'leaves', 0.5, west), 10, 4, ' days');
+  check('a spring 2 K warmer brings the leaves forward by', firstDay('beech', 'leaves', 0.5, west) - firstDay('beech', 'leaves', 0.5, seasonShift({ latitude: 52.3, springAnomaly: 2 })), 8, 2, ' days');
+  const june = season(day(6, 15), west);
+  assert(`full green in mid June (leaves ${june.leaves.toFixed(2)}, autumn ${june.autumn.toFixed(2)})`, june.leaves > 0.98 && june.autumn < 0.02);
+  const october = season(day(10, 22), west);
+  assert(`autumn colour in late October (leaves ${october.leaves.toFixed(2)}, autumn ${october.autumn.toFixed(2)})`, october.leaves > 0.5 && october.autumn > 0.5);
+  assert(`bare in December (${season(day(12, 5), west).leaves.toFixed(2)})`, season(day(12, 5), west).leaves < 0.03);
+  assert('rapeseed yellow on 5 May, not on 5 April or 5 June', cropState('rapeseed', day(5, 5), west).bloom > 0.8 && cropState('rapeseed', day(4, 5), west).bloom < 0.05 && cropState('rapeseed', day(6, 5), west).bloom < 0.05);
+  assert('wheat golden in late July, stubble in mid August', cropState('winter_wheat', day(7, 25), west).ripe > 0.9 && cropState('winter_wheat', day(8, 15), west).stubble > 0.5);
+  assert('maize higher than a man in August, gone in November', cropState('maize', day(8, 20), west).height > 2 && cropState('maize', day(11, 5), west).height < 0.3);
+  assert('heather blooms at the end of August only', wildState(day(8, 25), west).heather > 0.9 && wildState(day(7, 15), west).heather < 0.05 && wildState(day(10, 10), west).heather < 0.05);
+  assert('a meadow is short after the first cut in late May and tall before', meadowState(day(5, 17), west).height > 0.45 && meadowState(day(5, 21), west).height < 0.12);
+  let rough = 0;
+  let outside = 0;
+  for (let d = 1; d < 365; d++) {
+    for (const f of [(x) => season(x, island), (x) => speciesState('oak', x, island), (x) => wildState(x, island)]) {
+      const [p, q] = [{ ...f(d) }, f(d + 1)];
+      for (const k of Object.keys(p)) {
+        rough = Math.max(rough, Math.abs(p[k] - q[k]));
+        if (!(p[k] >= 0 && p[k] <= 1)) outside++;
       }
     }
-  }
-  check('cloud noise tiles seamlessly (wrap step ≈ inner step)', seam < inner * 1.4, `${(seam / S / S / 4).toFixed(1)} vs ${(inner / S / S / 4).toFixed(1)}`);
-  const hist = new Array(4).fill(0);
-  for (let i = 0; i < n.length; i += 4) hist[n[i] >> 6]++;
-  const share = hist.map((h) => h / (n.length / 4));
-  check('cloud noise R is equalised: a cover c makes the share c cloud', share.every((x) => near(x, 0.25, 0.03)), share.map((x) => x.toFixed(2)).join(' '));
-}
-check('drops: none when dry, more in heavier rain, snow fills more of the box', dropCount(0) === 0 && dropCount(0.5) < dropCount(5) && dropCount(1, 1) > dropCount(1, 0) && dropCount(100) === 14000);
-
-// --- low layer, exposure, views under the deck ---------------------------------------------------------------------
-{
-  const deck = lowCloudLayer({ ceilingM: 790, convective: 0 });
-  check('low layer from the ceiling: base 790 m, stratus 500 m deep', deck.base === 790 && deck.top === 1290, JSON.stringify(deck));
-  const none = lowCloudLayer({ ceilingM: 12000, convective: 0.5 });
-  check('no ceiling: cumulus base 1 km, 1.5 km deep when convective', none.base === 1000 && none.top === 2500, JSON.stringify(none));
-  const satTop = lowCloudLayer({ ceilingM: 600, convective: 0 }, { cloud: 1, topM: 1800, valid: 1 }, 1);
-  check('the satellite moves the low top to its cloud top', near(satTop.top, 1800, 1e-6), JSON.stringify(satTop));
-
-  const june = exposureFactor({ muS: 0.87, cover: 0, altitudeM: 500 });
-  const nov = exposureFactor({ muS: 0.3, cover: shadingCover({ low: 1 }), altitudeM: 500 });
-  check('exposure: clear June noon below the base, overcast November above it', june < 0.85 && nov > 1.4, `${june.toFixed(2)} / ${nov.toFixed(2)}`);
-  check('exposure: the night and the view from orbit keep the base exposure',
-    exposureFactor({ muS: -0.3, cover: 0.9, altitudeM: 500 }) === 1 && near(exposureFactor({ muS: 0.3, cover: 1, altitudeM: 400000 }), 1, 1e-9));
-  let monotone = true;
-  for (let c = 0; c < 1; c += 0.05) monotone &&= exposureFactor({ muS: 0.5, cover: c + 0.05, altitudeM: 500 }) >= exposureFactor({ muS: 0.5, cover: c, altitudeM: 500 });
-  check('exposure rises with the cover, stays within its limits', monotone && exposureFactor({ muS: 0.01, cover: 1, altitudeM: 0 }) <= EXPOSURE_ADAPT.max + 1e-9);
-  check('exposure drops over a sea of cloud below the camera', exposureFactor({ muS: 0.5, cover: 0, below: 1, altitudeM: 3000 }) < exposureFactor({ muS: 0.5, cover: 0, altitudeM: 3000 }));
-  check('ground light: overcast passes a fifth to a half of the clear-sky light', (() => {
-    const r = groundIlluminance(0.6, 1) / groundIlluminance(0.6, 0);
-    return r > 0.2 && r < 0.5;
-  })());
-
-  const view = { latDeg: 52.352, lonDeg: 8.62, heightM: 1500, headingDeg: 180, pitchDeg: -16 };
-  const under = poseUnderDeck(view, { baseM: 830, topM: 1330, cover: 1, groundM: 90 });
-  const reach = (p) => (p.heightM - 90) / Math.tan((-p.pitchDeg * Math.PI) / 180);
-  check('overcast at 830 m: the view comes down under the base and looks at the same ground point',
-    under.heightM === 830 - DECK_CLEARANCE_M && near(reach(under), reach(view), 1), `${under.heightM} m, pitch ${under.pitchDeg.toFixed(1)}°`);
-  check('inside a broken layer the view comes down too', poseUnderDeck(view, { baseM: 1000, topM: 2500, cover: 0.6, groundM: 90 }).underDeck === true);
-  check('above broken cloud, under thin cloud and over fog the view stays',
-    !poseUnderDeck({ ...view, heightM: 3000 }, { baseM: 800, topM: 1300, cover: 0.6, groundM: 90 }).underDeck &&
-    !poseUnderDeck(view, { baseM: 830, topM: 1330, cover: 0.3, groundM: 90 }).underDeck &&
-    !poseUnderDeck(view, { baseM: 150, topM: 650, cover: 1, groundM: 90 }).underDeck);
-}
-
-// --- 2. the exit criteria on the test days -----------------------------------------------------------------------------
-const fixtureUrl = new URL('./fixtures/weather-testdays-2026.json', import.meta.url);
-if (!fs.existsSync(fixtureUrl)) {
-  check('weather test-day fixture present (node tools/earth-pipeline/weather-testdays.mjs)', false);
-} else {
-  const fx = JSON.parse(fs.readFileSync(fixtureUrl, 'utf8'));
-  const total = (c) => 1 - (1 - c.low) * (1 - c.middle) * (1 - c.high);
-  const rows = [];
-  for (const r of fx.records) {
-    for (const id of Object.keys(fx.stations)) {
-      const g = r.gfs[id];
-      const sat = r.sat?.[id] ?? null;
-      const fused = fuseCover(g, sat, sat ? 1 : 0);
-      rows.push({ id, set: r.set, t: r.t, g, sat, fused, obs: r.obs[id], radar: id === 'luebbecke' ? r.radar : undefined, station: fx.stations[id] });
+    for (const name of CROP_NAMES) {
+      const c = cropState(name, d, island, 0.7);
+      if (Object.entries(c).some(([k, x]) => !(x >= 0 && x <= (k === 'height' ? 3 : 1)))) outside++;
     }
   }
-  // cloud cover vs the stations' automatic (ceilometer) cloud amount. Ceilometers miss high cloud and the
-  // satellite misses some low cloud at night, so the two observations disagree too: the sim must come within
-  // 30 % (2.4 octas) or within 5 points of the satellite picture's own disagreement with the station, and the
-  // satellite placement must improve on the model alone.
-  for (const id of Object.keys(fx.stations)) {
-    const rs = rows.filter((x) => x.id === id && x.obs.cloud !== null && x.sat && x.sat.frac !== null);
-    const mae = (f) => rs.reduce((s, x) => s + Math.abs(100 * f(x) - x.obs.cloud), 0) / rs.length;
-    const model = mae((x) => total(x.g));
-    const fused = mae((x) => total(x.fused));
-    const satOwn = mae((x) => x.sat.frac);
-    check(`cloud cover vs ${fx.stations[id].name}: within 30 % or the satellite's own error + 5, better than the model alone`,
-      fused <= Math.max(30, satOwn + 5) && fused < model,
-      `model ${model.toFixed(1)} %, with satellite ${fused.toFixed(1)} %, satellite picture itself ${satOwn.toFixed(1)} % (${rs.length} hours)`);
-  }
-  // cloudy / clear against the satellite's own picture around the station
-  {
-    const rs = rows.filter((x) => x.sat && x.sat.frac !== null);
-    const agree = (f) => rs.filter((x) => (f(x) >= 0.5) === (x.sat.frac >= 0.5)).length / rs.length;
-    const model = agree((x) => total(x.g));
-    const fused = agree((x) => total(x.fused));
-    check('cloudy/clear agrees with the satellite picture (≥ 85 % of station hours)', fused >= 0.85, `model alone ${(model * 100).toFixed(0)} %, with satellite ${(fused * 100).toFixed(0)} % (${rs.length})`);
-  }
-  // precipitation timing: hours with ≥ 0.1 mm/h in the sim vs observed (stations: the hour before or after; radar)
-  const score = (rs, wetObs) => {
-    let hit = 0;
-    let miss = 0;
-    let fa = 0;
-    let cn = 0;
-    for (const x of rs) {
-      const sim = rainUnderCloud(x.g.precip, Math.max(x.fused.low, x.fused.middle)) >= 0.1;
-      const o = wetObs(x);
-      if (sim && o) hit++;
-      else if (!sim && o) miss++;
-      else if (sim && !o) fa++;
-      else cn++;
-    }
-    return { n: rs.length, acc: (hit + cn) / rs.length, pod: hit / Math.max(1, hit + miss), far: fa / Math.max(1, hit + fa), hit, miss, fa };
-  };
-  const fmt = (s) => `${(s.acc * 100).toFixed(0)} % of ${s.n} hours agree, POD ${(s.pod * 100).toFixed(0)} %, FAR ${(s.far * 100).toFixed(0)} %`;
-  {
-    const rs = rows.filter((x) => x.obs.precip.some((v) => v !== null));
-    const s = score(rs, (x) => x.obs.precip.some((v) => v >= 0.1));
-    check('precipitation timing vs station gauges (hourly, ±1 h): ≥ 75 % agree', s.acc >= 0.75, fmt(s));
-  }
-  {
-    const rs = rows.filter((x) => x.radar !== undefined && x.radar !== null);
-    if (rs.length) {
-      const s = score(rs, (x) => x.radar >= 0.1);
-      check('precipitation timing vs DWD radar at Lübbecke (hourly): ≥ 75 % agree', s.acc >= 0.75, fmt(s));
-    } else check('radar instants present in the fixture', false);
-  }
-  // wind vs stations, terrain-corrected (GFS 10 m wind errors are ≈ 1.5–2.5 m/s rms)
-  for (const id of Object.keys(fx.stations)) {
-    const rs = rows.filter((x) => x.id === id && x.obs.wind !== null);
-    const st = fx.stations[id];
-    const sim = (x) => terrainCorrection({ windSpeed: Math.hypot(x.g.u10, x.g.v10), tempC: 0, groundHeight: st.heightM, modelHeight: st.modelHeight }).windSpeed;
-    const rmse = (f) => Math.sqrt(rs.reduce((s, x) => s + (f(x) - x.obs.wind) ** 2, 0) / rs.length);
-    const bias = rs.reduce((s, x) => s + sim(x) - x.obs.wind, 0) / rs.length;
-    check(`10 m wind vs ${st.name}: rms error ≤ 2.5 m/s (within NWP error), |bias| ≤ 1.5 m/s`, rmse(sim) <= 2.5 && Math.abs(bias) <= 1.5,
-      `rms ${rmse(sim).toFixed(2)} m/s, bias ${bias >= 0 ? '+' : ''}${bias.toFixed(2)} m/s, ${rs.length} hours`);
-  }
+  check('largest change from one day to the next', rough, 0, 0.2);
+  assert(`all states within 0 … 1 (${outside} outside)`, outside === 0);
+  const [before, after] = [season(365.9, west), season(1, west)];
+  assert('no jump at New Year', Object.keys(after).every((k) => Math.abs(before[k] - after[k]) < 0.03));
 }
 
-if (failed) {
-  console.log(`\n${failed} check(s) failed`);
-  process.exit(1);
-}
-console.log('\nall weather checks passed');
+console.log(failed ? `\n${failed} check(s) failed` : '\nall checks passed');
+process.exit(failed ? 1 : 0);

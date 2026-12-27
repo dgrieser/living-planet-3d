@@ -1,0 +1,39 @@
+{
+ "product": [
+  "global/day-jan.webp",
+  "global/day-apr.webp",
+  "global/day-jul.webp",
+  "global/day-oct.webp"
+ ],
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "NASA Blue Marble Next Generation 2004",
+   "licence": "public domain",
+   "attribution": "NASA Earth Observatory (Reto Stöckli)",
+   "date": "2004"
+  },
+  {
+   "name": "ESA Ocean Colour CCI v6.0, monthly Rrs",
+   "licence": "free and open",
+   "attribution": "Ocean Colour Climate Change Initiative dataset, Version 6.0, European Space Agency",
+   "date": "2022"
+  },
+  {
+   "name": "NOAA/NSIDC Sea Ice Index v4 (G02135)",
+   "licence": "public domain",
+   "attribution": "Fetterer et al., National Snow and Ice Data Center, doi:10.7265/a98x-0f50",
+   "date": "2021–2025"
+  }
+ ],
+ "stats": {
+  "projection": "plate carrée, 180° W … 180° E, 90° N at the top",
+  "colour": "sRGB surface colour without atmosphere or relief shading",
+  "bytes": {
+   "day-jan.webp": 1038164,
+   "day-apr.webp": 1013714,
+   "day-jul.webp": 1033284,
+   "day-oct.webp": 1154014
+  }
+ }
+}

@@ -1,0 +1,41 @@
+{
+ "product": "roads",
+ "created": "2026-12-26",
+ "sources": [
+  {
+   "name": "GeoDanmark",
+   "licence": "CC BY 4.0",
+   "attribution": "GeoDanmark / Klimadatastyrelsen",
+   "date": "2026-12-20"
+  },
+  {
+   "name": "Danmarks Højdemodel (DHM)",
+   "licence": "CC BY 4.0",
+   "attribution": "Klimadatastyrelsen",
+   "date": "2025-02-17"
+  },
+  {
+   "name": "OpenStreetMap",
+   "licence": "ODbL 1.0",
+   "attribution": "© OpenStreetMap contributors",
+   "date": "2026-12-24"
+  }
+ ],
+ "stats": {
+  "kilometres": {
+   "road": 408.6,
+   "drive": 66.8,
+   "track": 70.4,
+   "path": 279.4,
+   "rail": 24.7
+  },
+  "bridges": 13,
+  "giveWayLines": 578,
+  "zebraCrossings": 168,
+  "bytes": 12074024,
+  "vertices": 1501996,
+  "triangles": 1568726,
+  "largestTriangles": 92387,
+  "chunks": 111
+ }
+}

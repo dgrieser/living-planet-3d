@@ -1,0 +1,21 @@
+{
+ "product": [
+  "global/stars.bin.gz"
+ ],
+ "created": "2026-12-25",
+ "sources": [
+  {
+   "name": "Yale Bright Star Catalogue, 5th rev. ed.",
+   "licence": "public",
+   "attribution": "Hoffleit & Warren (1991), CDS V/50",
+   "date": "1991"
+  }
+ ],
+ "stats": {
+  "format": "LPB",
+  "sections": "dir f32×3, mag f32, bv f32, hr u16",
+  "bytes": {
+   "stars.bin.gz": 126077
+  }
+ }
+}

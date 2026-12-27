@@ -1,0 +1,74 @@
+{
+ "files": [
+  {
+   "file": "ortho-1.pmtiles",
+   "zooms": {
+    "13": [
+     4285,
+     4288,
+     2571,
+     2577
+    ],
+    "14": [
+     8570,
+     8577,
+     5142,
+     5155
+    ],
+    "15": [
+     17140,
+     17155,
+     10284,
+     10311
+    ],
+    "16": [
+     34280,
+     34311,
+     20568,
+     20623
+    ]
+   }
+  },
+  {
+   "file": "ortho-2.pmtiles",
+   "zooms": {
+    "17": [
+     68560,
+     68623,
+     41136,
+     41247
+    ]
+   }
+  },
+  {
+   "file": "ortho-3.pmtiles",
+   "zooms": {
+    "18": [
+     137152,
+     137247,
+     82338,
+     82487
+    ]
+   }
+  },
+  {
+   "file": "ortho-4.pmtiles",
+   "zooms": {
+    "19": [
+     274322,
+     274489,
+     164688,
+     164949
+    ]
+   }
+  }
+ ],
+ "sources": [
+  {
+   "name": "GeoDanmark spring orthophoto",
+   "licence": "CC BY 4.0",
+   "attribution": "GeoDanmark / Klimadatastyrelsen",
+   "date": "2026-04-21"
+  }
+ ]
+}

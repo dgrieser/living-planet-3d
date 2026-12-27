@@ -1,0 +1,197 @@
+{
+ "product": "props",
+ "created": "2026-12-26",
+ "sources": [
+  {
+   "name": "GeoDanmark",
+   "licence": "CC BY 4.0",
+   "attribution": "GeoDanmark / Klimadatastyrelsen",
+   "date": "2026-12-20"
+  },
+  {
+   "name": "Danmarks Højdemodel (DHM)",
+   "licence": "CC BY 4.0",
+   "attribution": "Klimadatastyrelsen",
+   "date": "2025-02-17"
+  },
+  {
+   "name": "GeoDanmark Ortofoto",
+   "licence": "CC BY 4.0",
+   "attribution": "GeoDanmark / Klimadatastyrelsen",
+   "date": "2026"
+  },
+  {
+   "name": "OpenStreetMap",
+   "licence": "ODbL 1.0",
+   "attribution": "© OpenStreetMap contributors",
+   "date": "2026-12-24"
+  }
+ ],
+ "stats": {
+  "bytes": 1372795,
+  "points": {
+   "street_lamp": {
+    "count": 11672,
+    "mapped": 11672
+   },
+   "bench": {
+    "count": 473,
+    "mapped": 342
+   },
+   "bin": {
+    "count": 276,
+    "mapped": 229
+   },
+   "traffic_sign": {
+    "count": 2039,
+    "mapped": 806
+   },
+   "traffic_light": {
+    "count": 646,
+    "mapped": 646
+   },
+   "bus_shelter": {
+    "count": 59,
+    "mapped": 59
+   },
+   "bollard": {
+    "count": 1390,
+    "mapped": 93
+   },
+   "info_board": {
+    "count": 33,
+    "mapped": 33
+   },
+   "flagpole": {
+    "count": 1413,
+    "mapped": 454
+   },
+   "mast": {
+    "count": 92,
+    "mapped": 92
+   },
+   "power_tower": {
+    "count": 14,
+    "mapped": 14
+   },
+   "wind_turbine": {
+    "count": 216,
+    "mapped": 216
+   },
+   "statue": {
+    "count": 75,
+    "mapped": 75
+   },
+   "fountain": {
+    "count": 2,
+    "mapped": 2
+   },
+   "playground": {
+    "count": 338,
+    "mapped": 20
+   },
+   "picnic_table": {
+    "count": 210,
+    "mapped": 183
+   },
+   "manhole": {
+    "count": 4831,
+    "mapped": 4831
+   },
+   "beach_marker": {
+    "count": 49,
+    "mapped": 49
+   },
+   "buoy": {
+    "count": 177,
+    "mapped": 177
+   },
+   "boat": {
+    "count": 55,
+    "mapped": 55
+   },
+   "table_set": {
+    "count": 49,
+    "mapped": 0
+   },
+   "christmas_tree": {
+    "count": 1,
+    "mapped": 0
+   },
+   "bicycle_stand": {
+    "count": 108,
+    "mapped": 108
+   },
+   "gravestone": {
+    "count": 7014,
+    "mapped": 0
+   },
+   "gate": {
+    "count": 243,
+    "mapped": 243
+   },
+   "hunting_stand": {
+    "count": 3,
+    "mapped": 3
+   },
+   "street_cabinet": {
+    "count": 270,
+    "mapped": 99
+   }
+  },
+  "lines": {
+   "fence_wood": {
+    "count": 5563,
+    "km": 123.4,
+    "mapped": 5563
+   },
+   "fence_wire": {
+    "count": 3677,
+    "km": 87.4,
+    "mapped": 3677
+   },
+   "fence_metal": {
+    "count": 3587,
+    "km": 78.9,
+    "mapped": 3587
+   },
+   "wall_brick": {
+    "count": 1966,
+    "km": 39.6,
+    "mapped": 1966
+   },
+   "wall_stone": {
+    "count": 146,
+    "km": 3.1,
+    "mapped": 146
+   },
+   "hedge": {
+    "count": 22573,
+    "km": 459.8,
+    "mapped": 22573
+   },
+   "power_line": {
+    "count": 6,
+    "km": 5.3,
+    "mapped": 6
+   },
+   "guard_rail": {
+    "count": 38,
+    "km": 2.8,
+    "mapped": 38
+   },
+   "dike_edge": {
+    "count": 46,
+    "km": 7.7,
+    "mapped": 46
+   },
+   "groyne": {
+    "count": 6,
+    "km": 0.4,
+    "mapped": 6
+   }
+  },
+  "lineVertices": 146322,
+  "labels": 1258
+ }
+}
