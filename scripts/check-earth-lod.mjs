@@ -1,6 +1,8 @@
 // Exercise the streaming queue with deterministic worker completions, then unpack a real road tile.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { keepSurvey, surface } from '../src/sims/earth/world/houses/parse.js';
+import { createSurvey } from '../src/sims/earth/world/houses/survey.js';
 import { createTileClient } from '../src/sims/earth/data/tileClient.js';
 import { advanceFade } from '../src/sims/earth/world/lod.js';
 
@@ -46,6 +48,49 @@ sent[1].finish();
 assert.equal(tiles.pending, 0);
 assert.equal(finished.length, 2);
 console.log('✔ Tile requests respect server limits and priorities, drop stale work and ignore late replies');
+
+const wall = (left) => surface(0, [[[left, 0, 0], [8, 0, 0], [8, 3, 0], [left, 3, 0]]], null);
+const source = wall(0);
+source.bays = [3, 2, 1];
+source.survey = { uv: new Float32Array(9) };
+const repaired = keepSurvey(source, wall(0.5));
+assert.equal(repaired.survey, source.survey);
+assert.deepEqual(repaired.bays, [3, 2, 0.5]);
+assert.deepEqual(repaired.point(repaired.bays[2], 0), source.point(source.bays[2], 0));
+console.log('✔ Repaired walls retain their photograph and measured window positions');
+
+// No source photographs or GPU needed. Simulate a full pool and a camera
+// jumping across the island while old layers are protected by the fade.
+const requests = [];
+globalThis.Worker = class {
+  postMessage({ id, source }) {
+    requests.push(source.url);
+    this.onmessage({ data: { id, result: { levels: [new Uint8Array(4)] } } });
+  }
+  terminate() {}
+};
+const pages = Array.from({ length: 7 }, (_, i) => [String(i), i * 100, 0, i * 100, 0]);
+const survey = createSurvey({
+  sources: { survey: { pages, base: 'http://localhost/' } },
+  quality: { id: 'low' }, state: { fast: false },
+  renderer: { initTexture() {}, backend: { isWebGPUBackend: true, get: () => ({}), device: { queue: { writeTexture() {} } } } },
+});
+const move = (x, count) => {
+  for (let i = 0; i < count; i++) survey.update({ x, z: 0 }, 0, 1 / 60);
+};
+move(200, 36);
+assert.equal(requests.length, 6);
+assert.equal(survey.table.image.data[5], 1);
+move(500, 10);
+assert.equal(requests.length, 7);
+assert.equal(survey.table.image.data[29], 0);
+move(500, 60);
+assert.equal(requests.length, 7);
+assert.equal(survey.table.image.data[5], 0);
+assert.equal(survey.table.image.data[29], 1);
+assert.ok(survey.idle);
+survey.dispose();
+console.log('✔ Facade pages wait for fading slots without being requested again');
 
 const file = readFileSync(new URL('../public/earth/fanoe/roads/0_-6.bin.gz', import.meta.url));
 globalThis.fetch = async () => new Response(file);

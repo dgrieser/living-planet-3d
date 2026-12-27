@@ -1,11 +1,37 @@
 import { fileURLToPath } from 'node:url';
+import { createReadStream } from 'node:fs';
 import { defineConfig } from 'vite';
 
 /** local reference material, not part of the app: not watched and, with `--host`, not handed out to the network */
 const REF = `${fileURLToPath(new URL('./ref', import.meta.url))}/**`;
 
+/** Only local, derived tiles. Never expose the flight directory (even on vite --host). */
+function localSurvey(server) {
+  const allowed = /^(?:(?:objects|ground)\.json|(?:buildings|trees)\/-?\d+_-?\d+\.bin\.gz|atlas\/-?\d+_-?\d+_\d+\.webp|ground\/\d+_\d+_\d+\.webp)$/;
+  server.middlewares.use('/__fanoe/', (req, res) => {
+    const path = req.url.slice(1).split('?')[0];
+    const local = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)
+      && /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/.test(req.headers.host)
+      && (!req.headers.origin || req.headers.origin === `http://${req.headers.host}` || req.headers.origin === `https://${req.headers.host}`);
+    const manifest = path === 'objects.json' || path === 'ground.json';
+    const missing = () => {
+      res.statusCode = manifest ? 204 : 404;
+      res.end();
+    };
+    if (!local || !allowed.test(path) || req.method !== 'GET') return missing();
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader('Cache-Control', 'private, no-cache');
+    res.setHeader('Content-Type', manifest ? 'application/json' : path.endsWith('.webp') ? 'image/webp' : 'application/octet-stream');
+    const file = createReadStream(new URL(`./ref/skraafoto/baked/${path}`, import.meta.url));
+    file.on('error', missing);
+    res.on('close', () => file.destroy());
+    file.pipe(res);
+  });
+}
+
 export default defineConfig({
   base: './',
+  plugins: [{ name: 'local-fanoe', configureServer: localSurvey }],
   server: {
     port: 5173,
     open: false,

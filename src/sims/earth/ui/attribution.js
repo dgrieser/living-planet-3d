@@ -37,6 +37,7 @@ const inArea = (area) => (s) => !s.area || s.area === area;
 
 export function createAttribution(container) {
   let area = null;
+  let localSurvey = null;
   const strip = el('div', 'lp-earth-credit');
   const text = el('span', 'lp-earth-credit__text');
   const more = bindText(el('button', 'lp-earth-credit__more', { type: 'button', 'aria-expanded': 'false', 'aria-haspopup': 'dialog' }), `${KEYS}.sources.open`);
@@ -68,6 +69,11 @@ export function createAttribution(container) {
       item.append(link, use, credit);
       return item;
     }));
+    if (localSurvey) {
+      const item = el('li');
+      item.textContent = `© ${localSurvey}`;
+      list.append(item);
+    }
   }
   const unsubscribe = onLanguageChange(render);
 
@@ -110,8 +116,9 @@ export function createAttribution(container) {
   dialog.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); toggle(false); more.focus({ preventScroll: true }); } });
 
   return {
-    setArea(next) {
+    setArea(next, survey = null) {
       area = next;
+      localSurvey = survey;
       render();
       if (!dialog.hidden) loadProducts();
     },

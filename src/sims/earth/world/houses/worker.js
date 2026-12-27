@@ -49,14 +49,15 @@ async function loadRoads(url) {
   };
 }
 
-async function planChunk({ key, base, area, skip }) {
+async function planChunk({ key, base, area, skip, local, pageOffset }) {
   if (plans.has(key)) {
     const plan = plans.get(key);
     plans.delete(key);
     plans.set(key, plan);
     return plan;
   }
-  const [bundle, toRoad] = await Promise.all([loadBundle(`${base}buildings/${key}.bin.gz`), loadRoads(`${base}roads/${key}.bin.gz`)]);
+  const loadHouses = async () => (local && await loadBundle(local).catch(() => null)) || loadBundle(`${base}buildings/${key}.bin.gz`);
+  const [bundle, toRoad] = await Promise.all([loadHouses(), loadRoads(`${base}roads/${key}.bin.gz`)]);
   if (!bundle) return null;
   const buildings = readBuildings(bundle);
   const [cx, cz] = key.split('_').map(Number);
@@ -78,7 +79,7 @@ async function planChunk({ key, base, area, skip }) {
     b.dormers = planDormers(b, look, rnd);
     planRoofCells(b, look, rnd);
   }
-  const plan = { buildings, footprints };
+  const plan = { buildings, footprints, pageOffset };
   plans.set(key, plan);
   if (plans.size > KEEP) plans.delete(plans.keys().next().value);
   return plan;
@@ -87,7 +88,7 @@ async function planChunk({ key, base, area, skip }) {
 const rgb = (c) => Math.round(c[0]) + Math.round(c[1]) * 256 + Math.round(c[2]) * 65536;
 
 /** Walls and roofs of all buildings with the tables of their faces and openings. */
-function buildShell({ buildings, footprints }) {
+function buildShell({ buildings, footprints, pageOffset }) {
   const mesh = new Mesh();
   const faces = new Column(Float32Array, 4096);
   const cells = new Column(Uint8Array, 4096);
@@ -116,7 +117,8 @@ function buildShell({ buildings, footprints }) {
     if (key) rows.set(key, count);
     return count++;
   };
-  const add = (b, rings, point, n, id) => {
+  const spans = [];
+  const add = (b, rings, point, n, id, survey) => {
     const first = mesh.count;
     for (const ring of rings) {
       for (const [u, v] of ring) {
@@ -124,6 +126,7 @@ function buildShell({ buildings, footprints }) {
         mesh.vertex(p[0] + b.x, p[1] + b.y, p[2] + b.z, u, v, n, id);
       }
     }
+    if (survey) spans.push({ first, end: mesh.count, b, survey });
     for (const i of triangulate(rings)) mesh.index.push(first + i);
   };
   const flat = (b, points, look) => {
@@ -171,7 +174,7 @@ function buildShell({ buildings, footprints }) {
       const gable = look.gable && wall.top > b.eave + 1.6 && above > 1.5 ? { ...look.gable, from: above } : null;
       add(b, [wall.ring, ...wall.holes], wall.point, wall.n, face({
         ...(look.ends && wall.top > b.eave + 1.6 ? look.ends : { layer: look.layer, tint: look.tint }), tint2: look.tint2, gable, flags: look.flags, seed: b.seed, plinth: look.plinth > 0.12 && !look.shopFront && wall.bottom <= 0 ? look.floor * 0.92 : 0, grid, width: wall.width,
-      }));
+      }), wall.survey);
       for (const o of grid.openings) {
         if (o.type !== OPENING.shop) continue;
         const p = wall.point(o.x, o.y + o.h * 0.6, 0.6);
@@ -187,9 +190,9 @@ function buildShell({ buildings, footprints }) {
         for (const ring of roof.pieces) {
           const holes = [...free].filter((h) => insideRing(ring, ...h[0]));
           for (const h of holes) free.delete(h);
-          add(b, [ring, ...holes], roof.point, roof.n, id);
+          add(b, [ring, ...holes], roof.point, roof.n, id, roof.survey);
         }
-      } else add(b, [roof.outline, ...roof.holes], roof.point, roof.n, id);
+      } else add(b, [roof.outline, ...roof.holes], roof.point, roof.n, id, roof.survey);
       if (b.style === STYLE.canopy) {
         // seen from below and from the side as well
         const t = 0.16;
@@ -214,6 +217,25 @@ function buildShell({ buildings, footprints }) {
     }
   }
   const geometry = mesh.finish();
+  if (spans.length) {
+    const uv = geometry.survey = new Uint16Array(mesh.count * 4);
+    const p = geometry.position;
+    for (const { first, end, b, survey: { uv: s, bounds } } of spans) {
+      for (let i = first; i < end; i++) {
+        const x = p[3 * i] - b.x;
+        const y = p[3 * i + 1] - b.y;
+        const z = p[3 * i + 2] - b.z;
+        for (const k of [0, 4]) {
+          const value = s[k] * x + s[k + 1] * y + s[k + 2] * z + s[k + 3];
+          // Overhangs may extend beyond the photographed roof perimeter.
+          const axis = k / 4;
+          const texel = Math.max(bounds[axis], Math.min(bounds[axis + 2], value * 1024));
+          uv[4 * i + axis] = Math.round(texel * (65535 / 1024));
+        }
+        uv[4 * i + 2] = s[8] + pageOffset; // zero is reserved for untextured triangles
+      }
+    }
+  }
   let low = Infinity;
   let high = -Infinity;
   for (let i = 1; i < geometry.position.length; i += 3) {

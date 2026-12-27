@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, mat4, max, min, mix, mod,
+  Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, int, ivec2, length, log2, mat4, max, min, mix, mod,
   normalize, positionWorld, pow, reflect, saturate, select, sign, sin, smoothstep, sqrt, step, texture, uint, uniform, uniformArray, varying, vec2, vec3, vec4, atan,
 } from 'three/tsl';
 import { shadowNoise } from '../../core/noise.js';
@@ -55,7 +55,7 @@ function signTexture(areaId) {
   return tex;
 }
 
-export function createHouseMaterials(ctx, tables) {
+export function createHouseMaterials(ctx, tables, survey) {
   const { env, surfaces: kit } = ctx;
   const fade = uniform(1).onObjectUpdate(({ object }) => object.userData.fade ?? 1);
   const scans = ctx.materials.get('facade');
@@ -89,6 +89,14 @@ export function createHouseMaterials(ctx, tables) {
     const faces = [table(0), table(1), table(2)];
     const vUv = varying(coord.xy, 'vHouseUv');
     const vNormal = varying(attribute('normal', 'vec3'), 'vHouseNormal');
+
+    let projected;
+    if (survey) {
+      const uv = attribute('surveyUv', 'vec4');
+      const page = int(uv.z.mul(65535).add(0.5));
+      const slot = texture(survey.table).load(ivec2(page.mod(256), page.div(256))).xy;
+      projected = varying(vec4(uv.xy, slot), 'vHousePhoto');
+    }
 
     /** columns: colour and roughness · normal (drawing frame) and occlusion · own light and metalness · direct light */
     const shade = Fn(() => {
@@ -612,6 +620,25 @@ export function createHouseMaterials(ctx, tables) {
         keepSnow.assign(select(isWall, 1, mix(1, 0.15, cover)));
       });
 
+      if (survey) {
+        // Keep the 3D reveals and interior lighting at street level and after dark.
+        // At aerial distances the actual openings, tiles and paint replace the generic grid.
+        const weight = projected.w.mul(smoothstep(3, 14, distance)).mul(smoothstep(390, 240, distance)).mul(env.night.oneMinus()).toVar();
+        const footprint = max(length(dFdx(projected.xy)), length(dFdy(projected.xy))).mul(1024).toVar();
+        If(weight.greaterThan(0.001), () => {
+          // A five-texel gutter isolates neighbouring faces through mip 2.
+          const lod = clamp(log2(max(footprint, 1)), 0, 2);
+          const sample = texture(survey.texture, projected.xy).depth(int(projected.z.add(0.5))).level(lod).toVar();
+          const blend = weight.mul(sample.a).mul(0.96).toVar();
+          color.assign(mix(color, sample.rgb.mul(clamp(s.ratio, 0.6, 1.5).mul(0.18).add(0.82)), blend));
+          normal.assign(normalize(mix(normal, N, blend.mul(0.85))));
+          roughness.assign(mix(roughness, s.roughness, blend));
+          ao.assign(mix(ao, s.ao, blend));
+          direct.assign(mix(direct, own, blend));
+          metal.mulAssign(blend.oneMinus());
+          glow.mulAssign(blend.oneMinus());
+        });
+      }
       const flatRoof = smoothstep(0.96, 0.99, N.y);
       const out = kit.weather({ color, normal, roughness, ao }, { p: world.xz.add(env.anchorXZ), height, porosity: float(0.45), puddles: flatRoof.mul(0.6), keepSnow, distance });
       return mat4(vec4(out.color, out.roughness), vec4(out.normal, out.ao), vec4(glow, metal), vec4(direct, 0, 0, 0));

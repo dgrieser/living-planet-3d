@@ -155,7 +155,9 @@ export async function create(ctx) {
         const chunk = { key, cx: ex + dx, cz: ez + dz, state: 'loading', distance: 0 };
         if (near(chunk) > reach) continue;
         chunks.set(key, chunk);
-        chunk.job = pool.request({ kind: 'chunk', url: `${base}${key}.bin.gz`, cx: chunk.cx, cz: chunk.cz }, near(chunk), (result) => {
+        const survey = ctx.sources.survey;
+        const local = survey?.trees.has(key) ? `${survey.base}trees/${key}.bin.gz` : null;
+        chunk.job = pool.request({ kind: 'chunk', url: `${base}${key}.bin.gz`, local, cx: chunk.cx, cz: chunk.cz }, near(chunk), (result) => {
           chunk.job = null;
           if (!result || chunk.state === 'gone') {
             chunk.state = result ? 'gone' : 'empty';

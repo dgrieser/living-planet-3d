@@ -59,7 +59,7 @@ Per surface `s…`: `sKind` u8 (0 wall · 1 pitched roof · 2 flat roof · 3 par
 outside** (outward normal by the right-hand rule in the x-east / y-up / z-south frame). Walls reach down to `by` − 0.5 m.
 Optional (Fanø, seen by the laser scanner): chimneys with `cOwner` u32 (building) and `cTop` f32×3 (middle of the top, relative to the building origin);
 round gables over the doors of thatched houses with `dOwner` u32 (building) and `dAt` f32×6: x and z of the middle at the wall, width, depth
-of the swelling into the roof, height of its foot and of its top (m, relative to the building origin).
+of the swelling into the roof, height of its foot and of its top above the roof slope (m).
 
 ## `satellite.webp`
 
@@ -199,3 +199,20 @@ Steps `steps/global_layers.py` (all of it) and `steps/global_height.py`. All ras
 - **`moon.webp`** – 1024 × 512 sRGB, relative albedo (scale to a mean of 0.12), selenographic 0° in the middle, east to the right.
 - **`milkyway.webp`** – 2048 × 1024 sRGB, diffuse light of the Milky Way in **equatorial J2000**, seen from inside: `u = 0.5 − RA/360°` (mod 1, so RA grows to the *left*),
   `v = (90° − Dec)/180°` from the top. Linear value × 1/`scale` (meta) = the source's relative radiance. Bright stars are not in it.
+
+## Optional local Fanø survey
+
+`ref/skraafoto/baked/` is private to the development machine. `ground.json` lists the z17 keys whose subtrees have
+512² WebP imagery through z19. `objects.json` lists the tree chunks, building chunk page offsets and each atlas page's name
+and x/z bounds in scene metres. Texture arrays cache only the closest pages. Tree bundles use the normal schema.
+
+Additional per-surface arrays in the building bundles
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `sSurvey` | f32×9 | Two affine rows mapping building-relative xyz1 to normalized UV, then a one-based local page number, zero for no photo |
+| `sBounds` | u16×4 | Left, top, right, bottom texture bounds in texels on a 1024² page, excluding the gutter |
+| `sBays` | f32×3 | Count, pitch and left edge of an observed row of window bays in wall coordinates, zero count for no confident fit |
+
+The WebP atlas stores diffuse sRGB colour and visibility in alpha. The ordinary material fills gaps and supplies
+close-up detail, normal maps, seasonal effects and lighting.

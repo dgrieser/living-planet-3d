@@ -3,7 +3,7 @@
  * air, with neither a wall nor a neighbour below its edge, the missing piece of wall is put in, also the cheeks of the dormers.
  */
 import { cross, dot, sub, unit } from './mesh.js';
-import { STYLE, insideRing, surface } from './parse.js';
+import { STYLE, insideRing, keepSurvey, surface } from './parse.js';
 import { roofAt } from './roofs.js';
 
 const FOOT = -0.5; // the walls of the survey end half a metre below the ground
@@ -41,7 +41,7 @@ function cutWalls(b) {
       return [own];
     });
     const cut = surface(w.kind, [points], w.color);
-    return cut ? [cut] : [];
+    return cut ? [keepSurvey(w, cut)] : [];
   });
 }
 

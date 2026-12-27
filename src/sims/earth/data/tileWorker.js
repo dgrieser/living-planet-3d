@@ -21,6 +21,7 @@ async function fetchTile(source, z, x, y, signal) {
     return null;
   }
   const res = await fetch(source.url.replace('{z}', z).replace('{x}', x).replace('{y}', y), { signal });
+  if (source.fallback && (!res.ok || res.status === 204)) return fetchTile(source.fallback, z, x, y, signal);
   if (res.status === 404 || res.status === 204) return null;
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.blob();

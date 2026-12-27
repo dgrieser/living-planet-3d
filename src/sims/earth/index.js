@@ -260,6 +260,7 @@ export default function mount(container, meta) {
     if (!next) return 0;
     session = next;
     const { engine, controls } = session;
+    if (engine.sources.survey) attribution.setArea(area, engine.sources.survey.credit);
     labels.setPlaces(session.modules.landmarks?.list);
     const canvas = engine.renderer.domElement;
     canvas.tabIndex = 0;

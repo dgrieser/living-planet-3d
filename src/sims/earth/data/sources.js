@@ -24,12 +24,20 @@ export function inArea(area, z, x, y) {
 const json = async (url) => {
   try {
     const res = await fetch(url);
-    if (!res.ok || (res.headers.get('content-type') ?? '').includes('html')) return null;
+    if (!res.ok || res.status === 204 || (res.headers.get('content-type') ?? '').includes('html')) return null;
     return await res.json();
   } catch {
     return null;
   }
 };
+
+async function localSurvey(areaId) {
+  if (!import.meta.env?.DEV || areaId !== 'fanoe' || new URLSearchParams(location.search).get('survey') === 'off') return null;
+  const base = absolute('/__fanoe/');
+  const [ground, objects] = await Promise.all([json(base + 'ground.json'), json(base + 'objects.json')]);
+  if (!ground && !objects) return null;
+  return { credit: 'Klimadatastyrelsen, Skråfoto 2025', ...objects, base, ground: new Set(ground), trees: new Set(objects?.trees) };
+}
 
 /** Does a baked archive exist? (A development server answers a missing file with a page.) */
 const exists = async (url) => {
@@ -44,8 +52,9 @@ const exists = async (url) => {
 export async function createSources(areaId) {
   const area = areas[areaId];
   const base = absolute(`${DATA_URL}${areaId}/`);
-  const [heights, ortho, global, hasHeight, hasCover] = await Promise.all([
+  const [heights, ortho, global, hasHeight, hasCover, survey] = await Promise.all([
     json(`${base}height.meta.json`), json(`${base}ortho.json`), json(absolute(`${DATA_URL}global/height.meta.json`)), exists(`${base}height.pmtiles`), exists(`${base}class.pmtiles`),
+    localSurvey(areaId),
   ]);
   const photoFiles = ortho?.files ?? ortho?.archives ?? ['ortho.pmtiles'];
   const hero = {
@@ -64,7 +73,7 @@ export async function createSources(areaId) {
   };
   const regions = global?.stats?.regions ?? []; // zooms 6 – 9 exist only around the North Sea
   return {
-    area, base,
+    area, base, survey,
     isHero: (z, x, y) => inArea(area, z, x, y),
     /** Heights outside the baked area that know the sea floor. */
     hasSeaFloor: inAround,
@@ -76,6 +85,9 @@ export async function createSources(areaId) {
       return z <= 12 ? MAPTERHORN : null;
     },
     photo(z, x, y) {
+      if (survey && z >= 17 && z <= 19 && survey.ground.has(`${x >> (z - 17)}_${y >> (z - 17)}`)) {
+        return { url: `${survey.base}ground/{z}_{x}_{y}.webp`, fallback: hero.photo };
+      }
       if (hasPhoto && inArea(area, z, x, y)) return hero.photo;
       return z <= 14 ? SENTINEL : null;
     },

@@ -110,6 +110,18 @@ export function surface(kind, rings, color) {
   return { kind, color, raw: rings[0], n, along, up, ring, holes, points: outer, point, flat, width, top, bottom, area };
 }
 
+/** A coplanar repair keeps the photo in building coordinates. Window offsets
+ * are local to the original left edge and must move to the new origin. */
+export function keepSurvey(before, after) {
+  if (!after || !before.survey) return after;
+  after.survey = before.survey;
+  if (before.bays) {
+    const [count, pitch, start] = before.bays;
+    after.bays = [count, pitch, after.flat(before.point(start, 0))[0]];
+  }
+  return after;
+}
+
 /**
  * Single corners of the surveyed roofs that shoot metres into the air: the corner sits at the height of the eave in the neighbouring
  * surface, and the roof runs to it as a needle. Returns the faces without them.
@@ -135,7 +147,7 @@ function withoutSpikes(faces) {
     if (f.kind === 4 && f.points.length > 3) return [];
     const points = f.kind === 4 ? f.points.map((q) => (hit(q) ? [q[0], q[1] - hit(q).drop, q[2]] : q)) : f.points.filter((q) => !hit(q));
     const mended = points.length > 2 && surface(f.kind, [points, ...f.holes.map((h) => h.map((q) => f.point(...q)))], f.color);
-    return mended ? [mended] : [];
+    return mended ? [keepSurvey(f, mended)] : [];
   });
 }
 
@@ -161,7 +173,9 @@ function liftRoofs(b) {
     const old = roof.points;
     b.walls = b.walls.map((w) => {
       const touches = (p) => on(p) && old.some((q, i) => onSegment(p, q, old[(i + 1) % old.length]));
-      return w.points.some(touches) ? surface(w.kind, [w.points.map((p) => (touches(p) ? lift(p) : p))], w.color) ?? w : w;
+      if (!w.points.some(touches)) return w;
+      const raised = surface(w.kind, [w.points.map((p) => (touches(p) ? lift(p) : p))], w.color);
+      return keepSurvey(w, raised) ?? w;
     });
     b.roofs[k] = surface(roof.kind, [old.map(lift), ...roof.holes.map((h) => h.map((q) => lift(roof.point(...q))))], roof.color) ?? roof;
     b.eave = Math.max(b.eave, Math.min(...b.roofs[k].points.map((p) => p[1])));
@@ -204,6 +218,10 @@ export function readBuildings({ meta, data: s }) {
       }
       const color = [...s.sColor.subarray(k * 3, k * 3 + 3)];
       const face = surface(s.sKind[k], rings, color[0] + color[1] + color[2] ? color : null);
+      if (face && s.sSurvey?.[k * 9 + 8] && s.sBounds) {
+        face.survey = { uv: s.sSurvey.subarray(k * 9, k * 9 + 9), bounds: s.sBounds.subarray(k * 4, k * 4 + 4) };
+        if (s.sBays?.[k * 3]) face.bays = s.sBays.subarray(k * 3, k * 3 + 3);
+      }
       if (face) faces.push(face);
     }
     for (const face of withoutSpikes(faces)) (face.kind === 4 ? b.soffits : face.kind === 1 || face.kind === 2 ? b.roofs : b.walls).push(face);

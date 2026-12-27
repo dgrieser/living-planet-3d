@@ -96,10 +96,11 @@ export function planFacades(b, look, rnd, footprints, toRoad) {
     if (isShop) bay = Math.max(bay, 2.6);
     if (s === STYLE.garage) bay = wall.width < 4.4 ? wall.width : wall.width < 6.4 ? 6.4 : 2.75;
     const room = wall.width - Math.min(w.margin, wall.width * 0.14) * 2;
-    const bays = clamp(Math.round(room / bay - 0.12), 1, 255);
-    const bw = Math.max(0.5, Math.min(room / bays, bay * 1.3));
+    const measured = !isShop && !tall && s !== STYLE.garage && s !== STYLE.canopy && wall.bays;
+    const bays = measured ? measured[0] : clamp(Math.round(room / bay - 0.12), 1, 255);
+    const bw = measured ? measured[1] : Math.max(0.5, Math.min(room / bays, bay * 1.3));
     const rows = clamp(1 + Math.ceil((wall.top - base - ground) / storey), 1, 40);
-    const grid = { bw, fh: storey, u0: (wall.width - bw * bays) / 2, v0: base, h0: ground, bays, rows, cells: null, openings: [] };
+    const grid = { bw, fh: storey, u0: measured ? measured[2] : (wall.width - bw * bays) / 2, v0: base, h0: ground, bays, rows, cells: null, openings: [] };
     wall.grid = grid;
     if (wall.party || wall.width < 1.25 || s === STYLE.tower) continue;
     const rise = wall.top - wall.bottom;

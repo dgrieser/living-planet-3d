@@ -45,8 +45,8 @@ function crowding(n, x, z, height, radius) {
   return out;
 }
 
-async function chunk({ url, cx, cz }) {
-  const bundle = await loadBundle(url);
+async function chunk({ url, local, cx, cz }) {
+  const bundle = (local && await loadBundle(local).catch(() => null)) || await loadBundle(url);
   if (!bundle) return null;
   const { tx, tz, ty, tHeight, tRadius, tSpecies, tFlags, tTint } = bundle.data;
   const n = tx.length;

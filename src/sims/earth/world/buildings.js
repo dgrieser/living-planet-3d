@@ -11,6 +11,7 @@ import { LAMP_COLOR } from '../sky/lamps.js';
 import { CHUNK, DETAIL_CELL } from './houses/format.js';
 import { createHouseTables } from './houses/tables.js';
 import { createHouseMaterials } from './houses/material.js';
+import { createSurvey } from './houses/survey.js';
 import { advanceFade } from './lod.js';
 
 /** Ranges (m) of the shell and of the two levels of detail; shadow cascades that show these details; pages of the tables. */
@@ -33,7 +34,8 @@ export async function create(ctx) {
   if (!scans) return null;
   const detail = DETAIL[ctx.quality.id] ?? DETAIL.high;
   const tables = createHouseTables(renderer, detail);
-  const materials = createHouseMaterials(ctx, tables);
+  const survey = createSurvey(ctx);
+  const materials = createHouseMaterials(ctx, tables, survey);
   const layers = Object.fromEntries(scans.names.map((name, i) => [name, i]));
 
   // --- workers: the first one also builds the details, so that it can keep the plans of the chunks around
@@ -66,7 +68,9 @@ export async function create(ctx) {
     }
   }
   function request(message, priority, done) {
-    const job = { message: { base: ctx.sources.base, area: ctx.areaId, skip, ...message }, priority, done };
+    const pageOffset = ctx.sources.survey?.buildings?.[message.key];
+    const local = pageOffset == null ? null : `${ctx.sources.survey.base}buildings/${message.key}.bin.gz`;
+    const job = { message: { base: ctx.sources.base, local, pageOffset, area: ctx.areaId, skip, ...message }, priority, done };
     jobs.push(job);
     return job;
   }
@@ -91,12 +95,13 @@ export async function create(ctx) {
   /** names of the buildings that landmarks.js draws */
   let skip = [];
 
-  function geometryOf({ position, coord, normal, tint, index }) {
+  function geometryOf({ position, coord, normal, tint, index, survey: uv }) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
     geometry.setAttribute('coord', new THREE.BufferAttribute(coord, tint ? 2 : 3));
     geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 4, true));
     if (tint) geometry.setAttribute('tint', new THREE.BufferAttribute(tint, 4, true));
+    if (!tint && survey) geometry.setAttribute('surveyUv', new THREE.BufferAttribute(uv ?? new Uint16Array((position.length / 3) * 4), 4, true));
     geometry.setIndex(new THREE.BufferAttribute(index, 1));
     geometry.computeBoundingSphere();
     return geometry;
@@ -324,6 +329,7 @@ export async function create(ctx) {
         skip = ['St.-Andreas-Kirche', 'Wartturm', 'Sønderho Mølle', 'Sønderho Kirke', 'Nordby Kirke', ...(ctx.modules.landmarks.names ?? [])].filter((name) => ctx.modules.landmarks.draws(name));
       }
       const height = Math.max(0, agl);
+      if (survey) stats.atlases = survey.update(eye, height, dt);
       materials.ranges.middle.value = detail.middle;
       materials.ranges.near.value = detail.near;
       let waiting = 0;
@@ -366,7 +372,7 @@ export async function create(ctx) {
       }
       pump();
       updateShops();
-      idle = waiting === 0 && jobs.length === 0;
+      idle = waiting === 0 && jobs.length === 0 && (!survey || survey.idle);
     },
     dispose() {
       disposed = true;
@@ -377,6 +383,7 @@ export async function create(ctx) {
       ctx.lamps.set('shop windows', null);
       materials.dispose();
       tables.dispose();
+      survey?.dispose();
     },
   };
 }
