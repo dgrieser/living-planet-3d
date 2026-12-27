@@ -2,8 +2,10 @@
  * bays and pitches follow the 2025 Skråfoto and the building footprints.
  * Ground-level details after SPAR Fanø and VisitDenmark's shop photos. */
 import { KIND, LAYING } from './kit.js';
+import { STOPPESTEDET, restaurantSigns } from './stoppestedet.js';
 
 export const SHOPS = [
+  STOPPESTEDET,
   { id: 'superbrugsen', x: -339.69, z: -4757.96, rot: -1.234, level: 3.97, range: 6400, build: supermarket },
   { id: 'letkob', x: -1422.8, z: -2499.21, rot: 2.714, level: 4.98, range: 850, build: letkob },
   { id: 'spar', x: -1198.63, z: -4283.81, rot: -0.041, level: 6.58, range: 850, build: spar },
@@ -23,7 +25,7 @@ const setts = { kind: KIND.paving, laying: LAYING.oblong, color: [0.235, 0.22, 0
 export function shopSigns() {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
-  canvas.height = 768;
+  canvas.height = 1024;
   const c = canvas.getContext('2d');
   c.textAlign = 'center';
   c.textBaseline = 'middle';
@@ -79,20 +81,21 @@ export function shopSigns() {
     c.fillStyle = '#1c2625';
     for (const x of [98, 450, 799]) c.fillRect(x, y + 23, 254, 4);
   }
+  restaurantSigns(c);
   return canvas;
 }
 
 function sign(m, slot, x, y, z, width, height) {
-  const u = (slot % 2) / 2, v = Math.floor(slot / 2) / 6;
+  const u = (slot % 2) / 2, v = Math.floor(slot / 2) / 8;
   const a = x - width / 2, b = x + width / 2;
   m.quad([a, y, z], [b, y, z], [b, y + height, z], [a, y + height, z],
-    { kind: KIND.rail, color: [0.48, 0, 0] }, { uv: [[u, v + 1 / 6], [u + 0.5, v + 1 / 6], [u + 0.5, v], [u, v]] });
+    { kind: KIND.rail, color: [0.48, 0, 0] }, { uv: [[u, v + 1 / 8], [u + 0.5, v + 1 / 8], [u + 0.5, v], [u, v]] });
 }
 
 function panes(m, a, b, z, height, count, frame, sill = 0.12) {
   const end = Math.min(0.996, (b - a) / 12);
   m.quad([a, sill, z], [b, sill, z], [b, height, z], [a, height, z],
-    { kind: KIND.sheet, color: [0, 0, 1] }, { uv: [[0.004, 0.994], [end, 0.994], [end, 0.673], [0.004, 0.673]] });
+    { kind: KIND.sheet, color: [0, 0, 1] }, { uv: [[0.004, 0.746], [end, 0.746], [end, 0.505], [0.004, 0.505]] });
   for (let i = 0; i <= count; i++) {
     const x = a + i * (b - a) / count;
     m.box([x - 0.034, sill, z], [x + 0.034, height, z + 0.062], frame);

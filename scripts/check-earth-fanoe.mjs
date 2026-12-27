@@ -14,6 +14,7 @@ import { MOMENTS, PLACES } from '../src/sims/earth/model/moments.js';
 import { attendance, BANK, createColony, MAX_SEALS } from '../src/sims/earth/model/seals.js';
 import { CHUNK, DETAIL_CELL, FINISH, SIGN_ROWS, SIGNS } from '../src/sims/earth/world/houses/format.js';
 import { cottageAt } from '../src/sims/earth/world/houses/cottages.js';
+import { known } from '../src/sims/earth/world/houses/known.js';
 import { houseSign, signColumns, signNames } from '../src/sims/earth/world/houses/names.js';
 
 assert.equal(new Set(MOMENTS.map((m) => m.id)).size, MOMENTS.length, 'distinct moment links');
@@ -128,6 +129,16 @@ for (const end of [0, 1]) {
     assert.ok(Math.abs(a * dx + b * dz) > FERRY.length / 2 + r || Math.abs(a * dz - b * dx) > FERRY.beam / 2 + r);
   }
 }
+
+// The two buildings at Kirkevejen 75 share one model. Neither may
+// receive generic shop lettering or a second set of walls.
+const rindby = readBuildings(await loadBundle('buildings/-2_-3.bin.gz'));
+const restaurant = SHOPS.find((s) => s.id === 'stoppestedet');
+const replaced = rindby.filter((b) => {
+  const x = b.x - 2 * CHUNK, z = b.z - 3 * CHUNK;
+  return Math.hypot(x - restaurant.x, z - restaurant.z) < 30 && known('fanoe', x, z)?.hidden;
+});
+assert.deepEqual(replaced.map((b) => b.use).sort(), [323, 333]);
 
 // Both ends of the green gable trim by Nordby harbour must terminate
 // on the surveyed roof. The uncorrected strip overshoots it by 2.12 m.

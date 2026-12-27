@@ -46,6 +46,8 @@ const KNOWN = {
     [-2506.87, -3718.24, { store: true }], [-1200.82, -4305.9, { store: true }],
     [-1426.04, -2477.55, { store: true }],
     [-372.21, -4754.51, MODEL],
+    // Stoppestedet and the dormered building behind its roof terrace.
+    [-1709.71, -2312.99, MODEL], [-1715.56, -2325.21, MODEL],
     // the square of the ferry: information hut, clock
     [181, -5566, HUT], [198, -5577, MODEL],
     [177, -5618.1, SHED], [164.6, -5621.6, SHED], [175.8, -5612.4, SHED], [163.2, -5615.8, SHED], [174.4, -5606.7, SHED], [162, -5610.1, SHED],

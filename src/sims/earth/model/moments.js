@@ -32,6 +32,7 @@ export const PLACES = Object.freeze({
     { id: 'kikkebjerg', lat: 55.4511262, lon: 8.3941267, agl: 2, heading: 352, pitch: -4 },
     { id: 'nyform', lat: 55.433614, lon: 8.3653331, agl: 1.7, heading: 136, pitch: 2 },
     { id: 'skovlegeplads', lat: 55.38100985, lon: 8.4252883, agl: 1.7, heading: 199, pitch: -5 },
+    { id: 'stoppestedet', lat: 55.42054572, lon: 8.37795358, agl: 1.7, heading: 8, pitch: -1 },
     { id: 'letkob', lat: 55.42257383, lon: 8.3824873, agl: 1.7, heading: 156, pitch: 2 },
     { id: 'spar', lat: 55.43829866, lon: 8.38612005, agl: 1.7, heading: 352, pitch: 1 },
     { id: 'superbrugsen', lat: 55.4426923, lon: 8.3999121, agl: 1.7, heading: 286, pitch: 4 },

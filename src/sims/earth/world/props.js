@@ -16,6 +16,7 @@ import { BURN, createGlow } from './props/lights.js';
 import { createWires } from './props/wires.js';
 import { createTurbines } from './props/turbines.js';
 import { CLOTH, createFlags } from './props/flags.js';
+import { terraceFlags } from './landmarks/stoppestedet.js';
 import { quayWalkAt } from './landmarks/quay.js';
 import { quayAt } from './landmarks/ferryquay.js';
 
@@ -67,7 +68,7 @@ export async function create(ctx) {
   const lamps = [];
   const glows = [];
   const turbines = [];
-  const poles = [];
+  const poles = danish ? terraceFlags(CLOTH.dannebrog) : [];
   for (let i = 0; i < meta.count; i++) {
     const kind = kindName(i);
     const [x, z] = [data.x[i], data.z[i]];
