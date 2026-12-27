@@ -228,14 +228,15 @@ export function createPost(ctx) {
   // --- things drawn over the antialiased picture ------------------------------------------------------------------------
   const overlays = [];
   let overlayTarget = null;
+  let cabin = null;
   const under = texture(composite.texture);
   const copyPass = createPass('overlay ground', vec4(under.sample(screenUV).rgb, 1));
   /** The antialiased picture with the overlays that are active, or the picture itself. */
   function renderOverlays(resolved, camera) {
-    let active = false;
+    let active = !!cabin;
     for (const o of overlays) if (o.active()) active = true;
     if (!active) return resolved;
-    overlayTarget ??= createTarget('overlay', width, height);
+    overlayTarget ??= createTarget('overlay', width, height, { depthBuffer: !!cabin });
     overlayTarget.setSize(width, height);
     under.value = resolved;
     copyPass.render(renderer, overlayTarget);
@@ -244,6 +245,7 @@ export function createPost(ctx) {
     renderer.autoClear = false;
     renderer.setRenderTarget(overlayTarget);
     for (const o of overlays) if (o.active()) renderer.render(o.scene, camera);
+    cabin?.render(renderer, camera, under);
     renderer.setRenderTarget(previous);
     renderer.autoClear = autoClear;
     return overlayTarget.texture;
@@ -340,6 +342,11 @@ export function createPost(ctx) {
      * @param {{ scene: THREE.Scene, active: () => boolean }} overlay
      */
     addOverlay(overlay) { overlays.push(overlay); },
+    setCabin(next) {
+      cabin = next;
+      overlayTarget?.dispose();
+      overlayTarget = null;
+    },
     setSize(w, h) {
       if (w === width && h === height) return;
       width = w;

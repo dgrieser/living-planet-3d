@@ -1,3 +1,4 @@
+import { cottageAt } from './cottages.js';
 import { photographed } from './captains.js';
 import { FACE_FLAG } from './format.js';
 import { STYLE } from './parse.js';
@@ -58,6 +59,11 @@ const KNOWN = {
 /** @returns the entry of the building whose middle is at (x, z), if it is one of them */
 export function known(area, x, z) {
   const own = KNOWN[area]?.find(([kx, kz]) => Math.abs(kx - x) < 2.5 && Math.abs(kz - z) < 2.5)?.[2];
-  const captain = !own && area === 'fanoe' && photographed(x, z);
-  return own ?? (captain ? { style: STYLE.skipper, captain } : null);
+  if (own || area !== 'fanoe') return own ?? null;
+  const captain = photographed(x, z);
+  if (captain) return { style: STYLE.skipper, captain };
+  const cottage = cottageAt(x, z);
+  if (!cottage?.paint) return null;
+  const { paint, frame = 0, board, roof, sheets } = cottage;
+  return { layer: 'wood_planks', tint: paint, window: { frame }, board: board ?? (frame ? paint : [228, 225, 215]), roof, sheets };
 }

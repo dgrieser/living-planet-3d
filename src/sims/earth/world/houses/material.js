@@ -33,9 +33,12 @@ const is = (type, id) => abs(type.sub(id)).lessThan(0.5);
 /** Shop and house lettering, white on transparent. */
 function signTexture(areaId) {
   const canvas = document.createElement('canvas');
-  const width = canvas.width = signColumns(areaId) * 512;
-  const height = canvas.height = SIGN_ROWS * 64;
+  // Keep the entire Fanø atlas within 4096 px and under 3 MiB on the GPU.
+  const scale = areaId === 'fanoe' ? 0.5 : 1;
+  const width = canvas.width = signColumns(areaId) * 512 * scale;
+  const height = canvas.height = SIGN_ROWS * 64 * scale;
   const g = canvas.getContext('2d', { willReadFrequently: true });
+  g.scale(scale, scale);
   g.fillStyle = '#fff';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
@@ -741,6 +744,11 @@ export function createHouseMaterials(ctx, tables, survey) {
       signs.dispose();
       for (const material of [this.shell, this.middle, this.near, this.shadow]) material.dispose();
     },
-    shadow: Object.assign(new THREE.MeshBasicNodeMaterial(), { name: 'house detail shadows', shadowSide: THREE.DoubleSide }),
+    shadow: Object.assign(new THREE.MeshBasicNodeMaterial(), {
+      name: 'house detail shadows', shadowSide: THREE.DoubleSide,
+      // Lettering is painted on the wall. Its transparent carrier must
+      // not cast a rectangular shadow over the name.
+      maskShadowNode: abs(attribute('tint', 'vec4').w.mul(255).sub(FINISH.text)).greaterThan(0.5),
+    }),
   };
 }

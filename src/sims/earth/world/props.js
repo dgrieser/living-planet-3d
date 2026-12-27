@@ -177,6 +177,35 @@ export async function create(ctx) {
   };
   for (const i of [...small, ...wide]) file(data.x[i], data.z[i], 'points', i);
   for (const p of pieces) file((p.ax + p.bx) / 2, (p.az + p.bz) / 2, 'pieces', p);
+  // Probe only the subcells within half a line piece of the bumper.
+  const posts = new Set(['street_lamp', 'traffic_sign', 'traffic_light', 'bollard', 'flagpole', 'post_box', 'bench', 'bus_shelter']);
+  function obstacleAt(x, z, radius) {
+    const reach = radius + PIECE.other / 2;
+    for (let iz = Math.floor((z - reach) / SMALL); iz <= (z + reach) / SMALL; iz++) {
+      for (let ix = Math.floor((x - reach) / SMALL); ix <= (x + reach) / SMALL; ix++) {
+        const cx = Math.floor(ix / PER);
+        const cz = Math.floor(iz / PER);
+        const cell = cells.get(`${cx},${cz}`);
+        if (!cell) continue;
+        const sub = ix - cx * PER + PER * (iz - cz * PER);
+        for (const i of cell.points[sub] ?? []) {
+          if ((x - data.x[i]) ** 2 + (z - data.z[i]) ** 2 < (radius + 0.1) ** 2 && posts.has(kindName(i))) return 'metal';
+        }
+        for (const p of cell.pieces[sub] ?? []) {
+          if (p.kind === 'hedge' || p.kind === 'dike_edge') continue;
+          const dx = p.bx - p.ax;
+          const dz = p.bz - p.az;
+          const t = Math.max(0, Math.min(1, ((x - p.ax) * dx + (z - p.az) * dz) / (dx * dx + dz * dz || 1)));
+          if ((x - p.ax - dx * t) ** 2 + (z - p.az - dz * t) ** 2 < radius ** 2) {
+            if (p.kind.startsWith('wall')) return 'wall';
+            return p.kind === 'fence_wood' ? 'bump' : 'metal';
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   const wideCells = new Map();
   for (const i of wide) {
     const key = `${Math.floor(data.x[i] / WIDE)},${Math.floor(data.z[i] / WIDE)}`;
@@ -375,7 +404,7 @@ export async function create(ctx) {
   }
 
   return {
-    stats, material: look.material, lamps,
+    stats, material: look.material, lamps, obstacleAt,
     get idle() { return !waiting; },
     update(tick) {
       const { eye, anchor, agl } = tick;

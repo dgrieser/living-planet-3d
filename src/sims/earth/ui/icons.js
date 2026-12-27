@@ -2,6 +2,15 @@
 import { createIcon } from '../../../lib/ui.js';
 
 const PATHS = {
+  drive: '<path d="M4 10l2-6h12l2 6 2 2v7h-3v-2H5v2H2v-7l2-2h16M6 13h2m8 0h2"/>',
+  ahead: '<path d="M4 21l4-18m8 0 4 18M12 5v3m0 4v6"/>',
+  left: '<path d="M15 5l-7 7 7 7"/>',
+  right: '<path d="M9 5l7 7-7 7"/>',
+  gas: '<path d="M5 15l7-7 7 7"/>',
+  brake: '<path d="M5 9l7 7 7-7"/>',
+  jump: '<path d="M12 17V3m-6 6 6-6 6 6M5 21h14"/>',
+  sound: '<path d="M3 9h4l5-4v14l-5-4H3zM16 8q4 4 0 8m3-11q7 7 0 14"/>',
+  mute: '<path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m-6 0 6-6"/>',
   walk: '<circle cx="13" cy="4.2" r="1.7"/><path d="m8.2 21 2.6-6.2L13.6 17l1 4"/><path d="M10.8 14.8 12 8.6l-3.6 1.8-.9 3.2"/><path d="m12 8.6 2.4 3 3 .8"/>',
   fly: '<path d="M3 14.5c3.2-4.6 6.4-5 9 0 2.6-5 5.8-4.6 9 0"/><path d="M12 14.5v1.5"/>',
   needle: '<path d="M12 2.6 15.6 12H8.4Z" fill="#ff7a68" stroke="none"/><path d="M12 21.4 15.6 12H8.4Z" fill="currentColor" fill-opacity="0.75" stroke="none"/>',

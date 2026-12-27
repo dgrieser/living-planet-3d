@@ -1018,7 +1018,30 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
   backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: background 160ms ease, border-color 160ms ease;
 }
 @media (hover: hover) { .lp-earth-tools__btn:hover { background: rgba(8, 12, 24, 0.6); border-color: rgba(255, 255, 255, 0.45); } }
+.lp-earth-tools__btn[hidden] { display: none; }
 .lp-earth-tools__btn .lp-icon { width: 20px; height: 20px; }
+
+.lp-earth-pedals {
+  display: none; position: absolute; z-index: 4; left: calc(12px + var(--sal)); right: calc(12px + var(--covered-right));
+  bottom: calc(12px + var(--covered-bottom)); gap: 8px; pointer-events: none;
+}
+.lp-earth-pedals__speed { display: none; }
+@media (orientation: portrait) and (min-width: 316px) {
+  .lp-earth-pedals__speed {
+    display: block; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    white-space: nowrap; color: white; font-size: 13px; font-variant-numeric: tabular-nums;
+    padding: 5px 8px; background: rgba(8, 12, 24, 0.65); border-radius: 12px;
+  }
+}
+.lp-earth-pedals button { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.lp-earth-pedals button:active { background: rgba(68, 153, 232, 0.6); }
+.lp-earth-pedals button:nth-child(3) { margin-left: auto; }
+@media (any-pointer: coarse) {
+  .lp-earth-pedals:not([hidden]) { display: flex; }
+  .lp-earth-pedals:not([hidden]) ~ .lp-earth-tools { bottom: calc(82px + var(--covered-bottom)); }
+  .lp-earth-pedals .lp-earth-tools__btn { width: clamp(44px, 14vw, 64px); height: 58px; border-radius: 18px; }
+  .lp-sim:has(> .lp-panel.is-full) .lp-earth-pedals { visibility: hidden; }
+}
 
 /* thumb stick for walking on touch screens */
 .lp-earth-stick {

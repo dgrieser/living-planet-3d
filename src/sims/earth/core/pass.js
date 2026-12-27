@@ -24,9 +24,9 @@ export function createPass(name, fragmentNode) {
   };
 }
 
-/** A colour target without depth. */
-export function createTarget(name, width, height, { type = THREE.HalfFloatType, filter = THREE.LinearFilter, format = THREE.RGBAFormat, wrapS = THREE.ClampToEdgeWrapping } = {}) {
-  const target = new THREE.RenderTarget(width, height, { type, format, depthBuffer: false, magFilter: filter, minFilter: filter, wrapS, generateMipmaps: false });
+/** A colour target, optionally with depth for 3D overlays. */
+export function createTarget(name, width, height, { depthBuffer = false, type = THREE.HalfFloatType, filter = THREE.LinearFilter, format = THREE.RGBAFormat, wrapS = THREE.ClampToEdgeWrapping } = {}) {
+  const target = new THREE.RenderTarget(width, height, { type, format, depthBuffer, magFilter: filter, minFilter: filter, wrapS, generateMipmaps: false });
   target.texture.name = name;
   return target;
 }

@@ -49,7 +49,7 @@ export function createCaption(container) {
 }
 
 /** Compass, zoom (pointer devices without a wheel, switch access) and walking. */
-export function createTools(container, { onNorth, onZoom, onWalk }) {
+export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPedal, onAhead, onJump, sounds, onSound }) {
   const root = el('div', 'lp-earth-tools', { role: 'group' });
   bindAttr(root, { 'aria-label': `${KEYS}.tools.label` });
   const button = (icon, key, onClick, className = '') => {
@@ -64,6 +64,36 @@ export function createTools(container, { onNorth, onZoom, onWalk }) {
   button('plus', 'closer', () => onZoom(-0.8), 'lp-earth-tools__btn--zoom');
   button('minus', 'away', () => onZoom(0.8), 'lp-earth-tools__btn--zoom');
   const walk = button('walk', 'walk', onWalk);
+  const drive = button('drive', 'drive', onDrive);
+  const ahead = button('ahead', 'ahead', onAhead);
+  const pad = el('div', 'lp-earth-pedals', { hidden: true });
+  for (const [icon, key] of [['left', 'KeyA'], ['right', 'KeyD'], ['brake', 'KeyS'], ['gas', 'KeyW']]) {
+    const b = button(icon, icon, () => {});
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      b.setPointerCapture(e.pointerId);
+      onPedal(key, true);
+    });
+    const up = () => onPedal(key, false);
+    for (const evt of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(evt, up);
+    pad.append(b);
+  }
+  const speed = el('span', 'lp-earth-pedals__speed');
+  pad.append(speed);
+  container.append(pad);
+  const jump = button('jump', 'jump', onJump);
+  const sound = button('sound', 'sound', () => {
+    sounds = !sounds;
+    onSound(sounds);
+    updateSound();
+  });
+  function updateSound() {
+    sound.replaceChildren(earthIcon(sounds ? 'sound' : 'mute'));
+    sound.setAttribute('aria-pressed', String(sounds));
+  }
+  updateSound();
+  jump.hidden = sound.hidden = ahead.hidden = true;
+  let walking = false;
   container.append(root);
   let shown = null;
   return {
@@ -73,17 +103,35 @@ export function createTools(container, { onNorth, onZoom, onWalk }) {
       shown = v;
       compass.firstElementChild.style.transform = `rotate(${-v}deg)`;
     },
+    driving(car) {
+      // The centre instrument cluster is beyond the edge on tall phones.
+      const speedText = Math.round(Math.abs(car.speed) * 3.6) + ' km/h';
+      if (speed.textContent !== speedText) speed.textContent = speedText;
+    },
+    swimming(inWater) {
+      if (jump.hidden !== (!walking || inWater)) jump.hidden = !walking || inWater;
+    },
     mode(mode) {
+      walking = mode === 'walk';
+      const driving = mode === 'drive';
+      pad.hidden = ahead.hidden = !driving;
+      compass.hidden = driving;
+      for (const zoom of root.querySelectorAll('.lp-earth-tools__btn--zoom')) zoom.hidden = walking || driving;
+      sound.hidden = !walking && !driving;
+      jump.hidden = !walking;
+      const car = driving ? 'fly' : 'drive';
+      drive.replaceChildren(earthIcon(car));
+      bindAttr(drive, { 'aria-label': `${KEYS}.tools.${car}`, title: `${KEYS}.tools.${car}` });
       const key = mode === 'walk' ? 'fly' : 'walk';
       walk.replaceChildren(earthIcon(key));
       bindAttr(walk, { 'aria-label': `${KEYS}.tools.${key}`, title: `${KEYS}.tools.${key}` });
     },
-    dispose: () => root.remove(),
+    dispose() { root.remove(); pad.remove(); },
   };
 }
 
 /** A transparent thumb stick for walking on touch screens. Writes x (right) and y (ahead), −1 … 1, into `output()`. */
-export function createStick(container, output) {
+export function createStick(container, output, unlock) {
   const root = el('div', 'lp-earth-stick', { hidden: true });
   bindAttr(root, { 'aria-label': `${KEYS}.tools.stick` });
   const knob = el('span', 'lp-earth-stick__knob');
@@ -107,6 +155,7 @@ export function createStick(container, output) {
   };
   const onDown = (e) => {
     if (pointer !== null) return;
+    unlock();
     pointer = e.pointerId;
     root.setPointerCapture(pointer);
     root.classList.add('is-held');
@@ -115,6 +164,7 @@ export function createStick(container, output) {
   };
   const onUp = (e) => {
     if (e.pointerId !== pointer) return;
+    unlock();
     pointer = null;
     root.classList.remove('is-held');
     set(0, 0);

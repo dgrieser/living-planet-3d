@@ -59,6 +59,39 @@ export async function createInland(ctx, { waves, foam, optics }) {
   const attributes = { position: new THREE.BufferAttribute(positions, 3), water: new THREE.BufferAttribute(packed, 4, true) };
   const cells = split(positions, index, wKind);
 
+  // The mesh is cut into cells. Usually the next step stays in the same
+  // triangle, so test it first and only scan nearby cells at an edge.
+  let previous = null;
+  let triangle = 0;
+  function sample(list, t, x, z) {
+    const a = list[t], b = list[t + 1], c = list[t + 2];
+    const bx = px[b] - px[a], bz = pz[b] - pz[a];
+    const cx = px[c] - px[a], cz = pz[c] - pz[a];
+    const det = bx * cz - bz * cx;
+    if (Math.abs(det) < 1e-8) return null;
+    const u = ((x - px[a]) * cz - (z - pz[a]) * cx) / det;
+    const v = ((z - pz[a]) * bx - (x - px[a]) * bz) / det;
+    if (u < 0 || v < 0 || u + v > 1) return null;
+    previous = list;
+    triangle = t;
+    const y = py[a] * (1 - u - v) + py[b] * u + py[c] * v;
+    const depth = wDepth[a] * (1 - u - v) + wDepth[b] * u + wDepth[c] * v;
+    return { level: ctx.frame.toLonLat(x, y, z).h, depth: depth * 0.1 };
+  }
+  function at(x, z) {
+    const cached = previous && sample(previous, triangle, x, z);
+    if (cached) return cached;
+    for (const cell of cells) {
+      const { center, radius } = cell.sphere;
+      if ((x - center.x) ** 2 + (z - center.z) ** 2 > radius ** 2) continue;
+      for (let t = 0; t < cell.index.length; t += 3) {
+        const hit = sample(cell.index, t, x, z);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  }
+
   const traits = uniformArray(KINDS.map((k) => new THREE.Vector4(k.wind, k.ice, 0, 0)), 'vec4');
   const bodies = uniformArray(KINDS.map((k) => new THREE.Vector3(...k.body)), 'vec3');
   const extinctions = uniformArray(KINDS.map((k) => new THREE.Vector3(...k.extinction)), 'vec3');
@@ -155,7 +188,7 @@ export async function createInland(ctx, { waves, foam, optics }) {
   }
   ctx.world.add(group);
   return {
-    group, meta: bundle.meta,
+    group, at, meta: bundle.meta,
     update({ eye }) {
       for (const mesh of group.children) {
         const { center, radius } = mesh.geometry.boundingSphere;

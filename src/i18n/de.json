@@ -1381,8 +1381,16 @@
         "away": "Weiter weg",
         "walk": "Landen und zu Fuß gehen",
         "fly": "Abheben",
-        "stick": "Gehen: in die gewünschte Richtung schieben",
-        "canvas": "Landschaft. Bewegen mit den Pfeiltasten oder W, A, S, D, steigen und sinken mit E und Q, zoomen mit Plus und Minus, schneller mit gedrückter Umschalttaste."
+        "drive": "Scénic fahren · WASD oder Pfeile, Leertaste bremst, Ziehen zum Umsehen",
+        "ahead": "Nach vorn schauen (R)",
+        "left": "Nach links lenken",
+        "right": "Nach rechts lenken",
+        "brake": "Bremsen, halten zum Rückwärtsfahren",
+        "gas": "Gas geben",
+        "jump": "Springen (Leertaste)",
+        "sound": "Bewegungsgeräusche",
+        "stick": "Zum Gehen oder Schwimmen schieben. Am Rand wirst du schneller.",
+        "canvas": "Landschaft. Bewegen mit den Pfeiltasten oder W, A, S, D, steigen und sinken mit E und Q, zoomen mit Plus und Minus, rennen mit gedrückter Umschalttaste, springen mit der Leertaste. Im tiefen Wasser schwimmst du automatisch."
       },
       "readout": {
         "localTime": "Ortszeit",
@@ -1434,6 +1442,7 @@
         "body": [
           "Lübbecke liegt dort, wo die letzten Hügel enden und die Norddeutsche Tiefebene beginnt. Fanø liegt dort, wo das Land ganz aufhört und zweimal am Tag für ein paar Stunden das Meer übernimmt. Knapp 350 Kilometer trennen die beiden, und beide sind Orte, die man auswendig kennen kann. Darum sind sie hier: nicht weil sie berühmt wären, sondern weil sich jede Gasse, jede Hecke und jede Düne von der nächsten unterscheidet.",
           "Einen Ort macht nicht nur seine Gestalt aus, sondern auch sein Augenblick. Die Sonne steht nie lange an derselben Stelle, die Buchen werden innerhalb einer Woche grün, eine kalte Nacht füllt das Tal mit Nebel, und ein Sturm verschiebt den Strand. Deshalb kannst du hier nicht nur umhergehen, sondern auch an der Uhr drehen: zu einem Morgen im Mai, zur Sturmflut im Dezember 2013 oder einfach zu jetzt.",
+          "Zu Fuß gehst du mit WASD, rennst mit gedrückter Umschalttaste und springst mit der Leertaste. Im tiefen Wasser schwimmst du automatisch. Im Auto lenkst du mit A und D, gibst mit W Gas und bremst mit S. Halte S zum Rückwärtsfahren. Die Leertaste bremst ohne Rückwärtsgang. Ziehe zum Umsehen. Mit R oder Doppeltippen schaust du wieder nach vorne.",
           "Lass die Zeit mit zehn Minuten pro Sekunde laufen und sieh zu, wie die Schatten über den Marktplatz wandern oder wie die Flut in die Priele vor Sønderho steigt. Das Schönste hier ist langsam."
         ]
       },
@@ -1442,8 +1451,8 @@
         "body": [
           "Gemessen. Das Gelände stammt aus Laserscans der deutschen und dänischen Vermessungsämter, mit mindestens einem Höhenwert pro Meter. Umrisse, Höhen und Dachformen der Häuser kommen aus amtlichen Registern und 3D-Stadtmodellen. Die Bäume um Lübbecke stehen dort, wo der Laser eine Krone gefunden hat, und sind so hoch, wie er sie gemessen hat. Der Wasserstand vor Fanø ist für jeden vergangenen Augenblick seit 2001 der Messwert des Pegels in Esbjerg, Sturmfluten eingeschlossen.",
           "Berechnet. Der Stand von Sonne und Mond folgt aus der Himmelsmechanik und stimmt auf einen Bruchteil ihres eigenen Durchmessers. Seine Farbe bekommt der Himmel durch die Streuung des Lichts an Luft, Dunst und Ozon. Das Wetter stammt aus Wettermodellen: stündliche Werte für einen Ort, zurück bis 1940 und rund zwei Wochen voraus. Jenseits davon siehst du Wetter, das für das Datum typisch ist, aber nie stattgefunden hat. Künftige Tiden sind vorhergesagt, und Laub, Gras und Felder folgen einem Kalender, den die Wärme des Jahres ein wenig verschiebt.",
-          "Erfunden. Niemand hat jede Fassade fotografiert. Putz, Fenster und Türen sind deshalb ausgedacht, passend zu Alter und Art des Hauses. Das gilt auch für Äste und Blätter, für Grashalme und für die Form der einzelnen Wolke oder Welle: Die Menge stimmt, das einzelne Exemplar ist Fantasie. Welche Fenster nachts leuchten, ist Zufall.",
-          "Weggelassen. Es gibt keine Menschen, Autos oder Tiere und keine Innenräume. Die Luftbilder entstanden an wenigen Tagen in verschiedenen Jahren, neue Häuser können also fehlen und gefällte Bäume noch stehen. Das ganze Wattenmeer hebt und senkt sich hier auf einmal, obwohl die echte Tide das innere Watt erst später erreicht. Verlass dich bei einer Wattwanderung oder auf dem Wasser nicht auf diese Wasserstände."
+          "Modelliert. Farben und Namen einiger Ferienhäuser auf Fanø stammen aus Danibos Fotos und Angeboten. Die Position der Schilder und viele Fenster und Türen sind geschätzt. Das gilt auch für Äste und Blätter, für Grashalme und für die Form der einzelnen Wolke oder Welle: Die Menge stimmt, das einzelne Exemplar ist Fantasie. Welche Fenster nachts leuchten, ist Zufall.",
+          "Die Seehunde folgen einem Modell für Jahreszeit und Gezeiten. Cockpit, Motor, Bodenhaftung und Zusammenstöße im Scénic sind vereinfacht. Es gibt keinen fließenden Straßenverkehr. Die Luftbilder entstanden an wenigen Tagen in verschiedenen Jahren, neue Häuser können also fehlen und gefällte Bäume noch stehen. Das ganze Wattenmeer hebt und senkt sich hier auf einmal, obwohl die echte Tide das innere Watt erst später erreicht. Verlass dich bei einer Wattwanderung oder auf dem Wasser nicht auf diese Wasserstände."
         ]
       },
       "sources": {

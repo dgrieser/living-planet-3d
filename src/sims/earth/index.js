@@ -7,6 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { bindAttr } from '../../lib/i18n.js';
 import { el, createMessage, createButton } from '../../lib/ui.js';
+import { createFoley } from './core/foley.js';
 import { createViewPrefs } from '../../lib/prefs.js';
 import { isWebGLAvailable } from '../../lib/webgl.js';
 import { createSession } from './core/session.js';
@@ -49,7 +50,7 @@ const DEFAULTS = Object.freeze({
   water: 'tide', waterLevel: 0, exposure: 0, mode: 'fly',
 });
 /** Remembered per visitor, see ../../lib/prefs.js. `time`: −1 not chosen yet, 0 live, else the instant (ms). */
-const VIEW_DEFAULTS = Object.freeze({ area: 'luebbecke', quality: 'auto', time: -1, fov: 55, labels: true, clouds: true, trees: true });
+const VIEW_DEFAULTS = Object.freeze({ area: 'luebbecke', quality: 'auto', time: -1, fov: 55, sounds: true, labels: true, clouds: true, trees: true });
 
 /** Between the areas, high enough to see both: here one engine hands over to the other. */
 const HALFWAY = Object.freeze({ lat: 53.85, lon: 8.51, agl: 330000, heading: 0, pitch: -90 });
@@ -109,11 +110,29 @@ export default function mount(container, meta) {
   labels.visible = state.labels;
   const attribution = createAttribution(container);
   const caption = createCaption(container);
-  const stick = createStick(container, () => session?.controls.stick);
+  const sound = createFoley(state.sounds);
+  const stick = createStick(container, () => session?.controls.stick, sound.unlock);
   const tools = createTools(container, {
     onNorth: () => session?.controls.flyTo({ ...session.controls.pose, heading: 0, duration: 0.9 }),
     onZoom: (step) => session?.controls.zoomBy(step),
     onWalk: () => toggleWalk(),
+    onDrive() {
+      session?.engine.renderer.domElement.focus({ preventScroll: true });
+      session?.controls.setMode(state.mode === 'drive' ? 'fly' : 'drive');
+    },
+    onPedal(key, down) {
+      if (down) session?.controls.pedals.add(key);
+      else session?.controls.pedals.delete(key);
+    },
+    onAhead: () => session?.controls.recenter(),
+    onJump: () => session?.controls.jump(),
+    sounds: state.sounds,
+    onSound(on) {
+      state.sounds = on;
+      prefs.set('sounds', on);
+      sound.setEnabled(on);
+      if (state.mode === 'drive') sound.driving(on);
+    },
   });
   const veil = el('div', 'lp-earth-veil', { 'aria-hidden': 'true' });
   container.append(veil);
@@ -166,6 +185,8 @@ export default function mount(container, meta) {
     const { engine, controls } = session;
     labels.update(engine, viewport.clientWidth, viewport.clientHeight);
     tools.heading(controls.pose.heading);
+    tools.swimming(controls.swimming);
+    if (controls.car) tools.driving(controls.car);
     sinceUpdate += tick.dt;
     if (sinceUpdate < 0.25) return;
     restingFor = controls.flying || busy ? 0 : restingFor + sinceUpdate;
@@ -247,7 +268,7 @@ export default function mount(container, meta) {
         tier = tierOf(state.quality);
         next = await createSession({
           container: viewport, area, quality: state.quality, forceWebGL: query.get('renderer') === 'webgl', parts, clock, state,
-          controls: { reducedMotion: () => motion.matches, onMode, onInput },
+          controls: { sound, reducedMotion: () => motion.matches, onMode, onInput },
           cancelled: () => disposed || mine !== visit,
           onProgress: (share, stage) => curtain.progress(share, stage),
           onBefore, onFrame, onError: onStopped,
@@ -533,6 +554,8 @@ export default function mount(container, meta) {
     for (const name of ['clouds', 'trees']) session?.modules[name]?.setVisible?.(state[name]);
   }
   function toggleWalk() {
+    if (state.mode !== 'walk') sound.unlock();
+    session?.engine.renderer.domElement.focus({ preventScroll: true });
     session?.controls.setMode(state.mode === 'walk' ? 'fly' : 'walk');
   }
   async function share() {
@@ -658,7 +681,7 @@ export default function mount(container, meta) {
     delete window.__lpEarth;
     session?.dispose();
     session = null;
-    for (const part of [panel, labels, attribution, caption, stick, tools, curtain]) part.dispose();
+    for (const part of [sound, panel, labels, attribution, caption, stick, tools, curtain]) part.dispose();
     veil.remove();
     viewport.remove();
     container.classList.remove('lp-earth');

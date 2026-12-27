@@ -1381,8 +1381,16 @@
         "away": "Further away",
         "walk": "Go down and walk",
         "fly": "Take off",
-        "stick": "Walk: push in the direction you want to go",
-        "canvas": "Landscape. Move with the arrow keys or W, A, S, D, climb and sink with E and Q, zoom with plus and minus, hold Shift to run."
+        "drive": "Drive a Scénic · WASD or arrows, Space to brake, drag to look",
+        "ahead": "Look ahead (R)",
+        "left": "Steer left",
+        "right": "Steer right",
+        "brake": "Brake, hold to reverse",
+        "gas": "Accelerate",
+        "jump": "Jump (Space)",
+        "sound": "Movement sounds",
+        "stick": "Push to walk or swim. Push to the edge to speed up.",
+        "canvas": "Landscape. Move with the arrow keys or W, A, S, D, climb and sink with E and Q, zoom with plus and minus, hold Shift to run and press Space to jump. Swim automatically in deep water."
       },
       "readout": {
         "localTime": "Local time",
@@ -1434,6 +1442,7 @@
         "body": [
           "Lübbecke lies where the last hills end and the North German Plain begins; Fanø lies where the land ends altogether and the sea takes over for a few hours, twice a day. Nearly 350 kilometres separate them, and both are places one can know by heart. That is why they were chosen: not because they are famous, but because every lane, every hedge and every dune can be told apart.",
           "What makes a place is not only its shape, but its moments. The Sun never stands in the same spot for long, the beeches turn green within a week, a cold night fills the valley with fog, and a storm moves the beach. So you can not only walk around here, but also turn the clock: to a morning in May, to the storm surge of December 2013, or simply to now.",
+          "On foot, use WASD, hold Shift to run and press Space to jump. Deep water switches to swimming. In the car, steer with A and D, accelerate with W and hold S to brake and reverse. Space brakes without reversing. Drag to look around and press R or double-tap to face forward.",
           "Leave time running at ten minutes per second and watch the shadows wander across the market square, or the tide run into the channels off Sønderho. The best things here are slow."
         ]
       },
@@ -1442,8 +1451,8 @@
         "body": [
           "Measured. The terrain comes from laser scans of the German and Danish surveying authorities, a height for at least every metre. Outlines, heights and roof shapes of the houses come from official registers and 3D city models, and the trees around Lübbecke stand where the laser found a crown, at the height it measured. The water level at Fanø is the reading of the gauge in Esbjerg for every past moment since 2001, storm surges included.",
           "Calculated. The positions of the Sun and the Moon follow from celestial mechanics and are exact to a fraction of their own width; the sky gets its colour from the scattering of light in air, haze and ozone. The weather comes from weather models: hourly values for one place, back to 1940 and about two weeks ahead. Beyond that you see weather that is typical for the date but never happened. Future tides are predicted, and the leaves, the grass and the crops follow a calendar that the warmth of the year shifts a little.",
-          "Invented. Nobody has photographed every façade, so plaster, windows and doors are made up to suit the age and type of the house. The same goes for branches and leaves, for blades of grass, and for the shape of a single cloud or wave: the amount is right, the individual is imagined. Which windows are lit at night is chance.",
-          "Left out. There are no people, cars or animals, and no interiors. The aerial photos were taken on a few days in different years, so new houses may be missing and felled trees may still stand. The whole Wadden Sea rises and falls at once here, although the real tide reaches the inner flats later. Do not use the water levels for a walk on the flats, or for navigation."
+          "Modelled. Some cottage colours and names on Fanø come from Danibo listings and photos. Sign positions and many doors and windows are estimates. The same goes for branches and leaves, for blades of grass, and for the shape of a single cloud or wave: the amount is right, the individual is imagined. Which windows are lit at night is chance.",
+          "The seals follow a seasonal and tidal model. The Scénic cockpit, engine, grip and collisions are approximations. There is no moving road traffic. The aerial photos were taken on a few days in different years, so new houses may be missing and felled trees may still stand. The whole Wadden Sea rises and falls at once here, although the real tide reaches the inner flats later. Do not use the water levels for a walk on the flats, or for navigation."
         ]
       },
       "sources": {

@@ -5,21 +5,21 @@
  *  - wheel, pinch: towards the point under the pointer; the view tilts up by itself on the way down
  *  - right button, Ctrl + drag, two fingers up or down: tilt and turn around the middle of the picture; twist to turn
  *  - double click or tap: fly there, near the ground land on it and walk
- *  - keys: W A S D or arrows to move, Q / E down and up, + / − zoom, Shift to run or (with arrows) to turn and tilt
+ *  - keys: W A S D or arrows to move, Q / E down and up, + / − zoom, Space to jump on foot, Shift to run or (with arrows) to turn and tilt
  *
  * The pose is geodetic (degrees, metres, heading and pitch against the plumb line of the place), written to `ctx.view` in the
  * area frame in double precision. Nothing goes below the ground, and at eye level the camera follows it.
  */
 import * as THREE from 'three/webgpu';
+import { createStride, EYE_HEIGHT, surfaceOf } from '../model/stride.js';
+import { createDrive } from '../drive/drive.js';
 import { DEG } from '../model/geodesy.js';
 import { createFlight, naturalPitch, offsetPlace, course, turn } from './flight.js';
 
-export const EYE_HEIGHT = 1.7;
+export { EYE_HEIGHT };
 const LOWEST = 1.5; // m above the ground
 const HIGHEST = 2e7; // m
 const RADIUS = 6371000;
-const WALK_SPEED = 2.4; // m/s – a brisk walk
-const RUN_SPEED = 9;
 const PITCH_LIMIT = 86 * DEG;
 const CLICK_SLOP = 6; // px
 const DOUBLE_MS = 320;
@@ -31,11 +31,17 @@ const ease = (dt, seconds) => 1 - Math.exp(-dt / seconds);
 
 /**
  * @param {object} ctx the engine
- * @param {{ reducedMotion?: () => boolean, onMode?: (mode: 'fly'|'walk') => void, onInput?: () => void }} opts
+ * @param {{ reducedMotion?: () => boolean, onMode?: (mode: 'fly'|'walk'|'drive') => void, onInput?: () => void, sound?: object }} opts
  */
-export function createControls(ctx, { reducedMotion = () => false, onMode, onInput } = {}) {
+export function createControls(ctx, { reducedMotion = () => false, onMode, onInput, sound } = {}) {
   const { view, frame, terrain, env } = ctx;
   const dom = ctx.renderer.domElement;
+
+  const stride = createStride((kind, force, side) => {
+    sound?.play(kind === 'step' ? surfaceOf(cover) : kind, force, side);
+  });
+  let cover = -1;
+  let depth = 0;
 
   // --- pose ---------------------------------------------------------------------------------------------------------
   let lon = 0;
@@ -47,6 +53,10 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
   /** height above the ground kept while the visitor does nothing: finer terrain may still arrive */
   let resting = null;
   let mode = 'fly';
+  let drive = null;
+  let glance = 0;
+  const rotation = new THREE.Euler();
+  const pedals = new Set();
   /** field of view (degrees) of a landscape picture; portrait pictures get more height. `fixedFov` overrides both. */
   let fov = 55;
   let fixedFov = null;
@@ -93,12 +103,27 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     basis();
     frame.fromLonLat(lon, lat, height, triple);
     view.position.fromArray(triple);
-    const [sh, ch, sp, cp] = [Math.sin(heading), Math.cos(heading), Math.sin(pitch), Math.cos(pitch)];
+    const yaw = drive ? drive.car.yaw : heading;
+    const tilt = drive ? 0 : pitch;
+    const [sh, ch, sp, cp] = [Math.sin(yaw), Math.cos(yaw), Math.sin(tilt), Math.cos(tilt)];
     a.copy(north).multiplyScalar(ch).addScaledVector(east, sh); // level direction of view
     right.copy(east).multiplyScalar(ch).addScaledVector(north, -sh);
     forward.copy(a).multiplyScalar(cp).addScaledVector(up, sp);
     cameraUp.copy(up).multiplyScalar(cp).addScaledVector(a, -sp);
     view.quaternion.setFromRotationMatrix(matrix.makeBasis(right, cameraUp, b.copy(forward).negate()));
+    if (drive) {
+      const { car } = drive;
+      view.position.addScaledVector(right, -0.36);
+      view.quaternion.multiply(quaternion.setFromEuler(rotation.set(car.pitch, 0, reducedMotion() ? 0 : car.roll, 'ZXY')));
+      view.quaternion.multiply(quaternion.setFromEuler(rotation.set(pitch, -glance, 0, 'YXZ')));
+      view.fov = 58 + 19 * Math.max(0, 1 - aspect());
+      return;
+    }
+    if (mode === 'walk' && !flight) {
+      const { bob, sway, roll } = stride.view;
+      view.position.addScaledVector(up, bob).addScaledVector(right, sway);
+      view.quaternion.multiply(quaternion.setFromAxisAngle(b.set(0, 0, 1), roll));
+    }
     view.fov = fixedFov ?? pictureFov();
   }
   const aspect = () => Math.max(0.2, dom.clientWidth / Math.max(1, dom.clientHeight));
@@ -285,7 +310,7 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
       begin('orbit', { x: p.x, y: p.y, target: pick(middle(new THREE.Vector3())) });
       return;
     }
-    const point = mode === 'walk' ? null : pick(dir);
+    const point = mode === 'fly' ? pick(dir) : null;
     const flat = point && height < 200000 && dir.dot(up) > -GRAZING;
     if (point && !flat) begin('pan', { held: point });
     else begin('look', { x: p.x, y: p.y });
@@ -299,6 +324,7 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     if (e.pointerType === 'mouse' && e.button > 2) return;
     dom.setPointerCapture?.(e.pointerId);
     dom.focus?.({ preventScroll: true });
+    if (mode === 'walk') sound?.unlock();
     touched();
     const p = { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, moved: false, time: e.timeStamp, orbit: e.button !== 0 || e.ctrlKey || e.shiftKey, touch: e.pointerType !== 'mouse' };
     pointers.set(e.pointerId, p);
@@ -336,12 +362,14 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     }
     if (lastTap && e.timeStamp - lastTap.time < DOUBLE_MS && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 28) {
       lastTap = null;
-      goTo(p.x, p.y);
+      if (drive) recenter();
+      else goTo(p.x, p.y);
     } else lastTap = { time: e.timeStamp, x: p.x, y: p.y };
   }
   function onWheel(e) {
     e.preventDefault();
     touched();
+    if (drive) return;
     const pixels = e.deltaY * (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 600 : 1) * (e.ctrlKey ? 5 : 1);
     if (mode === 'walk') {
       if (pixels < 0) return; // on foot there is nothing to zoom into
@@ -361,8 +389,23 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
   };
   const OTHERS = new Set(['KeyQ', 'KeyE', 'NumpadAdd', 'NumpadSubtract', 'Equal', 'BracketRight', 'Minus', 'Slash']);
   const typing = (t) => t instanceof Element && (t.matches('textarea, select, input:not([type=range]):not([type=checkbox])') || t.isContentEditable);
+  function jump() {
+    if (mode !== 'walk' || flight) return;
+    touched();
+    sound?.unlock();
+    stride.jump();
+  }
   function onKeyDown(e) {
     if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
+    if (drive && e.code === 'KeyR') recenter();
+    if (e.code === 'Space' && mode !== 'fly') {
+      if (e.target instanceof Element && e.target.closest('button, input, summary, a, [role="button"]')) return;
+      e.preventDefault();
+      if (drive) held.add('Space');
+      else if (!e.repeat) jump();
+      return;
+    }
+    if (mode === 'walk' && MOVES[e.code] && !e.repeat) sound?.unlock();
     const arrow = e.code.startsWith('Arrow');
     if (arrow && e.target instanceof Element && e.target.matches('input, summary')) return;
     if (e.key === 'Shift') held.add('Shift');
@@ -378,7 +421,12 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     held.delete('Plus');
     held.delete('Dash');
   }
-  const onBlur = () => held.clear();
+  const onBlur = () => {
+    held.clear();
+    pedals.clear();
+    stick.x = stick.y = 0;
+    pace.set(0, 0);
+  };
 
   dom.addEventListener('pointerdown', onPointerDown);
   dom.addEventListener('pointermove', onPointerMove);
@@ -428,6 +476,7 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
       return;
     }
     // two fingers: first see what they are up to
+    if (drive) return;
     const now = between();
     if (gesture.kind === 'wait') {
       const { start } = gesture;
@@ -461,6 +510,11 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
 
   /** Turns and tilts – around a point of the ground, or the head when there is none. */
   function steer(dh, dp, target) {
+    if (drive) {
+      glance += dh;
+      pitch = clamp(pitch + dp, -72 * DEG, 52 * DEG);
+      return;
+    }
     if (!target) {
       heading += dh;
       pitch = clamp(pitch + dp, -Math.PI / 2, PITCH_LIMIT);
@@ -512,12 +566,12 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     const agl = Math.max(LOWEST, height - ground);
     let top = 0;
     if (size > 0.02) {
-      if (mode === 'walk') top = run || (stick.y > 0.94 && size > 0.94) ? RUN_SPEED : WALK_SPEED;
+      if (mode === 'walk') top = stride.speed(run || Math.hypot(stick.x, stick.y) > 0.94, depth);
       else top = Math.min(4e6, 3 + agl * 1.1) * (run ? 3 : 1);
-      if (mode === 'walk') top *= footingFactor(x / size, y / size);
+      if (mode === 'walk' && !stride.airborne) top *= footingFactor(x / size, y / size);
       top *= Math.min(1, size) / size;
     }
-    const k = ease(dt, mode === 'walk' ? 0.13 : 0.22);
+    const k = ease(dt, mode === 'fly' ? 0.22 : stride.airborne ? 1.25 : stride.swimming ? 0.36 : 0.13);
     pace.x += (x * top - pace.x) * k;
     pace.y += (y * top - pace.y) * k;
     const speed = pace.length();
@@ -561,10 +615,12 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
    * @param {{ lat: number, lon: number, agl?: number, height?: number, heading?: number, pitch?: number, duration?: number }} pose
    */
   function flyTo(pose) {
+    if (drive) setMode('fly', { move: false });
     if (flight) land(false);
     stop();
     gesture = null;
     pace.set(0, 0);
+    stride.reset();
     const from = { lat, lon, agl: Math.max(0.1, height - floorAt(lon, lat)), heading, pitch };
     const agl = pose.agl ?? Math.max(EYE_HEIGHT, (pose.height ?? 100) - floorAt(pose.lon, pose.lat));
     const to = { lat: pose.lat, lon: pose.lon, agl, heading: (pose.heading ?? heading / DEG) * DEG, pitch: pose.pitch === undefined ? naturalPitch(agl) : pose.pitch * DEG };
@@ -601,6 +657,8 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
   /** Takes a pose (angles in rad) at once. */
   function put(pose) {
     ({ lat, lon, heading, pitch } = pose);
+    stride.reset();
+    pace.set(0, 0);
     ground = standAt(lon, lat);
     height = ground + pose.agl;
     resting = pose.agl < 20000 ? pose.agl : null;
@@ -625,14 +683,53 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     flyTo({ ...stand, agl: next, heading: facing / DEG, pitch: down / DEG });
   }
 
-  /** On foot or in the air. With `move` the camera goes down to the street ahead or takes off again. */
+  function recenter() {
+    stop();
+    glance = 0;
+    pitch = -5 * DEG;
+  }
+  function driveFrame(dt) {
+    const down = (key, arrow) => Number(held.has(key) || held.has(arrow) || pedals.has(key));
+    drive.update(dt, {
+      throttle: down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown'),
+      steer: down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'),
+      brake: held.has('Space'),
+    }, glance, pitch);
+    const { car } = drive;
+    ({ lat, lon } = frame.toLonLat(car.x, 0, car.z));
+    heading = car.yaw + glance;
+    ground = car.height;
+    height = ground + 1.32;
+    write();
+  }
+
+  /** On foot, driving or in the air. With `move` the camera goes down to the street ahead or takes off again. */
   function setMode(next, { move = true } = {}) {
+    if (drive && next === mode) return;
+    if (drive) {
+      drive.dispose();
+      drive = null;
+      resting = null;
+      stop();
+      gesture = null;
+      ctx.cut();
+    }
+    if (next === 'drive') {
+      touched();
+      gesture = null;
+      fixedFov = null;
+      recenter();
+      drive = createDrive(ctx, sound, { lon, lat, heading, agl: height - floorAt(lon, lat) });
+      ctx.cut();
+    }
     if (next !== mode) {
       mode = next;
       onMode?.(mode);
     }
-    held.clear();
-    stick.x = stick.y = 0;
+    onBlur();
+    stride.reset();
+    depth = 0;
+    if (drive) return driveFrame(0.001);
     if (!move) return;
     write();
     const agl = height - floorAt(lon, lat);
@@ -655,6 +752,7 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     const oldGround = ground;
     if (gesture) applyGesture(dt);
     else coast(dt);
+    if (drive) return driveFrame(dt);
     if (wheel.rest) {
       const part = Math.abs(wheel.rest) < 0.002 ? wheel.rest : wheel.rest * ease(dt, 0.09);
       wheel.rest -= part;
@@ -666,12 +764,28 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
 
     // stand on the ground, follow it closely when low, never dig in
     const now = standAt(lon, lat);
-    if (resting !== null) {
+    if (mode === 'walk') {
+      frame.fromLonLat(lon, lat, 0, triple);
+      cover = terrain.coverAt(triple[0], triple[2]);
+      let floor = terrain.heightAtLonLat(lon, lat);
+      let water = ctx.areaId === 'fanoe' ? env.seaLevel.value : -Infinity;
+      // The inland water mesh carries its own water level and depth.
+      if (cover >= 50 && cover <= 52) {
+        const pool = ctx.modules.water?.inland?.at(triple[0], triple[2]);
+        if (pool && floor < pool.level + 0.15 && pool.level > water) {
+          water = pool.level;
+          floor = Math.min(floor, water - pool.depth);
+        }
+      }
+      depth = water - floor;
+      ground = now;
+      // Preserve a preset's eye height on dry ground. A landing in water
+      // or a rising tide must engage buoyancy even without another input.
+      if (depth > 0.04) resting = null;
+      height = resting !== null ? now + resting : stride.advance(dt, pace.length(), floor, water, reducedMotion());
+    } else if (resting !== null) {
       ground = now;
       height = now + resting;
-    } else if (mode === 'walk') {
-      ground += (now - ground) * ease(dt, 0.09);
-      height = Math.max(now + 0.8, ground + EYE_HEIGHT);
     } else {
       ground += (now - ground) * ease(dt, 0.12);
       const follow = 1 - smooth(8, 90, height - ground);
@@ -684,6 +798,9 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     before,
     flyTo,
     setMode,
+    jump, pedals, recenter,
+    get car() { return drive?.car; },
+    get swimming() { return stride.swimming; },
     stick,
     get mode() { return mode; },
     get flying() { return flight !== null; },
@@ -698,6 +815,7 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
       if (flight) land(false);
       stop();
       gesture = null;
+      if (drive) setMode('fly', { move: false });
       put({ lat: toLat, lon: toLon, agl, heading: h * DEG, pitch: p * DEG });
       if (absolute !== undefined) {
         height = absolute;
@@ -714,6 +832,7 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     },
     /** One zoom step around the middle of the picture (buttons). */
     zoomBy(step) {
+      if (drive) return;
       touched();
       if (mode === 'walk') setMode('fly', { move: false });
       wheel.target = pickOrAhead(middle(new THREE.Vector3()));
@@ -724,6 +843,7 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
       if (flight) land(false);
     },
     dispose() {
+      drive?.dispose();
       if (flight) land(false);
       dom.removeEventListener('pointerdown', onPointerDown);
       dom.removeEventListener('pointermove', onPointerMove);

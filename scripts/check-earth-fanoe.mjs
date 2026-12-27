@@ -4,6 +4,7 @@ import { loadBundle } from '../src/sims/earth/core/bundle.js';
 import { MOMENTS } from '../src/sims/earth/model/moments.js';
 import { attendance, createColony, MAX_SEALS } from '../src/sims/earth/model/seals.js';
 import { CHUNK, DETAIL_CELL, FINISH, SIGN_ROWS, SIGNS } from '../src/sims/earth/world/houses/format.js';
+import { cottageAt } from '../src/sims/earth/world/houses/cottages.js';
 import { houseSign, signColumns, signNames } from '../src/sims/earth/world/houses/names.js';
 
 assert.equal(new Set(MOMENTS.map((m) => m.id)).size, MOMENTS.length, 'distinct moment links');
@@ -53,6 +54,11 @@ globalThis.self = { postMessage(message) { reply = message; } };
 await import('../src/sims/earth/world/houses/worker.js');
 const names = signNames('fanoe');
 const labels = new Set();
+const expected = [];
+const placed = [];
+let finishes = 0;
+assert.ok(signColumns('fanoe') * 256 <= 4096);
+assert.equal(names[houseSign(null, -982.9, -1249.4)], 'Ancor');
 for (const file of readdirSync(new URL('buildings/', base))) {
   if (!file.endsWith('.bin.gz')) continue;
   const key = file.split('.')[0];
@@ -63,7 +69,9 @@ for (const file of readdirSync(new URL('buildings/', base))) {
   for (let i = 0; i < meta.count; i++) {
     const x = data.bx[i], z = data.bz[i];
     const id = houseSign(meta.names[data.bName[i]], cx * CHUNK + x, cz * CHUNK + z);
+    if (cottageAt(cx * CHUNK + x, cz * CHUNK + z)?.paint) finishes++;
     if (id == null) continue;
+    expected.push(id);
     const ix = Math.floor(x / DETAIL_CELL.near), iz = Math.floor(z / DETAIL_CELL.near);
     const cell = ix + '_' + iz;
     if (cells.has(cell)) continue;
@@ -76,7 +84,10 @@ for (const file of readdirSync(new URL('buildings/', base))) {
       const column = Math.round(coord[j * 2] * signColumns('fanoe'));
       const row = Math.round(coord[j * 2 + 1] * SIGN_ROWS) - 1;
       const index = column * SIGN_ROWS + row;
-      if (index >= SIGNS.fanoe.length) labels.add(names[index]);
+      if (index >= SIGNS.fanoe.length) {
+        labels.add(names[index]);
+        placed.push(index);
+      }
       j += 3;
     }
   }
@@ -84,4 +95,6 @@ for (const file of readdirSync(new URL('buildings/', base))) {
 assert.equal(houseSign(null, 0, 0), null);
 assert.equal(signColumns('luebbecke'), 2);
 assert.deepEqual(labels, new Set(names.slice(SIGNS.fanoe.length)));
-console.log(`✔ Named façades in the Fanø tiles carry all ${labels.size} house names`);
+assert.deepEqual(placed.sort(), expected.sort(), 'Include every occurrence of repeated names');
+assert.equal(finishes, 501);
+console.log(`✔ ${finishes} cottage finishes, ${placed.length} façades carry ${labels.size} distinct house names`);
