@@ -103,7 +103,71 @@ function column(m) {
   });
 }
 
+// Poul Isbak, De to hunde (1991). The two bronze Staffordshire
+// spaniels look out over the water. Irregular squares of gold leaf
+// follow the casting, including the back seen from the town.
+function spaniel(m) {
+  const bronze = { kind: KIND.metal, color: [0.128, 0.097, 0.062] };
+  const gilding = { kind: KIND.metal, color: [0.97, 0.59, 0.157] };
+  // Horizontal sections from haunches to crown, offset towards the muzzle.
+  const profile = [
+    [0, 0.14, 0.249, -0.02], [0.098, 0.177, 0.263, -0.019], [0.19, 0.171, 0.249, -0.011],
+    [0.29, 0.142, 0.188, 0.05], [0.351, 0.137, 0.14, 0.103], [0.416, 0.112, 0.113, 0.11],
+    [0.478, 0.136, 0.136, 0.118], [0.558, 0.141, 0.14, 0.123], [0.611, 0.112, 0.106, 0.12],
+    [0.645, 0.043, 0.04, 0.112],
+  ];
+  const section = (j, angle) => {
+    const [y, a, b, z] = profile[j];
+    const c = Math.sin(angle), s = Math.cos(angle);
+    const flare = 1 + 0.034 * Math.sin(6 * angle + j * 0.4);
+    return [a * c * flare, y, z + b * s * flare];
+  };
+  const normal = (j, a) => {
+    const p = section(Math.max(0, j - 1), a);
+    const q = section(Math.min(profile.length - 1, j + 1), a);
+    const x = Math.sin(a) / profile[j][1], z = Math.cos(a) / profile[j][2];
+    return [x, -(x * (q[0] - p[0]) + z * (q[2] - p[2])) / (q[1] - p[1]), z];
+  };
+  const sides = 36;
+  for (let j = 1; j < profile.length; j++) for (let i = 0; i < sides; i++) {
+    const a = i * Math.PI / 18, b = a + Math.PI / 18;
+    const points = [section(j - 1, a), section(j - 1, b), section(j, b), section(j, a)];
+    const normals = [normal(j - 1, a), normal(j - 1, b), normal(j, b), normal(j, a)];
+    // Give the edges of each gilded patch a little variation without
+    // breaking the smooth bronze silhouette at the colour changes.
+    const band = j === 1 || j === 3 || j === 5 || j === 7 || j === 9;
+    const gold = band && (i + j + (j === 3 ? 1 : 0)) % 6 < (i % 5 ? 3 : 2);
+    m.face(points, gold ? gilding : bronze, { normals });
+  }
+  m.face(Array.from({ length: sides }, (_, i) => section(profile.length - 1, i * Math.PI / 18)), gilding);
+  m.tube([[-0.067, 0.128, -0.22], [-0.05, 0.074, -0.267], [0.07, 0.044, -0.255], [0.134, 0.051, -0.174]], 0.033, bronze);
+  for (const d of [-1, 1]) {
+    const oval = (x, y, z, sizes, material = bronze) => m.oval([d * x, y, z], sizes, material, 12);
+    oval(0.127, 0.112, -0.1, [0.066, 0.109, 0.116]);
+    oval(0.186, 0.121, -0.105, [0.011, 0.036, 0.046], gilding);
+    oval(0.135, 0.503, 0.084, [0.054, 0.118, 0.091]); // dropped ear
+    oval(0.16, 0.467, 0.083, [0.035, 0.048, 0.05], gilding);
+    oval(0.067, 0.54, 0.24, [0.021, 0.023, 0.018], BLACK);
+    oval(0.046, 0.479, 0.258, [0.058, 0.046, 0.047]);
+    oval(0.066, 0.112, 0.204, [0.046, 0.114, 0.055]);
+    oval(0.066, 0.033, 0.231, [0.057, 0.037, 0.068], gilding);
+  }
+  m.oval([0, 0.509, 0.292], [0.044, 0.027, 0.025], BLACK);
+  m.oval([0, 0.396, 0.112], [0.132, 0.025, 0.135], gilding, 16);
+}
+
+function dogs(m) {
+  m.box([-0.53, -0.23, -0.51], [0.53, 0.17, 0.51], STONE);
+  m.box([-0.298, 0.17, -0.298], [0.298, 0.458, 0.298], PALE);
+  m.turned([[0.236, 0.458], [0.236, 0.5], [0.206, 0.523], [0.178, 2.854],
+    [0.21, 2.87], [0.21, 2.91], [0.197, 2.924], [0.213, 2.991], [0.27, 3.04], [0.27, 3.07]], STONE);
+  m.box([-0.28, 3.07, -0.28], [0.28, 3.13, 0.28], STONE, '');
+  m.box([-0.683, 3.13, -0.378], [0.683, 3.249, 0.378], PALE, '');
+  for (const d of [-1, 1]) m.at([d * 0.334, 3.249, 0], 0.23 - d * 0.14, () => spaniel(m));
+}
+
 export function harbour(m) {
+  m.at([150.84, 2.72, -5526.38], 1.03, () => dogs(m));
   for (const [x, z, h] of BENCHES) m.at([x, h, z], ALONG, () => m.box([-1.9, -0.15, -0.25], [1.9, 0.46, 0.25], STONE));
   for (const [x, z, h] of CUBES) m.at([x, h, z], ALONG - 0.2, () => m.box([-0.5, -0.15, -0.42], [0.5, 0.78, 0.42], PALE));
   for (const c of CHAINS) chain(m, c);

@@ -71,9 +71,15 @@ async function chunk({ url, local, area, cx, cz }) {
   // Playground equipment can also register as crowns in the survey.
   if (area === 'fanoe' && cx === -1 && cz === -5) {
     order = order.filter((i) => {
-      const dx = x[i] - CHUNK + 906.9, dz = z[i] - 5 * CHUNK + 4376.73;
-      return Math.hypot(dx, dz) > 2.35 && !(dx > 1 && dx < 6 && Math.abs(dz - dx * 0.22) < 1.6);
+      const u = x[i] - CHUNK, v = z[i] - 5 * CHUNK;
+      if (u > -936.8 && u < -920.65 && v > -4378.6 && v < -4365) return false;
+      return Math.hypot(u + 927.9, v + 4350.4) > 3.28;
     });
+    n = order.length;
+  }
+  // Keep the new north-east stair clear of the low pine at its lip.
+  if (area === 'fanoe' && cx === 0 && cz === 1) {
+    order = order.filter((i) => Math.hypot(x[i] - 348.22, z[i] + CHUNK - 1353.3) > 0.45);
     n = order.length;
   }
   if (area === 'fanoe' && cx === 1 && cz === 2) {

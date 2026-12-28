@@ -1,4 +1,5 @@
 /** Summit of Kikkebjerg, local metres relative to the pilot hut. */
+import { CatmullRomCurve3, Vector3 } from 'three/webgpu';
 import { KIND, LAYING } from './kit.js';
 import { hut, print } from './lodshuset.js';
 
@@ -68,31 +69,77 @@ function lookout(m) {
   });
 }
 
-// Crooked, spreading pine on the downhill side of the bend. The main
-// forks are open underneath, the needles cluster on the outer shoots.
+// The trunk lies almost on the sand. From the path the two low forks
+// frame a hollow, with a second layer of branches behind it.
 function pine(m) {
-  const bark = { scan: 'wood_planks', color: [0.11, 0.085, 0.063] };
+  const bark = { kind: KIND.carved, color: [0.077, 0.066, 0.055] };
+  const dead = { scan: 'wood_planks', color: [0.19, 0.157, 0.112] };
   let seed = 375;
   const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  const branch = (p, q, r) => m.tube([p, q], r, bark, r > 0.09 ? 9 : 5);
-  for (let i = 0; i < 10; i++) {
-    const a = i * 2.4;
-    const at = (r, h, angle = a) => [Math.cos(angle) * r, h, Math.sin(angle) * r];
-    const spread = 1.84 + rnd() * 1.33;
-    const high = 4.4 - spread * 0.88;
-    const spine = [at(0.1, -0.45), at(0.46, 0.34), at(spread * 0.45, 0.56 + rnd() * 0.45, a + 0.22),
-      at(spread * 0.73, high * 0.62, a - 0.14), at(spread, high)];
-    for (let j = 0; j < 4; j++) branch(spine[j], spine[j + 1], 0.218 - j * 0.044);
-    for (let j = 0; j < 11; j++) {
-      const start = spine[2 + j % 3];
-      const end = at(spread + rnd() * 1.3, high + rnd() * 1.35 - 0.35, a + rnd() - 0.5);
-      const bend = start.map((v, k) => (v + end[k]) * 0.5 + 0.35 * (rnd() - 0.5));
-      branch(start, bend, 0.057);
-      branch(bend, end, 0.03);
-      for (let k = 0; k < 4; k++) m.at(end, rnd() * 6.28, () => {
-        const s = 0.82 + rnd() * 0.62, tilt = rnd() * 1.4 - 0.7;
-        const q = [[-s, -0.57 * s, -tilt], [s, -0.57 * s, -tilt], [s, 0.73 * s, tilt], [-s, 0.73 * s, tilt]];
-        for (const back of [false, true]) print(m, q, 512, 512, 512, 512, back);
+  // Sweep tapering rings along each bough so the elbows stay closed.
+  function limb(path, base, tip, sides = 8) {
+    const curve = new CatmullRomCurve3(path.map((p) => new Vector3(...p)));
+    const n = path.length * 2;
+    const { normals, binormals } = curve.computeFrenetFrames(n, false);
+    let last;
+    for (let i = 0; i <= n; i++) {
+      const centre = curve.getPointAt(i / n), r = base + (tip - base) * i / n;
+      const ring = Array.from({ length: sides }, (_, j) => {
+        const a = j * Math.PI * 2 / sides;
+        const normal = normals[i].clone().multiplyScalar(Math.cos(a)).addScaledVector(binormals[i], Math.sin(a));
+        return { p: centre.clone().addScaledVector(normal, r * (1 + 0.053 * Math.sin(j * 4 + i))).toArray(), normal: normal.toArray() };
+      });
+      if (last) for (let j = 0; j < sides; j++) {
+        const k = (j + 1) % sides;
+        const face = [last[j], last[k], ring[k], ring[j]];
+        const u = Math.PI * 2 * base / sides, v = curve.getLength() / n;
+        m.face(face.map((p) => p.p), bark, {
+          normals: face.map((p) => p.normal),
+          uv: [[j * u, (i - 1) * v], [(j + 1) * u, (i - 1) * v], [(j + 1) * u, i * v], [j * u, i * v]],
+        });
+      }
+      last = ring;
+    }
+    m.face(last.map((v) => v.p), bark);
+  }
+  const fork = [0.87, 0.34, 0.94];
+  const arch = [-0.48, 1.18, 1.08];
+  limb([[1.34, -0.41, 0.6], fork, [-0.23, 0.68, 0.97], [-1.52, 0.91, 0.66], [-2.64, 1.37, 0.26], [-3.45, 1.43, 0]], 0.32, 0.092, 12);
+  limb([fork, [1.01, 0.92, 0.97], [1.22, 1.67, 1.03], [1.58, 2.26, 0.83], [2.26, 2.56, 0.57]], 0.208, 0.073, 11);
+  limb([[-0.06, 0.66, 0.97], arch, [-0.47, 1.82, 1.04], [0.16, 2.22, 0.98], [0.75, 2.24, 0.88], [1.35, 2.03, 0.78]], 0.17, 0.074, 10);
+  limb([arch, [-1.18, 1.36, 1.41], [-1.67, 1.62, 1.67], [-2.58, 1.55, 1.81]], 0.083, 0.038);
+  limb([fork, [0.6, 0.45, 0.23], [0.11, 0.83, -0.26], [0, 1.93, -0.24], [0.31, 3.26, -0.18]], 0.24, 0.085);
+  for (const [x, y, z, dx, dy] of [[0.59, 0.43, 1, -0.42, -0.33], [-0.58, 1.28, 1.19, -0.32, -0.23],
+    [-1.05, 0.89, 0.77, 0.31, -0.36], [1.04, 0.87, 0.91, 0.62, 0.23], [1.24, 1.67, 1, 0.48, -0.07]]) {
+    const end = [x + dx, y + dy, z + 0.26];
+    limb([[x, y, z], [x + dx * 0.42, y + dy * 0.73, z + 0.24], end], 0.057, 0.024, 6);
+    m.log(end, [end[0] + dx * 0.041, end[1] + dy * 0.042, end[2]], 0.024, dead);
+  }
+
+  for (let i = 0; i < 23; i++) {
+    const a = i * 2.4, front = Math.sin(a);
+    const at = (r, h, angle = a) => [Math.cos(angle) * r * 1.13, h, Math.sin(angle) * r];
+    const radius = 3.3 - (i % 4) * 0.62;
+    const high = 3.85 - radius * 0.61 + Math.max(front, 0) * 0.36 + Math.min(front, 0) * 0.87 + rnd() * 0.34;
+    const root = front > 0.58 ? [0, 1.93, -0.24] : [0.11, 0.83, -0.26];
+    const elbow = at(radius * 0.63, high - 0.43, a - 0.21);
+    const end = at(radius, high);
+    limb([root, elbow, end], 0.113, 0.029, 6);
+    // Fine, bare crooks inside the crown, visible through the fork.
+    if (front < 0.16) {
+      const twig = at(radius * 0.87, Math.max(0.44, high - 0.68), a + 0.12);
+      m.tube([elbow, twig, at(radius, high - 0.54, a + 0.27)], 0.025, bark, 5);
+      m.tube([twig, at(radius, high - 0.79, a + 0.07)], 0.015, dead, 5);
+    }
+    for (let j = 0; j < 6; j++) {
+      const p = j % 3 ? end : elbow;
+      const q = at(radius + rnd() * 0.92, high + rnd() * 0.7 - 0.17, a + rnd() * 0.86 - 0.43);
+      const bend = p.map((c, k) => (c + q[k]) * 0.5 + (k === 1 ? -0.15 : rnd() * 0.28 - 0.14));
+      m.tube([p, bend, q], 0.022, bark, 5);
+      for (let k = 0; k < 4; k++) m.at(q, rnd() * 6.28, () => {
+        const s = 0.92 + rnd() * 0.56, tilt = rnd() * 1.22 - 0.61;
+        const spray = [[-s, -0.49 * s, -tilt], [s, -0.49 * s, -tilt], [s, 0.67 * s, tilt], [-s, 0.67 * s, tilt]];
+        for (const back of [false, true]) print(m, spray, 512, 512, 512, 512, back);
       });
     }
   }
@@ -104,8 +151,9 @@ export function kikkebjerg(m) {
     m.at([0, 0, 0], -0.1, () => hut(m));
   });
   m.at([2.94, 16.97, 12.77], -0.58, () => signal(m));
-  m.at([10.95, 15.55, 11.72], 0.23, () => bench(m));
-  m.at([34.05, 13.46, 31.7], 0, () => pine(m));
+  // Pale patch on the grass south of the steps, facing down the dune.
+  m.at([11.08, 15.16, 21.46], 0.39, () => bench(m));
+  m.at([34.05, 13.6, 31.7], -0.77, () => pine(m));
   // Timber handrail on the south side of the old steps.
   const rail = [];
   for (let i = 0; i <= 7; i++) {

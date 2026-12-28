@@ -322,6 +322,7 @@ export async function create(ctx) {
 
       // --- paint
       const mapped = float(0).toVar();
+      const edgeLines = () => line(min(u, right).sub(0.24), danish ? 0.05 : 0.06, fu).mul(step(5.2, w));
       if (harbour) {
         // p wraps every 8192 m. The surveyed markings need the actual area frame.
         const area = position.xz.add(env.anchor.xz);
@@ -329,11 +330,35 @@ export async function create(ctx) {
           const uv = area.sub(vec2(x, z)).div(vec2(width, depth));
           return min(uv.x, uv.y).greaterThan(0).and(max(uv.x, uv.y).lessThan(1));
         }).reduce((a, b) => a.or(b));
-        If(inside.and(mat.lessThanEqual(3).or(mat.equal(8))), () => {
-          mapped.assign(paintAt(harbour, area, dpx, dpy, footprint, line));
+        If(inside, () => {
+          // Exclude the raised slab and clinker footways, including
+          // small triangles of pavement between the ferry lanes.
+          If(mat.lessThanEqual(1).or(mat.equal(8)), () => {
+            mapped.assign(paintAt(harbour, area, dpx, dpy, footprint, line));
+          });
           // Supersede automatic markings only along the re-traced waterfront.
           const corridor = area.y.lessThan(-5415).select(122, area.y.lessThan(-5300).select(101, 79));
           If(area.x.greaterThan(corridor).and(area.y.greaterThan(-5573)), () => { mark.assign(0); });
+        });
+        // Strandvejen opposite Ny Form. Follow the road's own centre
+        // through the beach bend. Paired short dashes across the shop
+        // frontage turn into solid double lines into the curve.
+        const shop = area.sub(vec2(-2511, -3743));
+        If(abs(shop.x).lessThan(32).and(abs(shop.y).lessThan(32)), () => {
+          const along = dot(shop, vec2(-0.691, 0.723));
+          const cross = dot(shop, vec2(0.723, 0.691));
+          If(mark.equal(3).and(abs(cross).lessThan(10)), () => {
+            const centre = abs(u.sub(w.mul(0.5))).sub(0.118);
+            const solid = along.greaterThan(7.7).or(along.lessThan(-10.8));
+            const pair = line(centre, 0.048, centerWidth).mul(solid.select(float(1), dashes(along, 1, 0.65, fv)));
+            // The edge paint wears away at the shop apron. Blend back
+            // to the normal edge strokes well before the override ends.
+            const edges = edgeLines().mul(smoothstep(8, 21, abs(along)));
+            mapped.assign(max(pair, edges));
+            mark.assign(0);
+          });
+          // The automatic bays on the hotel side ran through the hedge.
+          If(mark.equal(5).and(cross.greaterThan(-12)), () => { mark.assign(0); });
         });
       }
       If(mark.greaterThan(0).or(mapped.greaterThan(0)), () => {
@@ -344,8 +369,7 @@ export async function create(ctx) {
         If(mark.equal(2), () => { paint.assign(line(center, 0.06, centerWidth)); });
         If(mark.equal(3), () => {
           const middleLine = line(center, 0.06, centerWidth).mul(danish ? dashes(v, 5, 10, fv) : dashes(v, 4, 8, fv));
-          const sides = line(min(u, right).sub(0.24), danish ? 0.05 : 0.06, f).mul(step(5.2, w));
-          paint.assign(max(middleLine, sides));
+          paint.assign(max(middleLine, edgeLines()));
         });
         If(mark.equal(4), () => { paint.assign(dashes(u, 0.5, 0.5, f).mul(smoothstep(0.15, 0.19, min(u, right)))); });
         If(mark.equal(5), () => {

@@ -109,6 +109,25 @@ const green = { color: [0.022, 0.061, 0.05] };
 const plaster = { scan: 'plaster_rough', color: [0.53, 0.485, 0.407] };
 const rect = (w, low, high, z) => [[-w, low, z], [w, low, z], [w, high, z], [-w, high, z]];
 
+// The white sash is a blind exterior light. Inside, three little
+// portholes pierce the limewash between the galvanized uprights.
+function lights(m) {
+  m.face(rect(0.65, 0.96, 2.04, -0.073), { kind: KIND.glass, color: [0, 0, 0] });
+  const ports = [[0.217, 1.17], [-0.235, 1.51], [0.217, 1.85]];
+  const ring = (x, y, z, r) => Array.from({ length: 20 }, (_, i) =>
+    [x + r * Math.cos(i * Math.PI / 10), y + r * Math.sin(i * Math.PI / 10), z]);
+  m.face(rect(0.65, 0.96, 2.04, -0.193), plaster, { flip: true, holes: ports.map(([x, y]) => ring(x, y, -0.193, 0.112)) });
+  const zinc = { kind: KIND.metal, color: [0.39, 0.4, 0.39] };
+  for (const [x, y] of ports) {
+    const rim = ring(x, y, -0.204, 0.117);
+    m.tube([...rim, rim[0]], 0.017, zinc, 8);
+    m.tube([[x, y, -0.204], [x, y, -0.133]], 0.108, trim, 20);
+    m.face(ring(x, y, -0.162, 0.111), { color: [0.84, 0.91, 0.94] }, { flip: true });
+    m.oval([x, y, -0.163], [0.102, 0.102, 0.016], { color: [0.59, 0.74, 0.82] }, 16);
+  }
+  for (const x of [-1.77, -0.62, 0.62, 1.77]) m.box([x - 0.023, 0.1, -0.222], [x + 0.023, 2.51, -0.193], zinc);
+}
+
 export function hut(m) {
   // South gable. The north door opens out onto the paved lookout.
   m.box([-1.52, -0.29, -2.35], [1.52, 0.1, 2.35], { color: [0.19, 0.164, 0.12] });
@@ -124,9 +143,9 @@ export function hut(m) {
       m.box([-2.13, 0.1, -0.19], [2.13, 0.96, 0], brick);
       m.box([-2.13, 2.04, -0.19], [2.13, 2.52, 0], brick, '');
       for (const x of [-2.13, 0.65]) m.box([x, 0.96, -0.19], [x + 1.48, 2.04, 0], brick);
-      // White two-light window, each half divided into six panes.
-      for (const x of [-0.65, -0.325, 0, 0.325, 0.65]) {
-        const w = x % 0.65 === 0 ? 0.033 : 0.012;
+      lights(m);
+      for (const x of [-0.65, 0, 0.65]) {
+        const w = x === 0 ? 0.023 : 0.033;
         m.box([x - w, 0.96, -0.12], [x + w, 2.04, -0.016], trim);
       }
       for (const y of [0.97, 1.32, 1.68, 2.03]) m.box([-0.65, y - 0.019, -0.1], [0.65, y + 0.019, -0.018], trim);
@@ -158,7 +177,6 @@ export function hut(m) {
   m.at([0, 0, 2.127], Math.PI, () => print(m, rect(1.33, 0.1, 2.54, 0), 0, 0, 512, 512));
   m.box([-0.46, 1.98, 2.34], [0.46, 2.12, 2.41], board, '');
   m.box([-0.29, 2.33, 2.34], [0.29, 2.45, 2.41], board, '');
-  print(m, rect(0.65, 0.75, 1.71, 2.357), 0, 640, 512, 380);
   print(m, rect(0.44, 1.99, 2.11, 2.414), 0, 520, 512, 108);
   // A tiny three-masted ship on the ridge.
   m.tube([[0, 3.2, -1.6], [0, 3.84, -1.6]], 0.015, felt);

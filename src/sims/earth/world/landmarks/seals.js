@@ -4,8 +4,6 @@ import { BANK, createColony } from '../../model/seals.js';
 
 const { sin, cos, PI } = Math;
 const { smoothstep, lerp } = THREE.MathUtils;
-const coats = [0x939fa5, 0x72818c, 0x766f64, 0x9ca5a6, 0x797470, 0x88969c, 0x626f77];
-const sizes = [1, 0.88, 1.07, 0.97, 0.79, 0.65, 0.72];
 
 /** Mottling in cylindrical coordinates. Leave a white margin for the face. */
 function pelage() {
@@ -149,7 +147,7 @@ function anatomy() {
   return geometry;
 }
 
-function animal(geometry, map, i) {
+function animal(geometry, map, i, scale) {
   const material = new THREE.MeshStandardNodeMaterial({ map, vertexColors: true });
   const mesh = new THREE.SkinnedMesh(geometry, material);
   mesh.name = 'Harbour seal ' + (i + 1);
@@ -163,13 +161,12 @@ function animal(geometry, map, i) {
   mesh.bind(new THREE.Skeleton(bones));
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.25);
   mesh.castShadow = mesh.receiveShadow = true;
-  mesh.scale.setScalar(sizes[i]);
+  mesh.scale.setScalar(scale);
   return mesh;
 }
 
 function pose(mesh, i, s, time, level, height) {
-  const { x, z, yaw } = s;
-  const scale = sizes[i];
+  const { x, z, yaw, scale } = s;
   const ground = height(x, z);
   const wet = smoothstep(level - ground, 0, 0.32 * scale);
   const swim = wet * (1 - s.dive);
@@ -197,7 +194,7 @@ function pose(mesh, i, s, time, level, height) {
   const surface = level - scale * (0.361 + 0.8 * s.dive) + sin(time * 2.43 + i) * 0.022;
   mesh.position.set(x, Math.max(ground - 0.012 * scale, surface) - drop, z);
   mesh.rotation.set(lerp(slope, -0.07 + 0.35 * s.dive, wet), yaw, swim * 0.075 * cos(stroke), 'YXZ');
-  mesh.material.color.setHex(coats[i]).multiplyScalar(1 - wet * 0.48);
+  mesh.material.color.setHex(s.coat).multiplyScalar(1 - wet * 0.48);
   mesh.material.roughness = 0.78 - wet * 0.52;
   return swim;
 }
@@ -232,7 +229,10 @@ export function createSeals(ctx) {
           if (group.children[i]) group.children[i].visible = false;
           continue;
         }
-        while (group.children.length <= i) group.add(animal(geometry ??= anatomy(), map ??= pelage(), group.children.length));
+        while (group.children.length <= i) {
+          const index = group.children.length;
+          group.add(animal(geometry ??= anatomy(), map ??= pelage(), index, colony.seals[index].scale));
+        }
         const mesh = group.children[i];
         mesh.visible = true;
         const wake = pose(mesh, i, seal, time, level, ctx.terrain.meshHeightAt ?? height);

@@ -71,9 +71,13 @@ export async function create(ctx) {
   const poles = danish ? terraceFlags(CLOTH.dannebrog) : [];
   for (let i = 0; i < meta.count; i++) {
     const kind = kindName(i);
+    // Keep the bench on the verge of the trail beside the eagle.
+    if (danish && kind === 'bench' && Math.hypot(data.x[i] + 913.88, data.z[i] + 4354.84) < 0.5) data.z[i] = -4357.18;
     const [x, z] = [data.x[i], data.z[i]];
     if (danish && (kind === 'statue' || kind === 'picnic_table') && Math.hypot(x - 342, z - 1356) < 5) continue;
     if (danish && kind === 'bench' && Math.hypot(x + 685.14, z + 5693.5) < 1) continue;
+    // The pair of spaniels on the ferry square is part of the harbour mesh.
+    if (danish && kind === 'statue' && Math.hypot(x - 150.84, z + 5526.38) < 0.6) continue;
     if (danish && kind === 'statue' && variantName(kind, data.variant[i]) === 'cannon' &&
         (Math.hypot(x - 110.5, z + 5015.5) < 1 || Math.hypot(x - 131.1, z + 4955.7) < 1)) continue;
     if (danish && kind === 'gate' && Math.hypot(x - 1201.95, z - 2130.33) < 1) continue;

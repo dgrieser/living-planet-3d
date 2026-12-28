@@ -151,7 +151,8 @@ export function playground(m) {
   at(1265, 8.02, 2146, -0.45, steppingStones);
   at(1261.6, 7.98, 2153.1, 0.93, traverse);
   at(1254.3, 7.83, 2159.3, 0.33, ropeBridge);
-  at(1245.5, 7.82, 2157.6, -0.66, steppingStones);
+  at(1245.5, 7.82, 2157.6, -0.66, () => steppingStones(m, 9));
+  at(1245.55, 8.04, 2156.79, 1.89, cradleNet);
   at(1256, 7.96, 2151.1, 1.12, () => {
     for (const x of [-2, 2]) post(m, x, 0, 0.42);
     m.tube([[-2.25, 0.5, 0], [2.25, 0.5, 0]], 0.13, log);
@@ -295,8 +296,39 @@ function teamLift(m) {
   m.tube([[-0.06, 0.75, 0], [0, 0.9, 0], [0.06, 0.75, 0]], 0.018, chain);
 }
 
-function steppingStones(m) {
-  for (let i = 0; i < 14; i++) {
+// The low green trough beside the pine, just before the balance logs.
+// A common grid keeps both sets of diamond ropes tied to the edge cables.
+function cradleNet(m) {
+  const count = 60, half = 10, span = 1.91;
+  const knot = (i, j) => {
+    const t = (i % 20) / 20, v = j / half;
+    const sag = 4 * t * (1 - t);
+    return [span * i / 20, 0.44 + 0.76 * v * v - (0.17 + 0.12 * v * v) * sag,
+      (0.694 - 0.092 * sag) * Math.sin(v * 1.18)];
+  };
+  for (const d of [-1, 1]) {
+    const border = Array.from({ length: count + 1 }, (_, i) => knot(i, d * half));
+    m.tube(border, 0.021, seine, 6);
+    for (let i = 0; i <= count; i += 20) {
+      const p = border[i], x = p[0];
+      m.log([x, -0.35, 0.551 * d], [x, 1.53, 0.924 * d], 0.114, grey);
+      m.log(p, [x, 1.21, 0.84 * d], 0.016, chain);
+      m.oval(p, [0.038, 0.032, 0.038], rubber);
+    }
+    for (let j = -half; j < half; j++) for (let i = 0; i < count; i++) {
+      if ((i + j) % 2) continue;
+      const k = d === 1 ? j : -j;
+      m.tube([knot(i, k), knot(i + 1, k + d)], 0.008, seine, 4);
+    }
+    post(m, -0.35, d * 1.42, 0.31, 0.107);
+  }
+  post(m, -0.35, 0, 0.31, 0.107);
+  m.log([-0.35, 0.4, -1.62], [-0.35, 0.4, 1.62], 0.105, grey);
+  for (const i of [0, count]) m.tube(Array.from({ length: 21 }, (_, j) => knot(i, j - half)), 0.017, seine);
+}
+
+function steppingStones(m, first = 0) {
+  for (let i = first; i < 14; i++) {
     const x = i * 0.58 - 3.78, z = (i % 2 - 0.5) * 0.52;
     post(m, x, z, 0.44 + 0.19 * Math.sin(i * 1.3), 0.178, log);
     if (i % 3 === 0) post(m, x, z * 3, 1.87 + i * 0.022, 0.14, bark);
@@ -410,6 +442,26 @@ function eagle(m) {
   }
 }
 
+// The southern clearing has one large net seat hung from the long crossbar.
+function nestSwing(m) {
+  for (const d of [-1, 1]) {
+    for (const side of [-1, 1]) {
+      m.log([2.31 * d + side * 0.091, -0.3, side * 1.21], [2.12 * d + side * 0.091, 3.2, -side * 0.105], 0.097, grey);
+    }
+    m.log([2.12 * d - 0.21, 2.76, 0.044], [2.12 * d + 0.21, 2.76, 0.044], 0.023, chain);
+    const hanger = [0.86 * d, 2.88, 0];
+    m.oval(hanger, [0.047, 0.098, 0.064], chain);
+    for (const z of [-0.446, 0.446]) {
+      m.tube([hanger, [0.77 * d, 2.37, z * 0.21], [0.446 * d, 0.56, z]], 0.015, rope);
+      m.oval([0.446 * d, 0.58, z], [0.033, 0.047, 0.033], rubber);
+    }
+  }
+  m.log([-2.94, 2.99, 0], [3.02, 2.99, 0], 0.121, grey, 12);
+  const seat = (r, i) => [r * Math.cos(i * Math.PI / 12), 0.411 + 0.375 * r * r, r * Math.sin(i * Math.PI / 12)];
+  for (let k = 1; k <= 6; k++) m.tube(Array.from({ length: 25 }, (_, i) => seat(k * 0.105, i)), k === 6 ? 0.045 : 0.012, k === 6 ? chain : rope);
+  for (let i = 0; i < 12; i++) m.tube(Array.from({ length: 13 }, (_, j) => seat((j - 6) * 0.105, i)), 0.012, rope);
+}
+
 function biplane(m) {
   m.log([0, 0.36, -1.86], [0, 0.63, 1.68], 0.218, grey, 12);
   m.log([0, 0.553, 0.26], [0, 0.69, 1.72], 0.346, grey, 14);
@@ -425,6 +477,12 @@ function biplane(m) {
   m.log([0, 0.69, 1.74], [0, 0.69, 1.87], 0.107, bark);
   m.box([-0.218, 0.47, -0.84], [0.218, 0.57, 0], grey);
   m.oval([0, 0.69, -0.78], [0.226, 0.28, 0.066], grey);
+  // Three tiers of horizontal sleepers banked into the rise behind the tail.
+  for (let i = 0; i < 3; i++) {
+    const z = -2.52 - i * 0.44, h = 0.225 + i * 0.207;
+    m.box([-3.02, -0.26, z - 0.46], [3.02, h, z], grey);
+    for (const x of [-2.7, -0.78, 0.78, 2.7]) m.log([x, h - 0.104, z], [x, h - 0.104, z + 0.012], 0.018, chain);
+  }
 }
 
 function crawlHill(m) {
@@ -472,10 +530,26 @@ function crawlHill(m) {
 
 export function tempo(m) {
   m.at([5.6, 6.65, -4], -0.09, () => eagle(m));
-  m.at([-6.52, 6.73, -7.36], 1.31, () => biplane(m));
+  // Low black barbecue off the west wing, bins on the opposite verge.
+  m.at([-0.76, 6.6, -4.1], 0, () => {
+    m.turned([[0.38, -0.14], [0.39, 0.41], [0.456, 0.429], [0.456, 0.45], [0.39, 0.45],
+      [0.35, 0.412], [0.35, 0.31], [0, 0.31]], iron);
+    for (let i = -6; i <= 6; i++) {
+      const x = i * 0.055, reach = Math.sqrt(0.39 ** 2 - x ** 2);
+      m.log([x, 0.438, -reach], [x, 0.438, reach], 0.008, chain, 5);
+    }
+  });
+  for (const x of [11.32, 12.21]) m.at([x, 6.61, -4.34], 0, () => {
+    m.turned([[0.28, -0.2], [0.214, 0.71], [0.252, 0.737], [0.244, 0.788], [0.2, 0.796],
+      [0.186, 0.714], [0, 0.714]], chain, { sides: 12 });
+    m.turned([[0.19, 0.722], [0, 0.722]], rubber);
+  });
+  // Opposite the eagle across the east–west path. The propeller
+  // faces north-west and the wings cross the chip bed diagonally.
+  m.at([6.83, 6.65, 7.24], -2.55, () => biplane(m));
+  m.at([-3.9, 6.54, 7.6], 0.21, () => nestSwing(m));
   m.at([-10, 6.8, -1], -0.34, () => picnic(m, 2.2));
-  m.at([-3.5, 6.68, 6.7], 0.04, () => steppingStones(m));
-  for (const x of [-10.2, -7.56]) m.at([x, 6.79, -11.42], 1.31, () => {
+  for (const x of [-7.27, -4.65]) m.at([x, 6.7, -5.15], 1.31, () => {
     m.log([0, 0.33, -0.95], [0, 0.33, 0.91], 0.214, grey);
     for (const d of [-1, 1]) {
       m.log([-0.42, 0.168, d * 0.59], [0.42, 0.168, d * 0.59], 0.18, grey);
@@ -484,19 +558,20 @@ export function tempo(m) {
     m.log([0, 0.48, 0.51], [0, 0.711, 0.43], 0.033, bark);
     m.log([0, 0.71, 0.46], [0, 0.71, 0.39], 0.131, bark);
   });
-  m.at([-10.2, 6.78, -6.72], 1.42, () => {
+  m.at([-10.2, 6.78, -5.71], 1.42, () => {
     m.beam([-1.66, 0.15, 0], [1.66, 0.15, 0], 0.318, 0.073, grey);
     for (const x of [-1.47, 1.47]) for (const z of [-0.39, 0.39]) {
       post(m, x, z, 0.47);
       m.tube([[x, 0.398, z], [x, 0.15, z / 3]], 0.013, chain);
     }
   });
-  // Second clearing behind the picnic shelter.
-  m.at([17.1, 6.476, -18.73], -0.22, () => crawlHill(m));
-  m.at([14.92, 6.5, -23.64], 0.07, () => swing(m));
-  m.at([15.46, 6.5, -11.47], -0.25, () => steppingStones(m));
-  m.at([11.46, 6.51, -15.54], 1.4, () => ropeBridge(m), 0.77);
-  m.at([21, 6.483, -12.63], 0.3, () => {
+  // North-west continuation of the car clearing. The stepping logs
+  // curve back from the rope bridge towards the hanging drums.
+  m.at([-5.95, 6.56, -15.45], -0.085, () => crawlHill(m));
+  m.at([-7.8, 6.49, -19.58], 0.07, () => swing(m));
+  m.at([-7.23, 6.66, -8.88], -0.15, () => steppingStones(m));
+  m.at([-11.58, 6.67, -13.69], 1.4, () => ropeBridge(m), 0.77);
+  m.at([-1.26, 6.61, -11.24], 0.34, () => {
     for (const x of [-2.32, 2.32]) post(m, x, 0, 2.46, 0.087, honey);
     m.log([-2.47, 2.49, 0], [2.47, 2.49, 0], 0.093, honey);
     for (let i = 0; i < 7; i++) {
@@ -505,7 +580,7 @@ export function tempo(m) {
       m.log([x, 0.36 + i % 2 * 0.16, 0], [x, 0.717 + i % 2 * 0.16, 0], 0.132, honey);
     }
   });
-  m.at([23.8, 6.5, -21.52], -0.27, () => {
+  m.at([0.93, 6.51, -18.38], 0.19, () => {
     for (const x of [-0.73, 0.73]) for (const z of [-0.73, 0.73]) post(m, x, z, 2.16, 0.086, honey);
     m.box([-0.77, 1.187, -0.77], [0.77, 1.29, 0.77], honey, '');
     m.beam([0, 1.28, 0.74], [0, 0.23, 3.05], 0.62, 0.046, chain);

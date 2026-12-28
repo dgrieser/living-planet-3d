@@ -167,29 +167,107 @@ function captain(m, toast = true) {
   m.oval([0.283, 1.66, 0.08], [0.008, 0.008, 0.008], black);
 }
 
+// The gate shark is one tapered shell. Each cross-section gives the
+// centre height, vertical radius and half-width, from tail to snout.
 function shark(m) {
-  const back = { color: [0.071, 0.218, 0.38] };
-  m.oval([0, 0, 0], [0.978, 0.249, 0.221], back, 16);
-  m.oval([0.201, -0.084, 0], [0.76, 0.184, 0.212], bone, 12);
-  m.oval([0.455, 0.041, 0], [0.59, 0.189, 0.216], back, 12);
-  m.oval([0.819, -0.075, 0], [0.179, 0.058, 0.151], boots);
-  for (const d of [-1, 1]) {
-    m.oval([0.744, 0.105, d * 0.154], [0.026, 0.026, 0.022], black);
-    for (let i = 0; i < 8; i++) {
-      const x = 0.693 + i * 0.034;
-      m.face([[x, -0.042, d * 0.161], [x + 0.029, -0.045, d * 0.161], [x + 0.012, -0.084, d * 0.161]], bone, { flip: d > 0 });
+  const back = [0.049, 0.159, 0.294], flank = [0.157, 0.356, 0.506], belly = [0.67, 0.698, 0.633];
+  const body = [
+    [-1.077, 0.063, 0.034, 0.016], [-0.95, 0.033, 0.049, 0.035], [-0.83, 0.01, 0.064, 0.054],
+    [-0.68, -0.013, 0.101, 0.082], [-0.48, -0.027, 0.147, 0.12], [-0.23, -0.028, 0.202, 0.161],
+    [0.05, -0.008, 0.241, 0.204], [0.27, 0.006, 0.25, 0.225], [0.47, 0.019, 0.238, 0.22],
+    [0.595, 0.029, 0.21, 0.209], [0.683, 0.073, 0.158, 0.192], [0.789, 0.092, 0.122, 0.171],
+    [0.897, 0.095, 0.095, 0.137], [0.99, 0.102, 0.059, 0.084], [1.046, 0.102, 0.023, 0.038],
+    [1.054, 0.101, 0.004, 0.005],
+  ];
+  const section = (x) => {
+    const j = body.findIndex(([u]) => u >= x);
+    const a = body[j - 1], b = body[j];
+    return b.map((v, k) => a[k] + (v - a[k]) * (x - a[0]) / (b[0] - a[0]));
+  };
+  const oval = ([x, y, h, w], a, gap = 0) => [x, y + (h + gap) * Math.cos(a), (w + gap) * Math.sin(a)];
+  function shell(rows, tone) {
+    const point = (i, j) => {
+      const row = rows[i], a = j * Math.PI / 12;
+      const before = oval(rows[Math.max(i - 1, 0)], a), after = oval(rows[Math.min(i + 1, rows.length - 1)], a);
+      const y = Math.cos(a) / row[2], z = Math.sin(a) / row[3];
+      const x = -(y * (after[1] - before[1]) + z * (after[2] - before[2])) / (after[0] - before[0]);
+      const n = Math.hypot(x, y, z);
+      return { p: oval(row, a), normal: [x / n, y / n, z / n], color: tone(Math.cos(a)) };
+    };
+    for (let i = 1; i < rows.length; i++) for (let j = 0; j < 24; j++) {
+      const face = [point(i - 1, j), point(i - 1, j + 1), point(i, j + 1), point(i, j)];
+      m.face(face.map((v) => v.p), {}, { normals: face.map((v) => v.normal), colors: face.map((v) => v.color) });
     }
-    for (const flip of [false, true]) {
-      m.face([[-0.8, 0, 0], [-1.34, d * 0.395, 0], [-1.173, 0, 0]], back, { flip });
-      m.face([[0.08, 0, d * 0.1], [-0.388, -0.37, d * 0.36], [-0.34, -0.07, d * 0.13]], back, { flip });
-    }
-    m.face([[-0.27, 0.21, 0], [-0.328, 0.52, 0], [0.127, 0.21, 0]], back, { flip: d > 0 });
+    for (const i of [0, rows.length - 1]) m.face(Array.from({ length: 24 }, (_, j) => point(i, j).p), { color: tone(0) }, { flip: i === 0 });
   }
-  // Cotton net cradling the belly, on two short hangers.
-  for (const x of [-0.67, 0.23]) m.tube([[x, -0.2, 0], [x, 0.6, 0]], 0.012, black);
-  for (let i = 0; i < 10; i++) for (const d of [-1, 1]) {
-    const x = -0.87 + i * 0.103;
-    m.tube([[x, 0.29, 0.011], [x + d * 0.106, 0.053, 0.233], [x + d * 0.209, -0.14, 0.209], [x + d * 0.301, -0.295, 0]], 0.006, wood, 4);
+  shell(body, (c) => c < -0.21 ? belly : c < 0.46 ? flank : back);
+  shell([[0.49, -0.109, 0.085, 0.156], [0.62, -0.134, 0.068, 0.178], [0.731, -0.128, 0.049, 0.154],
+    [0.827, -0.11, 0.039, 0.115], [0.904, -0.083, 0.021, 0.057], [0.923, -0.078, 0.006, 0.021]],
+  (c) => c > 0.35 ? [0.22, 0.068, 0.051] : belly);
+  m.oval([0.732, -0.056, 0], [0.163, 0.064, 0.132], { color: [0.052, 0.009, 0.008] }, 16);
+  // Thick leading edges taper down to the trailing edge on each fin.
+  function fin(outline, core, offset) {
+    for (const d of [-1, 1]) {
+      const mid = core.map((v, k) => v + d * offset[k]);
+      for (let j = 0; j < outline.length; j++) {
+        const edge = [outline[j], outline[(j + 1) % outline.length], mid];
+        const shade = { color: j % 3 ? back : [0.064, 0.196, 0.33] };
+        m.face(edge, shade, { flip: d < 0 });
+      }
+    }
+  }
+  fin([[0.146, 0.18, 0], [0.063, 0.315, 0], [-0.074, 0.448, 0], [-0.162, 0.473, 0],
+    [-0.157, 0.346, 0], [-0.214, 0.241, 0], [-0.322, 0.156, 0], [-0.13, 0.136, 0]], [-0.077, 0.252, 0], [0, 0, 0.056]);
+  fin([[-0.894, 0.02, 0], [-1.024, 0.187, 0], [-1.195, 0.354, 0], [-1.373, 0.431, 0],
+    [-1.194, 0.194, 0], [-1.144, 0.058, 0], [-1.185, -0.059, 0], [-1.295, -0.26, 0],
+    [-1.146, -0.195, 0], [-1.017, -0.08, 0]], [-1.081, 0.047, 0], [0, 0, 0.039]);
+  for (const d of [-1, 1]) {
+    const wing = (x, y, z) => [x, y, d * z];
+    const blade = [wing(0.39, -0.054, 0.16), wing(0.21, -0.077, 0.17), wing(0.094, -0.18, 0.314),
+      wing(-0.141, -0.289, 0.531), wing(0.028, -0.272, 0.515), wing(0.261, -0.158, 0.351)];
+    fin(d > 0 ? blade : blade.reverse(), wing(0.194, -0.164, 0.341), [0, 0.029, d * 0.017]);
+    m.oval(wing(0.764, 0.125, 0.168), [0.027, 0.025, 0.012], { color: [0.022, 0.037, 0.045] }, 12);
+    m.oval(wing(0.772, 0.133, 0.179), [0.006, 0.006, 0.002], { color: belly });
+    m.oval(wing(0.949, 0.068, 0.096), [0.016, 0.005, 0.008], black);
+    for (let j = 0; j < 5; j++) {
+      const row = section(0.425 + 0.033 * j);
+      m.tube([1.37, 1.53, 1.72, 1.94 - 0.023 * j].map((a) => oval(row, a * d, 0.001)), 0.004, { color: back }, 4);
+    }
+    for (let j = 0; j < 10; j++) {
+      const t = j / 9;
+      const x = 0.659 + 0.026 * j, z = (0.145 - 0.078 * t * t) * d;
+      const [, centre, h, w] = section(x);
+      const y = centre - h * Math.sqrt(1 - (z / w) ** 2);
+      m.at([x, y, z], 0, () => m.turned([[0, -0.043 + 0.01 * t], [0.014, 0.011]], bone, { sides: 5 }));
+    }
+  }
+
+  // A single open sling. Both diagonals share their knots and follow
+  // the changing girth under the fish. The selvedges sag between rings.
+  const twine = { color: [0.185, 0.139, 0.084] };
+  const n = 22;
+  const knot = (i, j) => {
+    const t = i / n, sag = 4 * t * (1 - t);
+    const x = -0.905 + 1.132 * t + 0.025 * Math.sin(j * Math.PI / 10) * sag;
+    const row = section(x);
+    const arc = Math.max(-7, Math.min(j, 7));
+    const p = oval(row, Math.PI - arc * 0.303, 0.015 + 0.012 * sag);
+    if (Math.abs(j) <= 7) return p;
+    const pull = (Math.abs(j) - 7) / 3;
+    const h = 0.305 + 0.124 * t - 0.16 * sag;
+    return [x, p[1] + pull * (h - p[1]), p[2] * (1 - pull * (0.91 - 0.68 * sag))];
+  };
+  for (let i = 0; i < n; i++) for (let j = -10; j < 10; j++) {
+    const flip = (i + j) & 1;
+    m.tube([knot(i, j + flip), knot(i + 1, j + 1 - flip)], 0.0039, twine, 4);
+  }
+  for (const d of [-10, 10]) m.tube(Array.from({ length: n + 1 }, (_, i) => knot(i, d)), 0.007, twine);
+  for (const i of [0, n]) {
+    const [x, y] = knot(i, 10);
+    const eye = [x, y + 0.02, 0];
+    m.tube([eye, ...Array.from({ length: 21 }, (_, j) => knot(i, j - 10)), eye], 0.006, twine);
+    m.tube([eye, [x + 0.034, 0.56, 0]], 0.007, brass);
+    m.oval(eye, [0.016, 0.018, 0.016], brass);
   }
 }
 

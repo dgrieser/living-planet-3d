@@ -4,14 +4,25 @@
 export const BANK = { x: 175, z: -5305 };
 const CHANNEL = 149;
 const HALF_PI = Math.PI / 2;
-const rows = [0, -1.84, 2.48, -5.25, 4.12, -6.72, 7.7];
+// Offset along the bank, distance above the wash, bearing, scale and coat.
+// Keep the first visitors together, then spread the summer group along
+// the surveyed shelf where there is still a dry landing at +10 cm.
+const rows = [
+  [0, 0.57, -0.38, 1, 0x939fa5], [-1.84, 1.8, 0.63, 0.88, 0x72818c],
+  [2.48, 1.2, -1.08, 1.07, 0x766f64], [-5.25, 0.5, -0.75, 0.97, 0x9ca5a6],
+  [4.12, 2.23, 0.18, 0.79, 0x797470], [-6.72, 1.34, 0.95, 0.65, 0x88969c],
+  [7.7, 0.5, -0.52, 0.72, 0x626f77], [6.26, 1.9, 0.55, 1.02, 0x918b82],
+  [-9.8, 2.7, 0.16, 0.93, 0x6a716e], [10.33, 1.13, -0.67, 1.06, 0x7f888d],
+  [-11.4, 0.57, 0.76, 0.74, 0xa2a69f], [11.89, 2.64, -0.1, 0.83, 0x827565],
+  [-14.45, 1.2, -0.35, 1.05, 0x818e98], [14.37, 0.79, 0.93, 0.91, 0x686967],
+  [-16.24, 2.84, 0.66, 0.81, 0x9ba19e], [15.91, 2.45, -0.44, 0.68, 0x8e8477],
+];
 export const MAX_SEALS = rows.length;
-const bearings = [-0.38, 0.63, -1.08, -0.75, 0.18, 0.95, -0.52];
 
 // Illustrative counts. A small year-round group, with more visitors in
 // late spring and over the summer (https://visitfanoe.dk/en/seals/).
 // Allow for the sea level approaching the slider's +10 cm from above.
-const months = [3, 3, 3, 4, 5, 7, 7, 6, 5, 4, 3, 3];
+const months = [7, 7, 7, 9, 12, 16, 16, 14, 11, 9, 8, 7];
 export function attendance(month, level) {
   if (level < -1.55 || level > 0.100001) return 0;
   return months[month];
@@ -19,10 +30,10 @@ export function attendance(month, level) {
 
 /** Trace each resting place up the beach from the channel. The top of
  * the survey is quantised in 1/32 m steps; stop just beyond the wash. */
-function landing(height, z, level, i) {
+function landing(height, z, level, inland) {
   let x = CHANNEL + 3;
   while (x < 202 && height(x, z) < level + 0.018) x += 1;
-  return x + [0.57, 1.8, 1.2, 0.5, 2.23, 1.34, 0.5][i];
+  return x + inland;
 }
 
 function turn(from, to, step) {
@@ -50,7 +61,8 @@ function roundBank(s, dt, home) {
 /** The calendar and tide control visits; motions run on the wave clock,
  * even when a visitor holds the date still to look around. */
 export function createColony(height) {
-  const seals = rows.map((offset) => ({
+  const seals = rows.map(([offset, inland, bearing, scale, coat]) => ({
+    home: BANK.z + offset, rest: -HALF_PI + bearing, inland, scale, coat,
     z: BANK.z + offset, x: CHANNEL, yaw: HALF_PI, phase: 'away',
     target: CHANNEL, wait: 0, delay: 0, dive: 1, moving: false,
   }));
@@ -69,21 +81,20 @@ export function createColony(height) {
     }
     for (const [i, s] of seals.entries()) {
       const here = i < count;
-      const home = BANK.z + rows[i];
-      const rest = -HALF_PI + bearings[i];
+      const { home, rest } = s;
       if (level < -1.55) { // the channel itself is draining
         s.phase = 'away';
         continue;
       }
-      if (here !== (i < previousCount)) s.delay = i * 1.9;
+      if (here !== (i < previousCount)) s.delay = i * 0.81;
       s.delay = Math.max(0, s.delay - dt);
-      if (here && (trace || i >= previousCount)) s.target = landing(height, home, level, i);
+      if (here && (trace || i >= previousCount)) s.target = landing(height, home, level, s.inland);
       if (initial && here) {
         s.phase = 'rest';
         s.x = s.target;
         s.yaw = rest;
         s.dive = 0;
-        s.wait = 10 + i * 27;
+        s.wait = 10 + (i * 37) % 181;
       }
       if (s.phase === 'away') {
         if (!here || s.delay > 0) continue;

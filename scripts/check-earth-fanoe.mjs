@@ -31,7 +31,7 @@ import { known } from '../src/sims/earth/world/houses/known.js';
 import { houseSign, signColumns, signNames } from '../src/sims/earth/world/houses/names.js';
 
 assert.equal(new Set(MOMENTS.map((m) => m.id)).size, MOMENTS.length, 'distinct moment links');
-assert.equal(attendance(11, 0.1), 3);
+assert.equal(attendance(11, 0.1), 7);
 assert.equal(attendance(6, 0.1), MAX_SEALS);
 assert.equal(attendance(6, 0.11), 0);
 assert.equal(attendance(6, -60), 0);
@@ -53,12 +53,14 @@ for (const fps of [15, 60]) {
     }
   }
   play(1, 11, 0.1);
-  assert.equal(seals.filter((s) => s.phase === 'rest' && height(s.x) > 0.1).length, 3);
+  assert.equal(seals.filter((s) => s.phase === 'rest' && height(s.x) > 0.1).length, 7);
   play(115, 11, 0.1);
   assert.deepEqual([...phases], ['rest', 'out', 'round', 'in']);
   assert.equal(first.phase, 'rest');
   play(70, 6, -0.75);
   assert.ok(seals.every((s) => s.phase !== 'away'));
+  assert.equal(seals.length, 16);
+  for (const s of seals) assert.ok([s.x, s.z, s.yaw, s.target, s.scale, s.coat].every(Number.isFinite));
   play(60, 6, 0.7);
   assert.ok(seals.every((s) => s.phase === 'away'));
   play(1, 11, 0);
@@ -124,7 +126,15 @@ checkView(FOREST, playground, PLACES.fanoe.find((p) => p.id === FOREST.id), 8.02
   assert.equal(contact(ctx, 1201.95, 2130.33, 0.29, 7.86).hit, 'wall', 'Red gate');
   assert.equal(contact(ctx, 1294.1, 2102.5, 0.29, 8.2).hit, 'wall', 'Crocodile bench');
 })(1283.17, 2123.19);
-for (const [site, build, y, x, z] of [[TEMPO, tempo, 6.69, -918.4, -4361], [GOLF, golf, 4.65, -782.55, -3390.47], [RESORT, resort, 7.68, RESORT.x, RESORT.z]]) {
+checkView(TEMPO, tempo, PLACES.fanoe.find((p) => p.id === TEMPO.id), 6.69, (ctx) => {
+  for (let x = -935; x < -913; x += 0.25) {
+    assert.equal(contact(ctx, x, -4354, 0.29, 6.69).hit, null, 'Trail between the eagle and biplane');
+  }
+  for (const [x, z] of [[-918.4, -4360.13], [-918.04, -4352.13], [-930.25, -4350], [-929.42, -4371.81]]) {
+    assert.equal(contact(ctx, x, z, 0.29, 6.69).hit, 'wall', 'Shelter, biplane, swing and hill at ' + x);
+  }
+})(-918.4, -4361);
+for (const [site, build, y, x, z] of [[GOLF, golf, 4.65, -782.55, -3390.47], [RESORT, resort, 7.68, RESORT.x, RESORT.z]]) {
   checkView(site, build, PLACES.fanoe.find((p) => p.id === site.id), y)(x, z);
 }
 assert.ok(Math.abs(marinaAt(111, -5029.36) - 2.175) < 0.001);
@@ -196,11 +206,12 @@ const platform = PLACES.fanoe.find((p) => p.id === 'paelebjerg');
 const [px, , pz] = frame.fromLonLat(platform.lon, platform.lat, 0);
 assert.ok(Number.isFinite(platformAt(px, pz)));
 checkView(PAELEBJERG, paelebjerg, platform, platformAt(px, pz), (ctx) => {
+  assert.equal(contact(ctx, 344.5, 1353.44, 0.29, platformAt(px, pz)).hit, 'wall', 'Rail behind the table');
   // Descend both flights over a lower terrain surface. The actual
   // treads must support the walker continuously, including at the bends.
   ctx.terrain.heightAt = () => 10;
   for (const route of [
-    [[344.5, 1353.4], [345.75, 1350.95], [346.65, 1349.2], [341.2, 1341.3]],
+    [[346.72, 1353.4], [346.93, 1351.2], [346.65, 1349.2], [341.2, 1341.3]],
     [[346.6, 1358.7], [349.6, 1361.8], [353.2, 1363.3], [359.7, 1366]],
   ]) {
     let feet = platformAt(px, pz);
@@ -310,6 +321,11 @@ const paint = nordbyPaint();
 const strokes = markings();
 assert.ok(strokes.every((s) => s.every(Number.isFinite) && s[4] > 0 && s[5] > 0));
 assert.ok(strokes.filter(([x]) => x < 0).length >= 60, 'SuperBrugsen bay dividers');
+const waterfront = strokes.filter(([, z]) => z > -5341 && z < -5319);
+assert.ok(waterfront.length >= 3 && waterfront.every(([x, z]) => {
+  const offset = x - 114 + (z + 5320) * 0.217;
+  return offset > -0.2 && offset < 3.65;
+}), 'Lane lines stay between the Langelinie kerbs');
 const floats = paint.image.data;
 for (let i = 0; i < floats[0]; i++) assert.ok(floats[i * 4] + 2 * floats[i * 4 + 1] <= floats.length / 4);
 paint.dispose();

@@ -1,6 +1,7 @@
 /** Shop fronts in the Fanø frame. Local +z faces the customer. Frontages,
  * bays and pitches follow the 2025 Skråfoto and the building footprints.
  * Ground-level details after SPAR Fanø and VisitDenmark's shop photos. */
+import { Matrix4 } from 'three/webgpu';
 import { KIND, LAYING } from './kit.js';
 import { STOPPESTEDET, restaurantSigns } from './stoppestedet.js';
 
@@ -278,7 +279,15 @@ function nyform(m) {
   for (const x of [4.57, 4.83]) m.log([x, 0.94, 0.47], [x, 1.55, 0.47], 0.022, zinc);
   m.box([-9.32, 2.56, 0], [9.36, 2.79, 2.58], trim, '');
   m.box([-9.3, -0.18, 0], [9.36, 0.116, 2.95], setts);
-  m.slab([[-9.3, -0.032, 4.56], [9.36, -0.032, 4.56], [9.36, 0.116, 2.95], [-9.3, 0.116, 2.95]], setts, 0.12);
+  // The forecourt falls gently to the sidewalk. Keep the cycle stands
+  // in the same inclined plane so both contact patches sit on the setts.
+  const slope = 0.055;
+  const apron = new Matrix4().makeRotationX(Math.atan(slope)).setPosition(0, 0.116, 2.95);
+  m.under(apron, () => {
+    m.slab([[-9.3, 0, 2.64], [9.36, 0, 2.64], [9.36, 0, 0], [-9.3, 0, 0]], setts, 0.12);
+    bicycle(m, 7.47, 0.83, -0.74, { color: [0.013, 0.21, 0.29] });
+    bicycle(m, 6.66, 0.99, -0.87, iron);
+  });
   for (const [a, b, h] of [[-9.43, 0.15, 4.77], [0.15, 9.53, 4.27]]) {
     m.slab([[a, 2.98, 2.86], [b, 2.98, 2.86], [b, h, 0.06], [a, h, 0.06]], thatch, 0.26);
     m.slab([[a, h, 0.06], [b, h, 0.06], [b, 2.99, -2.64], [a, 2.99, -2.64]], thatch, 0.26);
@@ -358,8 +367,6 @@ function nyform(m) {
   });
   for (const x of [10.81, 15.41, 17.31]) panes(m, x - 0.85, x + 0.85, 4.08, 2.37, 4, trim, 0.66);
   m.box([12.58, 0, 4.068], [13.71, 2.42, 4.1], dark);
-  bicycle(m, 7.47, 3.66, -0.74, { color: [0.013, 0.21, 0.29] });
-  bicycle(m, 6.66, 3.82, -0.87, iron);
   easel(m, 8.67, 4.56, 14, -0.49);
 }
 
@@ -414,9 +421,11 @@ function easel(m, x, z, slot, yaw = 0) {
 function bicycle(m, x, z, turn, paint) {
   m.at([x, 0, z], turn, () => {
     for (const dx of [-0.56, 0.56]) {
-      const rim = Array.from({ length: 19 }, (_, j) => [dx + 0.327 * Math.cos(j * Math.PI / 9), 0.36 + 0.327 * Math.sin(j * Math.PI / 9), 0]);
-      m.tube(rim, 0.029, iron);
-      for (let j = 0; j < 9; j++) m.tube([rim[j], rim[j + 9]], 0.004, zinc, 3);
+      const circle = (r) => Array.from({ length: 25 }, (_, j) => [dx + r * Math.cos(j * Math.PI / 12), 0.36 + r * Math.sin(j * Math.PI / 12), 0]);
+      m.tube(circle(0.331), 0.029, iron);
+      const rim = circle(0.301);
+      m.tube(rim, 0.012, zinc, 5);
+      for (let j = 0; j < 12; j++) m.tube([rim[j], rim[j + 12]], 0.003, zinc, 3);
     }
     m.tube([[-0.56, 0.36, 0], [-0.18, 0.83, 0], [0, 0.33, 0], [-0.56, 0.36, 0]], 0.022, paint);
     m.tube([[0, 0.33, 0], [0.4, 0.84, 0], [-0.18, 0.71, 0]], 0.028, paint);
