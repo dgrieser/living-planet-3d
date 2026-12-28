@@ -33,6 +33,17 @@ const WINDOW = 8;
 const key = (z, x, y) => `${z}/${x}/${y}`;
 const E2 = (WGS84.a ** 2 - WGS84.b ** 2) / WGS84.a ** 2;
 
+export function triangleHeight(u, v, at) {
+  const i = Math.floor(u), j = Math.floor(v);
+  const x = u - i, y = v - j;
+  if ((i + j) & 1) {
+    if (x + y <= 1) return (1 - x - y) * at(i, j) + x * at(i + 1, j) + y * at(i, j + 1);
+    return (x + y - 1) * at(i + 1, j + 1) + (1 - y) * at(i + 1, j) + (1 - x) * at(i, j + 1);
+  }
+  return (1 - Math.max(x, y)) * at(i, j) + Math.min(x, y) * at(i + 1, j + 1)
+    + (x > y ? (x - y) * at(i + 1, j) : (y - x) * at(i, j + 1));
+}
+
 function tileGeometry(segments) {
   const n = segments + 1;
   const position = [];
@@ -340,6 +351,7 @@ export function createTerrain(ctx, sources) {
       for (const child of node.children) visit(child, view);
       return;
     }
+    node.selectedAt = tick;
     selected.push(node);
   }
 
@@ -755,18 +767,41 @@ export function createTerrain(ctx, sources) {
       const y = Math.floor(ty / k);
       const slot = nodes.get(key(z, x, y))?.height;
       if (!slot || slot.layer < 0) continue;
-      const u = (tx / k - x) * 256 + 1;
-      const v = (ty / k - y) * 256 + 1;
-      const i = Math.floor(u);
-      const j = Math.floor(v);
-      const at = (a, b) => { const o = (b * H + a) * 2; return slot.packed[o] * 256 + slot.packed[o + 1]; };
-      const fu = u - i;
-      const fv = v - j;
-      const value = (at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv;
-      return value * slot.scale + slot.min;
+      return packedHeight(slot, tx / k - x, ty / k - y);
     }
     return 0;
   }
+  function packedHeight(slot, s, t) {
+    const u = s * 256 + 1, v = t * 256 + 1;
+    const i = Math.floor(u), j = Math.floor(v);
+    const at = (a, b) => { const o = (b * H + a) * 2; return slot.packed[o] * 256 + slot.packed[o + 1]; };
+    const fu = u - i, fv = v - j;
+    const value = (at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv;
+    return value * slot.scale + slot.min;
+  }
+
+  // Small animals stand on the rendered land, which can differ noticeably
+  // from the finer samples on steep dunes. Match tileGeometry's triangles
+  // and inherit the selected tile's height source just as the GPU does.
+  function meshHeightAt(x, z) {
+    const { lon, lat } = frame.toLonLat(x, 0, z);
+    const [tx, ty] = lonLatToTile(lon, lat, NEAR_ZOOM);
+    const n = quality.tileSegments;
+    for (let zoom = NEAR_ZOOM; zoom >= ROOT_ZOOM; zoom--) {
+      const k = 2 ** (NEAR_ZOOM - zoom);
+      const tile = nodes.get(key(zoom, Math.floor(tx / k), Math.floor(ty / k)));
+      if (tile?.selectedAt !== tick) continue;
+      let source = tile;
+      while (source && source.height.layer < 0) source = source.parent;
+      if (!source) return 0;
+      const scale = 2 ** (zoom - source.z);
+      const u = (tx / k - tile.x) * n, v = (ty / k - tile.y) * n;
+      const at = (i, j) => packedHeight(source.height, (tile.x + i / n) / scale - source.x, (tile.y + j / n) / scale - source.y);
+      return triangleHeight(u, v, at);
+    }
+    return groundAtLonLat(lon, lat);
+  }
+
   const heightAt = (x, z) => {
     const p = frame.toLonLat(x, 0, z);
     return heightAtLonLat(p.lon, p.lat);
@@ -784,7 +819,7 @@ export function createTerrain(ctx, sources) {
   }
 
   return {
-    pools, floors, addSurface, update, heightAt, heightAtLonLat, coverAt, window, stats, sampleHeight, upAt, orient,
+    pools, floors, addSurface, update, heightAt, meshHeightAt, heightAtLonLat, coverAt, window, stats, sampleHeight, upAt, orient,
     /** xz of the drawing frame at the current fragment / vertex */
     worldXZ: positionWorld.xz,
     get revision() { return revision; },

@@ -50,7 +50,7 @@ const MODELS = {
   danibo: { build: danibo, flood: 0, sheet: 'danibo', floor: forecourtAt },
 };
 /** painted sheets in models/: size, colour if the picture does not arrive (the ship is white all over then and has no railings) */
-const SHEETS = { ferry: { size: [4096, 2048], blank: [214, 214, 206, 0] }, danibo: { size: [2048, 1024], blank: [190, 188, 180, 0] } };
+const SHEETS = { coats: { size: [768, 768], blank: [194, 145, 105, 255] }, ferry: { size: [4096, 2048], blank: [214, 214, 206, 0] }, danibo: { size: [2048, 1024], blank: [190, 188, 180, 0] } };
 /** m – bunkers are drawn by squares of this size */
 const BUNKER_FIELD = 1500;
 /** m – top of the models above the ground, for their labels */
@@ -101,7 +101,7 @@ export async function create(ctx) {
   ctx.world.add(group);
   const models = new Set(places.map((p) => p.model));
   const seals = ctx.areaId === 'fanoe' ? createSeals(ctx) : null;
-  const wildlife = ctx.areaId === 'fanoe' ? createWildlife(ctx) : null;
+  let wildlife;
   const kites = ctx.areaId === 'fanoe' ? createKites(ctx) : null;
   const lamps = [];
   const floors = places.map((p) => MODELS[p.model]?.floor).filter(Boolean);
@@ -126,7 +126,8 @@ export async function create(ctx) {
     paints[name] = null;
     const use = (sheet, options) => {
       Object.assign(sheet, { name, flipY: false, colorSpace: THREE.SRGBColorSpace, needsUpdate: true, ...options });
-      paints[name] = { sheet, material: createLandmarkMaterial(ctx, sheet) };
+      if (name === 'coats') wildlife = createWildlife(ctx, sheet);
+      else paints[name] = { sheet, material: createLandmarkMaterial(ctx, sheet) };
     };
     if (name === 'village') return use(new THREE.CanvasTexture(villageSigns()), { anisotropy: ctx.quality.anisotropy });
     if (name === 'shops') return use(new THREE.CanvasTexture(shopSigns()), { anisotropy: ctx.quality.anisotropy });
@@ -184,6 +185,7 @@ export async function create(ctx) {
   const ships = [];
   const where = {};
   if (course) loadPaint('ferry');
+  if (ctx.areaId === 'fanoe') loadPaint('coats');
   const decks = [];
   function sail({ time }) {
     const eye = ctx.view.position;

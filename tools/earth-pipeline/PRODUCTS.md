@@ -169,6 +169,11 @@ the place and size of every part is the same in the step and in `world/landmarks
 `danibo.webp` (step `danibo_paint.py`, drawn from scratch as well): lettering, frieze and rooms behind the large panes of the house at the quay of
 Nordby, 2048 × 1024. Alpha as above; on the lettering 1 = paint, 0 = bare wall. `REGIONS` is the same in the step and in `world/landmarks/danibo.js`.
 
+`coats.webp` is a 768 × 768 sRGB sheet shared by the land animals. The top half holds short fur, the bottom left
+holds the fawn's spots and the bottom right holds breast and wing feathers. The skin coordinates are in
+`world/landmarks/fauna.js`. Rebuild it from the repository root with `node tools/earth-pipeline/animal-coats.mjs`
+and ImageMagick 7.
+
 ## `global/` – the planet away from the hero areas
 
 Steps `steps/global_layers.py` (all of it) and `steps/global_height.py`. All rasters are plate carrée – column 0 at 180° W, row 0 at 90° N – unless noted.

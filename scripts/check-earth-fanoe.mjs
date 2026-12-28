@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { Group, Vector3 } from 'three/webgpu';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createFrame } from '../src/sims/earth/core/frame.js';
+import { triangleHeight } from '../src/sims/earth/world/terrain.js';
 import { Model } from '../src/sims/earth/world/landmarks/kit.js';
 import { QUAY, quay, quayWalkAt } from '../src/sims/earth/world/landmarks/quay.js';
 import { createPopulation } from '../src/sims/earth/model/wildlife.js';
@@ -255,7 +256,45 @@ assert.equal(finishes, 501);
 console.log(`✔ ${finishes} cottage finishes, ${placed.length} façades carry ${labels.size} distinct house names`);
 
 assert.deepEqual(outlets, new Set(FRONTS.map((s) => s.id)));
+// Check both possible diagonals of the terrain grid with a single
+// raised corner. Bilinear samples would leave paws hanging in the air.
+const corner = (x, y) => x === 1 && y === 1 ? 1 : 0;
+for (const [u, v, h] of [[0.25, 0.75, 0.25], [0.75, 0.5, 0.5], [1.25, 0.5, 0.5], [1.75, 0.75, 0.25]]) {
+  assert.equal(triangleHeight(u, v, corner), h);
+}
+
 const visitor = { x: -1300, y: 7, z: -2080 };
+const sizes = { deer: new Set(), rabbit: new Set(), pheasant: new Set() };
+for (const x of [-1500, -1300, -1100]) {
+  const local = createPopulation(() => 6);
+  const seen = local.update({ ...visitor, x }, 0);
+  const groups = new Map();
+  for (const a of seen) {
+    if (!groups.has(a.group)) groups.set(a.group, []);
+    groups.get(a.group).push(a);
+  }
+  for (const members of groups.values()) {
+    const { kind } = members[0];
+    sizes[kind].add(members.length);
+    assert.ok(members.every((a) => a.kind === kind));
+    const young = members.filter((a) => a.fawn);
+    assert.equal(young.length, Number(kind === 'deer' && members.length === 3));
+    assert.ok(young.every((a) => a.scale < 0.7 && !a.buck));
+  }
+  // Startle the group at the fawn's end. Keep the whole family in
+  // range, including when the view distance cuts through the group.
+  const baby = seen.find((a) => a.fawn);
+  const family = groups.get(baby.group);
+  const observer = { x: baby.x + 2, z: baby.z, y: 7 };
+  for (let i = 0; i < 160; i++) {
+    local.update(observer, 0.05);
+    if (i === 0) assert.ok(family.every((a) => a.alert));
+    assert.ok(Math.hypot(baby.x - family[0].x, baby.z - family[0].z) <= 5.75);
+  }
+  const edge = local.update({ ...observer, x: baby.x + 127.9, z: baby.z }, 0);
+  assert.equal(edge.filter((a) => a.group === baby.group).length, 3);
+}
+assert.deepEqual(sizes, { deer: new Set([1, 2, 3]), rabbit: new Set([1, 3, 5]), pheasant: new Set([1]) });
 const population = createPopulation((x) => x < -1230 ? 6 : NaN);
 const herd = population.update(visitor, 0.016);
 assert.deepEqual(new Set(herd.map((a) => a.kind)), new Set(['deer', 'rabbit', 'pheasant']));
@@ -280,7 +319,9 @@ const animals = createWildlife({
 const eye = { x: -1300, y: 7, z: -2080 };
 animals.update({ eye, dt: 1 / 60, time: 0 });
 const bodies = world.getObjectByName('Fanø wildlife').children;
-assert.deepEqual(new Set(bodies.map((m) => m.name)), new Set(['deer', 'rabbit', 'pheasant']));
+assert.deepEqual(new Set(bodies.map((m) => m.name)), new Set(['deer', 'fawn', 'rabbit', 'pheasant']));
+assert.equal(new Set(bodies.map((m) => m.material)).size, 1, 'All animals share a coat atlas');
+assert.equal(new Set(bodies.map((m) => m.skeleton)).size, bodies.length, 'Independent poses');
 const count = bodies.length;
 world.updateMatrixWorld();
 const shapes = new Map();

@@ -1,6 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { createPopulation } from '../../model/wildlife.js';
-import { anatomy, coatTexture } from './fauna.js';
+import { anatomy } from './fauna.js';
 
 const { sin, cos, PI } = Math;
 
@@ -8,14 +8,24 @@ function deer(b, t, a, move) {
   const lower = (1 - a.attention) * (1 - move) * (0.5 + 0.5 * sin(t * 0.81));
   b.neck.rotation.set(1.79 * lower + 0.28 * move, 0.12 * sin(t) + a.glance * 0.31, 0);
   b.head.rotation.set(-0.74 * lower - 0.23 * move + 0.041 * sin(1.7 * t), 0.27 * sin(t * 0.82) + a.glance * 0.53, 0.062 * cos(t));
-  b.rack.scale.setScalar(a.scale > 0.963 ? 1 : 0.001);
-  const bound = Math.max(0, sin(a.stride)) * Math.min(1, a.speed / 5);
+  if (b.rack) b.rack.scale.setScalar(a.buck ? 1 : 0.001);
+  else {
+    // Relatively big head, shorter muzzle and long ears on the young.
+    b.head.scale.set(1.13, 1.12, 0.86);
+    b.neck.rotation.x += 0.07 * sin(2.2 * t);
+  }
+  const run = Math.min(1, a.speed / 5);
+  const bound = Math.max(0, sin(a.stride)) * run;
   b.body.position.y = bound * 7 - 0.98 * move * cos(a.stride * 2);
+  b.body.rotation.x = -0.084 * run * cos(a.stride);
+  b.body.scale.x = 1 + 0.011 * sin(t * 2.5);
+  b.neck.rotation.x += 0.06 * move * sin(a.stride * 2);
   for (const d of [-1, 1]) {
     b['ear' + d].rotation.set(sin(t * 3 + d) * 0.1, d * (a.attention * 0.71 - 0.3), d * a.attention * 0.3);
     for (const rear of [false, true]) {
       const leg = (rear ? 'hind' : 'fore') + d;
-      const phase = a.stride + (d < 0 ? PI : 0) + (rear ? 3.02 : 0);
+      // Opposite leg pairs at a walk, hind feet gathering together at a bound.
+      const phase = a.stride + (d < 0 ? PI - 2.74 * run : 0) + (rear ? 3.02 : 0);
       const bend = move * Math.max(0, cos(phase)) * (rear ? 0.59 : 0.73);
       b[leg].rotation.x = -sin(phase) * move * 0.39 - bend * 0.48;
       b['knee' + leg].rotation.x = bend;
@@ -26,12 +36,22 @@ function deer(b, t, a, move) {
 function rabbit(b, t, a, move) {
   const hop = Math.max(0, sin(a.stride)) * move;
   b.body.position.y = 12.5 * hop;
+  b.body.scale.z = 1 + 0.14 * hop;
+  b.body.scale.y = 1 + 0.036 * hop - 0.057 * Math.max(0, -sin(a.stride)) * move;
+  b.head.position.y = 17 + 1.64 * (a.attention - move);
+  const sniff = sin(27 * t) * (0.5 + 0.5 * sin(3.2 * t));
+  b.nose.position.y = -0.2 + 0.18 * sniff;
+  b.tail.rotation.x = 0.11 * sin(4.23 * t) + hop * 0.61;
+  b.body.scale.x = 1 + 0.022 * sin(t * 4.7);
   b.body.rotation.x = -0.17 * cos(a.stride) * hop;
   b.head.rotation.set((1 - a.attention) * (0.32 + 0.42 * sin(3.2 * t)) - 0.18 * a.attention, 0.21 * sin(t * 1.65) + a.glance * 0.6, 0.08 * sin(t));
   for (const d of [-1, 1]) {
-    b['ear' + d].rotation.set(-move * 0.97 - b.head.rotation.x * 0.68 + 0.17 * cos(t * 2.8 + d), 0, d * 0.1 * sin(t * 4 + d));
-    b['hind' + d].rotation.x = -0.72 * hop * cos(a.stride);
-    b['fore' + d].rotation.x = 0.94 * hop * cos(a.stride);
+    const flick = Math.max(0, cos(1.75 * t + d)) ** 16;
+    b['ear' + d].rotation.set(-move * 0.97 - b.head.rotation.x * 0.68 - 0.27 * flick, d * (0.43 + 0.55 * flick),
+      d * ((1 - a.attention) * 0.14 - 0.19 * flick));
+    b['hind' + d].rotation.x = 1.17 * hop * cos(a.stride);
+    b['fore' + d].position.z = 8 + 1.66 * cos(a.stride) * move;
+    b['fore' + d].rotation.x = -1.08 * hop * cos(a.stride);
   }
 }
 
@@ -39,7 +59,8 @@ function pheasant(b, t, a, move) {
   const stride = move * sin(a.stride);
   const peck = (1 - a.attention) * (1 - move) * (0.5 + 0.5 * sin(t * 3)) ** 3;
   b.body.position.y = Math.abs(stride) * 1.51;
-  b.neck.rotation.x = 0.27 + 1.95 * peck + 0.35 * move;
+  b.neck.rotation.x = 0.27 + 1.95 * peck + 0.35 * move + 0.16 * stride;
+  b.body.rotation.z = 0.046 * stride;
   b.head.rotation.set(0.1 - 0.91 * peck - 0.47 * move, sin(t * 2.6) * 0.46 + a.glance * 0.73, 0);
   b.tail.rotation.x = sin(1.9 * t) * 0.05 + stride * 0.08;
   for (const d of [-1, 1]) {
@@ -51,7 +72,7 @@ function pheasant(b, t, a, move) {
 
 const poses = { deer, rabbit, pheasant };
 
-export function createWildlife(ctx) {
+export function createWildlife(ctx, map = null) {
   const probe = {
     touch(kind, dx, dz, r) { if (dx * dx + dz * dz < (this.radius + r) ** 2) this.blocked = true; },
   };
@@ -78,33 +99,44 @@ export function createWildlife(ctx) {
   group.name = 'Fanø wildlife';
   ctx.world.add(group);
   const species = new Map();
-  let material;
+  const height = ctx.terrain.meshHeightAt ?? ctx.terrain.heightAt;
+  const material = new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.89 });
   return {
     update({ eye, dt, time }) {
       for (const pool of species.values()) pool.count = 0;
       for (const a of population.update(eye, dt)) {
         const { kind, x, y, z, yaw } = a;
-        if (!species.has(kind)) species.set(kind, { ...anatomy(kind), count: 0, animals: [] });
-        const pool = species.get(kind);
+        const skin = a.fawn ? 'fawn' : kind;
+        if (!species.has(skin)) species.set(skin, { ...anatomy(skin), count: 0, animals: [] });
+        const pool = species.get(skin);
         if (pool.animals.length === pool.count) {
-          material ??= new THREE.MeshStandardMaterial({ map: coatTexture(), vertexColors: true, roughness: 0.89 });
           const animal = pool.create(material);
           pool.animals.push(animal);
           group.add(animal.mesh);
         }
         const { mesh, rig } = pool.animals[pool.count++];
         mesh.visible = true;
-        mesh.position.set(x, y - (x * x + z * z) / 12742000, z);
         mesh.scale.setScalar(a.scale * 0.01);
-        // Fit to the ground between the feet, including the cross slope.
-        const span = (kind === 'deer' ? 0.27 : 0.12) * a.scale;
-        const dx = sin(yaw) * span, dz = cos(yaw) * span;
-        const slope = (u, v) => {
-          const rise = ctx.terrain.heightAt(x + u, z + v) - ctx.terrain.heightAt(x - u, z - v);
-          return Number.isFinite(rise) ? THREE.MathUtils.clamp(Math.atan(rise / (2 * span)), -0.53, 0.53) : 0;
-        };
-        mesh.rotation.set(-slope(dx, dz), yaw, slope(dz, -dx), 'YXZ');
-        poses[kind](rig, time + a.phase, a, Math.min(1, a.speed * 1.52));
+        // Fit the stance to the visible triangles. Distant silhouettes only
+        // need the centre sample, even for the larger groups.
+        const blend = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - eye.x, z - eye.z, y - eye.y), 32, 54);
+        let floor = height(x, z), pitch = 0, roll = 0;
+        if (blend > 0) {
+          const span = (kind === 'deer' ? 0.27 : 0.11) * a.scale;
+          const dx = sin(yaw) * span, dz = cos(yaw) * span;
+          const front = height(x + dx, z + dz), rear = height(x - dx, z - dz);
+          const side = height(x + dz, z - dx) - height(x - dz, z + dx);
+          const slope = (rise) => THREE.MathUtils.clamp(Math.atan(rise / (2 * span)), -0.53, 0.53) * blend;
+          pitch = slope(rear - front);
+          roll = slope(side);
+          floor += blend * (0.5 * (front + rear) - floor);
+        }
+        mesh.position.set(x, floor - 0.007 * a.scale - (x * x + z * z) / 12742000, z);
+        mesh.rotation.set(pitch, yaw, roll, 'YXZ');
+        const t = time + a.phase;
+        const blink = 1 - 0.94 * Math.max(0, cos(t * 1.29 + 0.41 * sin(t))) ** 310;
+        rig['eye-1'].scale.y = rig.eye1.scale.y = blink;
+        poses[kind](rig, t, a, Math.min(1, a.speed * 1.52));
       }
       for (const { animals, count } of species.values()) {
         for (let i = count; i < animals.length; i++) animals[i].mesh.visible = false;
@@ -116,8 +148,9 @@ export function createWildlife(ctx) {
         for (const animal of pool.animals) animal.mesh.skeleton.dispose();
         pool.geometry.dispose();
       }
-      material?.map.dispose();
-      material?.dispose();
+      map?.image?.close?.();
+      map?.dispose();
+      material.dispose();
     },
   };
 }

@@ -17,16 +17,25 @@ function pelage() {
   g.fillRect(0, 0, 512, 512);
   let seed = 193;
   const random = () => (seed = seed * 16807 % 2147483647) / 2147483647;
-  for (let i = 0; i < 5400; i++) {
+  // Pale halos around the larger rosettes, with finer salt-and-pepper
+  // speckling over the shoulders and flanks. Keep the muzzle lighter.
+  g.fillStyle = '#e1e2e3';
+  g.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 4600; i++) {
     const x = random() * 512;
     const y = random() * 512;
-    const r = 0.6 + Math.pow(random(), 4) * 6;
+    const r = (0.65 + Math.pow(random(), 3) * 8.6) * (x > 405 ? 0.55 : 1);
     const spot = g.createRadialGradient(x, y, 0, x, y, r);
-    spot.addColorStop(0, 'rgba(24,28,30,0.82)');
-    spot.addColorStop(0.52, 'rgba(42,44,48,0.54)');
+    spot.addColorStop(0, 'rgba(28,33,38,0.63)');
+    spot.addColorStop(0.52, 'rgba(46,51,55,0.57)');
+    spot.addColorStop(0.76, 'rgba(255,255,255,0.55)');
     spot.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = spot;
     g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  for (let i = 0; i < 29000; i++) {
+    g.fillStyle = i % 2 ? 'rgba(30,34,41,0.21)' : 'rgba(255,255,255,0.48)';
+    g.fillRect(random() * 512, random() * 512, random() * 2.9 + 0.7, 0.92);
   }
   g.fillStyle = 'white';
   g.fillRect(0, 0, 512, 18);
@@ -36,9 +45,10 @@ function pelage() {
   return texture;
 }
 
-const [BODY, NECK, HEAD, HIPS, TAIL, LEFT, RIGHT] = [0, 1, 2, 3, 4, 5, 6];
+const [BODY, NECK, HEAD, HIPS, TAIL, LEFT, RIGHT, EYES] = [0, 1, 2, 3, 4, 5, 6, 7];
+const parentOf = (bone) => bone === HEAD ? NECK : bone === TAIL ? HIPS : bone === EYES ? HEAD : BODY;
 const pivots = [[0, 0, 0], [0, 0.21, 0.28], [0, 0.215, 0.56], [0, 0.19, -0.21],
-  [0, 0.1, -0.61], [-0.16, 0.095, 0.27], [0.16, 0.095, 0.27]];
+  [0, 0.1, -0.61], [-0.16, 0.095, 0.27], [0.16, 0.095, 0.27], [0, 0.229, 0.73]];
 
 /** Rings along +Z from the hind flippers to the nose. Each section gives
  * z, centre height, half-width, half-height, bone, optional weight and x. */
@@ -55,7 +65,7 @@ function anatomy() {
         colors.push(...(shade ?? [light, light, light]));
         if (shade) uv.push(0.5, 0.012);
         else uv.push((z + 0.8) * 0.6, 0.05 + k / steps * 0.94);
-        joints.push(bone, bone === HEAD ? NECK : BODY, 0, 0);
+        joints.push(bone, parentOf(bone), 0, 0);
         weights.push(weight, 1 - weight, 0, 0);
         if (j && k < steps) {
           const b = first + k;
@@ -69,18 +79,19 @@ function anatomy() {
     [-0.74, 0.076, 0.002, 0.002, HIPS], [-0.69, 0.08, 0.067, 0.057, HIPS],
     [-0.59, 0.088, 0.103, 0.087, HIPS], [-0.45, 0.131, 0.151, 0.137, HIPS, 0.92],
     [-0.31, 0.163, 0.192, 0.177, HIPS, 0.69], [-0.14, 0.196, 0.23, 0.213, HIPS, 0.24],
-    [0.03, 0.206, 0.246, 0.226, BODY], [0.19, 0.201, 0.238, 0.216, NECK, 0.06],
-    [0.32, 0.189, 0.202, 0.193, NECK, 0.38], [0.43, 0.185, 0.16, 0.161, NECK, 0.81],
-    [0.51, 0.191, 0.133, 0.132, NECK], [0.56, 0.197, 0.128, 0.129, HEAD, 0.5],
-    [0.62, 0.2, 0.134, 0.133, HEAD], [0.68, 0.193, 0.126, 0.123, HEAD],
-    [0.73, 0.176, 0.103, 0.096, HEAD], [0.77, 0.16, 0.078, 0.065, HEAD],
-    [0.808, 0.16, 0.008, 0.008, HEAD],
+    [0.03, 0.206, 0.246, 0.226, BODY], [0.19, 0.195, 0.239, 0.214, NECK, 0.06],
+    [0.32, 0.176, 0.206, 0.193, NECK, 0.38], [0.41, 0.162, 0.177, 0.173, NECK, 0.72],
+    [0.48, 0.16, 0.157, 0.152, NECK, 0.92], [0.54, 0.172, 0.144, 0.145, HEAD, 0.31],
+    [0.59, 0.194, 0.146, 0.148, HEAD, 0.8], [0.635, 0.2, 0.146, 0.146, HEAD],
+    [0.68, 0.197, 0.139, 0.134, HEAD], [0.716, 0.186, 0.114, 0.11, HEAD],
+    [0.743, 0.174, 0.094, 0.082, HEAD], [0.774, 0.159, 0.076, 0.059, HEAD],
+    [0.808, 0.157, 0.013, 0.016, HEAD],
   ], 28);
-  function oval(x, y, z, w, h, d, rgb) {
+  function oval(x, y, z, w, h, d, rgb, bone = HEAD) {
     const rings = [];
     for (let j = 0; j <= 7; j++) {
       const a = PI * j / 7;
-      rings.push([z - d * cos(a), y, w * sin(a), h * sin(a), HEAD, 1, x]);
+      rings.push([z - d * cos(a), y, w * sin(a), h * sin(a), bone, 1, x]);
     }
     loft(rings, 12, rgb);
   }
@@ -98,18 +109,34 @@ function anatomy() {
       [0.114, 0.041, 0.049, 0.034, arm, 1, side * 0.282],
       [0.228, 0.091, 0.065, 0.052, arm, 1, side * 0.219],
       [0.302, 0.12, 0.044, 0.042, arm, 1, side * 0.15]], 14, [0.6, 0.63, 0.65]);
-    oval(side * 0.087, 0.224, 0.735, 0.019, 0.02, 0.018, dark);
-    oval(side * 0.09, 0.231, 0.75, 0.004, 0.004, 0.004, [2, 2, 2]);
-    oval(side * 0.033, 0.16, 0.773, 0.049, 0.041, 0.042, [1.32, 1.31, 1.23]);
-    oval(side * 0.012, 0.19, 0.811, 0.007, 0.012, 0.006, dark);
-    for (let j = 0; j < 5; j++) {
-      loft([[0.789, 0.15, 0.0016, 0.0016, HEAD, 1, side * 0.042],
-        [0.824, 0.15 + j * 0.007, 0.001, 0.001, HEAD, 1, side * 0.09],
-        [0.826 + j * 0.008, 0.11 + j * 0.018, 0.0002, 0.0002, HEAD, 1, side * 0.154]], 4, [1.8, 1.8, 1.7]);
+    // Webbing between the finger ridges and short curved claws.
+    for (let j = -2; j <= 2; j++) {
+      const dx = side * j * 0.018, tip = -0.07 + 0.013 * j * j;
+      loft([[tip, 0.019, 0.002, 0.003, arm, 1, side * 0.354 + dx],
+        [tip + 0.018, 0.029, 0.012, 0.011, arm, 1, side * 0.343 + dx],
+        [0.014, 0.036, 0.013, 0.013, arm, 1, side * 0.316 + dx],
+        [0.087, 0.058, 0.008, 0.011, arm, 1, side * 0.286 + dx * 0.71]], 7, slate);
+      loft([[-0.933 + j * j * 0.006, 0.035, 0, 0, TAIL, 1, side * 0.159 + dx * 1.5],
+        [-0.89, 0.052, 0.019, 0.009, TAIL, 1, side * 0.119 + dx * 1.36],
+        [-0.78, 0.072, 0.009, 0.008, TAIL, 1, side * 0.084 + dx]], 7, slate);
+    }
+    oval(side * 0.084, 0.227, 0.726, 0.021, 0.025, 0.027, [0.38, 0.37, 0.34]);
+    oval(side * 0.092, 0.229, 0.734, 0.017, 0.018, 0.021, dark, EYES);
+    oval(side * 0.099, 0.235, 0.751, 0.003, 0.003, 0.003, [2, 2, 2], EYES);
+    oval(side * 0.033, 0.16, 0.771, 0.054, 0.043, 0.048, [1.25, 1.17, 1.03]);
+    oval(side * 0.012, 0.192, 0.816, 0.006, 0.011, 0.006, dark);
+    for (let j = 0; j < 9; j++) {
+      const y = 0.138 + j * 0.004, x = 0.041 + (j % 3) * 0.01;
+      oval(side * x, y, 0.813 - (j % 3) * 0.003, 0.0026, 0.0026, 0.003, slate);
+      loft([[0.804, y, 0.0014, 0.0014, HEAD, 1, side * x],
+        [0.834, y, 0.0011, 0.0011, HEAD, 1, side * 0.086],
+        [0.853 + j * 0.002, 0.119 + j * 0.009, 0.0008, 0.0008, HEAD, 1, side * 0.128],
+        [0.86 + j * 0.004, 0.096 + j * 0.014, 0.0001, 0.0001, HEAD, 1, side * (0.168 + (j % 3) * 0.012)]], 5, [1.82, 1.71, 1.5]);
     }
   }
-  oval(0, 0.19, 0.797, 0.029, 0.019, 0.015, [0.085, 0.074, 0.069]);
-  oval(0, 0.128, 0.787, 0.044, 0.005, 0.013, slate);
+  oval(0, 0.19, 0.798, 0.032, 0.022, 0.019, [0.097, 0.084, 0.076]);
+  oval(0, 0.127, 0.791, 0.046, 0.005, 0.017, dark);
+  oval(0, 0.116, 0.765, 0.058, 0.015, 0.04, [1.16, 1.13, 1.08]);
 
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
@@ -128,7 +155,7 @@ function animal(geometry, map, i) {
   mesh.name = 'Harbour seal ' + (i + 1);
   const bones = pivots.map(() => new THREE.Bone());
   for (const [j, pivot] of pivots.entries()) {
-    const parent = j === HEAD ? NECK : j === TAIL ? HIPS : BODY;
+    const parent = parentOf(j);
     bones[j].position.fromArray(pivot).sub(new THREE.Vector3(...pivots[parent]));
     if (j) bones[parent].add(bones[j]);
   }
@@ -153,12 +180,14 @@ function pose(mesh, i, s, time, level, height) {
   const alert = smoothstep(sin(t * 0.39 + 0.8), 0.1, 0.86);
   const wave = smoothstep(cos(t * 0.29 - 1.1), 0.76, 0.98) * (1 - wet);
   const bones = mesh.skeleton.bones;
+  const blink = Math.max(0, cos(t * 0.95 + 0.68 * sin(t * 0.46))) ** 260;
+  bones[EYES].scale.y = 1 - 0.95 * blink;
   bones[BODY].scale.y = 1 + breathe + crawl * 0.084 * cos(stroke);
   bones[HIPS].rotation.set(wave * 0.2 + crawl * 0.12 * sin(stroke), swim * 0.37 * sin(stroke), 0);
   bones[TAIL].rotation.set(wave * (0.53 + 0.4 * sin(t * 4)) - 0.22 * swim, swim * 0.44 * sin(stroke - 1), wave * 0.32 * cos(t * 4));
   bones[LEFT].rotation.y = crawl * 0.35 * cos(stroke) + swim * (0.12 + 0.26 * cos(stroke));
   bones[RIGHT].rotation.y = -bones[LEFT].rotation.y;
-  const lift = lerp(0.06 + alert * 0.52 + crawl * 0.13 * cos(stroke), 0.47, wet);
+  const lift = lerp(-0.1 + alert * 0.73 + crawl * 0.13 * cos(stroke), 0.47, wet);
   const look = (sin(0.73 * t) * 0.49 + 0.26 * cos(0.37 * t)) * (1 - wet) * (s.moving ? 0.21 : 1);
   bones[NECK].rotation.set(-lift + breathe, look * 0.48, 0);
   bones[HEAD].rotation.set(lift * 0.45 + 0.085 * sin(1.13 * t), look * 0.68, 0.105 * cos(0.68 * t));
@@ -166,7 +195,7 @@ function pose(mesh, i, s, time, level, height) {
   const slope = Math.atan((ground - front) / 0.58);
   const drop = (x * x + z * z) / (2 * 6371000);
   const surface = level - scale * (0.361 + 0.8 * s.dive) + sin(time * 2.43 + i) * 0.022;
-  mesh.position.set(x, Math.max(ground, surface) - drop, z);
+  mesh.position.set(x, Math.max(ground - 0.012 * scale, surface) - drop, z);
   mesh.rotation.set(lerp(slope, -0.07 + 0.35 * s.dive, wet), yaw, swim * 0.075 * cos(stroke), 'YXZ');
   mesh.material.color.setHex(coats[i]).multiplyScalar(1 - wet * 0.48);
   mesh.material.roughness = 0.78 - wet * 0.52;
@@ -206,7 +235,7 @@ export function createSeals(ctx) {
         while (group.children.length <= i) group.add(animal(geometry ??= anatomy(), map ??= pelage(), group.children.length));
         const mesh = group.children[i];
         mesh.visible = true;
-        const wake = pose(mesh, i, seal, time, level, height);
+        const wake = pose(mesh, i, seal, time, level, ctx.terrain.meshHeightAt ?? height);
         if (seal.moving && wake > 0.02) {
           const { x, z, yaw } = seal;
           swimmers.array[swimmerCount.value++].set(x, z, sin(yaw) * wake, cos(yaw) * wake);
