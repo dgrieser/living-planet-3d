@@ -73,7 +73,7 @@ export async function createSources(areaId) {
   };
   const regions = global?.stats?.regions ?? []; // zooms 6 – 9 exist only around the North Sea
   return {
-    area, base, survey,
+    area, base, survey, preloaded: new Map(),
     isHero: (z, x, y) => inArea(area, z, x, y),
     /** Heights outside the baked area that know the sea floor. */
     hasSeaFloor: inAround,

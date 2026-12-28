@@ -278,7 +278,7 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
   }
   /** Height (m) from which the whole globe fits into the picture. */
   function globeHeight() {
-    const half = Math.atan(Math.tan((view.fov * DEG) / 2) * Math.min(1, aspect()));
+    const half = Math.atan(Math.tan((pictureFov() * DEG) / 2) * Math.min(1, aspect()));
     return RADIUS / Math.sin(half * 0.88) - RADIUS;
   }
   const ceiling = () => Math.max(HIGHEST, globeHeight() * 1.05);
@@ -856,6 +856,9 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
       write();
     },
     globeHeight,
+    // Apply the idle orbit before the usual frame update. Placing the camera
+    // here would cancel a gesture or a flight on every frame.
+    orbitTo(longitude) { lon = longitude; },
     get fov() { return fov; },
     set fov(v) {
       fov = v;

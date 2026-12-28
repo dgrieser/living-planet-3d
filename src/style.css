@@ -592,11 +592,10 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
   .is-sim .lp-header { gap: 0; padding: var(--sat) calc(4px + var(--sar)) 0 calc(4px + var(--sal)); }
   .is-sim .lp-brand { display: none; }
   .is-sim .lp-header__nav { display: contents; }
-  .is-sim .lp-header__back { order: -1; }
   .is-sim .lp-title { flex: 0 1 auto; margin-right: auto; height: 44px; padding: 0 10px 0 6px; font-size: 1rem; font-weight: 600; text-shadow: 0 1px 8px rgba(0, 0, 0, .7); }
   .is-sim .lp-title::before { display: none; }
-  .is-sim :is(.lp-header__back, .lp-lang) { border-color: transparent; background: transparent; color: var(--lp-text); padding: 0; }
-  .is-sim .lp-header__back .lp-icon { width: 22px; height: 22px; }
+  .is-sim :is(.lp-header__back, .lp-cinema, .lp-lang) { border-color: transparent; background: transparent; color: var(--lp-text); padding: 0; }
+  .is-sim :is(.lp-header__back, .lp-cinema) .lp-icon { width: 22px; height: 22px; }
   /* one button for the language: the one that is not on */
   .is-sim .lp-lang__btn { width: 44px; height: 44px; padding: 0; font-size: 0.85rem; color: var(--lp-text); }
   .is-sim .lp-lang__btn[aria-pressed="true"] { display: none; }
@@ -1142,9 +1141,11 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
 .lp-earth-chips .lp-presets__btn { padding: 4px 10px; font-size: 0.78rem; font-weight: 500; border-radius: 999px; }
 .lp-earth-film {
   --edge: 18px; /* the panel's own padding: the strip runs from side to side */
-  flex: none; display: flex; align-items: flex-start; gap: 8px; margin: 2px calc(-1 * var(--edge)) 0; padding: 3px var(--edge) 6px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding: 0 var(--edge); overscroll-behavior-x: contain;
+  flex: none; display: flex; align-items: flex-start; gap: 8px; margin: 2px calc(-1 * var(--edge)) 0; padding: 3px var(--edge) 6px; overflow-x: auto; scroll-padding: 0 var(--edge); overscroll-behavior-x: contain;
   scrollbar-width: thin; scrollbar-color: rgba(167, 180, 204, 0.3) transparent;
 }
+/* A short wheel tick must not snap back to the same card. */
+.lp-earth-film.is-touch { scroll-snap-type: x proximity; }
 .lp-earth-film__card {
   appearance: none; flex: none; width: 118px; padding: 0; border: 0; background: none; color: var(--lp-text); font: inherit; text-align: left; cursor: pointer; scroll-snap-align: start;
 }

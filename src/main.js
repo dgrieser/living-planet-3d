@@ -56,8 +56,8 @@ function renderShell() {
   const back = el('a', 'lp-icon-btn lp-header__back', { href: '#/', hidden: true });
   back.append(createIcon('home'), bindText(el('span', 'visually-hidden'), 'app.backToOverview'));
   bindAttr(back, { 'aria-label': 'app.backToOverview', title: 'app.backToOverview' });
-  nav.append(back, createLanguageToggle(), createHiddenToggle());
-  header.append(brand, title, nav);
+  nav.append(createLanguageToggle(), createHiddenToggle());
+  header.append(back, brand, title, nav);
 
   const main = el('main', 'lp-main', { id: 'main', tabindex: '-1' });
   app.append(skip, header, main);
@@ -299,6 +299,8 @@ const HINT_KEY = 'lp-hint:'; // + simulation id: its gestures have been explaine
  * the lower edge, the picture credit to the end of the panel. A phone gets the hint as a message instead, once.
  */
 function furnish(page, sim) {
+  const cinema = page.querySelector('.lp-cinema');
+  if (cinema) shell.back.after(cinema);
   const foot = canvasFoot(page);
   const hint = page.querySelector(':scope > .lp-sim__hint');
   const credit = page.querySelector(':scope > .lp-sim__credit');

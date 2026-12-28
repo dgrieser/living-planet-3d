@@ -5,7 +5,7 @@
  * - `detail`  3D, R fine billows, G wisps (the ridges between turbulent eddies)
  * - `weather` 1024², one tile = WEATHER_TILE metres: R cumulus field, B layered (stratiform) field, both equalised so that
  *   "value > 1 − c" covers the fraction c of the area; G how high a cloud grows, A variation over tens of kilometres
- * - `high`    1024²: R cirrus fibres, G altocumulus cells in ripples, B broad cover (equalised), A fine veil
+ * - `high`    1024²: R cirrus fibres, G altocumulus cells, B broad cover (equalised), A fine veil
  *
  * Three.js cannot draw into the slices of a 3D texture on WebGL2, so the volumes are drawn as atlases and read back once.
  */
@@ -36,6 +36,8 @@ const hash3 = Fn(([cell]) => {
   v.z.addAssign(v.x.mul(v.y));
   return vec3(v.shiftRight(uvec3(8))).div(16777216);
 });
+/** Separate the spatial jitter of adjacent cloud rays from the sequence used for dithered surfaces. */
+export const rayJitter = (pixel, frame) => fract(hash3(vec3(pixel, 3)).x.add(frame.mul(0.61803398875)));
 const wrap = (cell, period) => cell.sub(floor(cell.div(period)).mul(period));
 
 /** Gradient noise, period in cells per axis, about −1 … 1. */
@@ -123,10 +125,10 @@ const highSource = (p) => {
   const speckle = hash3(vec3(floor(p.mul(1024)), 5)).x;
   const grain = smoothstep(0.1, 0.75, tufts).mul(speckle.mul(0.65).add(0.35)).add(smoothstep(0.2, 0.9, fbm2(p, 96, 3200, 2)).mul(0.55));
   const angle = fbm2(p, 3, 3400, 3).mul(0.5).add(0.25);
-  // rows of cells: waves in the layer sort the convection
-  const wave = sin(p.x.mul(34).add(p.y.mul(11)).add(fbm2(p, 5, 3600, 3).mul(1.6)).mul(2 * Math.PI)).mul(0.5).add(0.5);
+  // Irregular clusters instead of a single wave running through every bank.
+  const cluster = fbm2(p, 13, 3600, 3).mul(1.35).add(0.5);
   const bent = p.add(vec2(fbm2(p, 20, 3800, 2), fbm2(p, 20, 3900, 2)).mul(0.006)).toVar();
-  const cells = cells2(bent, float(64), float(4000)).mul(0.55).add(cells2(bent, float(110), float(4100)).mul(0.3)).add(wave.mul(0.24)).add(fbm2(p, 40, 4200, 3).mul(0.2));
+  const cells = cells2(bent, float(64), float(4000)).mul(0.55).add(cells2(bent, float(110), float(4100)).mul(0.3)).add(cluster.mul(0.24)).add(fbm2(p, 40, 4200, 3).mul(0.2));
   return [grain, angle, cells, fbm2(p, 3, 4400, 4)];
 };
 

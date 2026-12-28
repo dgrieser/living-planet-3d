@@ -24,7 +24,7 @@ const ROOT_ZOOM = 2;
 const KEY_ZOOMS = new Set([2, 5, 8, 11, 13, 15]);
 const FAR_ZOOM = 14; // deepest zoom away from the hero areas
 const NEAR_ZOOM = 19;
-const STRIDE = 25; // five vectors for the tile, one for its parent photo and one blend weight
+const STRIDE = 29; // tile data, parent photo, blend weight, satellite photo below the survey
 const PHOTO_FADE = 0.32; // seconds
 /** Windows of tiles the shaders can address: zoom and radius in tiles. */
 export const WINDOWS = Object.freeze([{ zoom: 17, radius: 2 }, { zoom: 15, radius: 1 }, { zoom: 13, radius: 2 }]);
@@ -94,6 +94,9 @@ export function createTerrain(ctx, sources) {
   const nodes = new Map();
   let tick = 1;
   let elapsed = 0;
+  // At this range the z12 satellite tile splits into z13 survey tiles.
+  const surveyReach = uniform(1).setGroup(renderGroup);
+  const surveySize = tileSize(sources.area.tiles13.y0, 13);
 
   // --- nodes ----------------------------------------------------------------------------------------------------
   const lonLat = [0, 0, 0];
@@ -218,6 +221,15 @@ export function createTerrain(ctx, sources) {
     }
     slot.state = 'loading';
     slot.wanted = tick;
+    if (sources.preloaded?.size) {
+      const id = `${name}/${node.z}/${node.x}/${node.y}`;
+      const result = sources.preloaded.get(id);
+      if (result) {
+        sources.preloaded.delete(id);
+        arrivals.push({ node, slot, layer, result });
+        return;
+      }
+    }
     slot.job = client.request({
       kind: layer.kind, source, z: node.z, x: node.x, y: node.y, size: layer.size, priority,
       stale: () => slot.wanted < tick - 2,
@@ -270,12 +282,12 @@ export function createTerrain(ctx, sources) {
   let revision = 0;
 
   /** Nearest node with the data, seen from `node`: writes layer, u, v, scale into `out` and marks it as used. */
-  function inherit(node, name, out, o, skip = null) {
+  function inherit(node, name, out, o, skip = null, maxZoom = Infinity) {
     let n = node;
     let u = 0;
     let v = 0;
     let s = 1;
-    while (n && (n === skip || n[name].layer < 0)) {
+    while (n && (n.z > maxZoom || n === skip || n[name].layer < 0)) {
       u = (n.x & 1) * 0.5 + u * 0.5;
       v = (n.y & 1) * 0.5 + v * 0.5;
       s *= 0.5;
@@ -414,6 +426,7 @@ export function createTerrain(ctx, sources) {
     names.forEach((n, i) => geometry.setAttribute(n, new THREE.InterleavedBufferAttribute(buffer, 4, i * 4)));
     geometry.instanceCount = 0;
     geometry.setAttribute('tileBlend', new THREE.InterleavedBufferAttribute(buffer, 1, 24));
+    geometry.setAttribute('tileRegion', new THREE.InterleavedBufferAttribute(buffer, 4, 25));
     const [a, b, c, d, e, parent] = names.map((n) => attribute(n, 'vec4'));
     const flat = (n, label) => varying(n, label).setInterpolation?.('flat', 'first') ?? varying(n, label);
     const local2 = attribute('position', 'vec3');
@@ -424,6 +437,7 @@ export function createTerrain(ctx, sources) {
     const ve = flat(e, 'vTileE');
     const coarse = flat(parent, 'vTileParent');
     const amount = flat(attribute('tileBlend', 'float'), 'vTileBlend');
+    const region = flat(attribute('tileRegion', 'vec4'), 'vTileRegion');
     const basePosition = a.xyz.add(sampleGrid(a.w, local2.xy));
     const tile = {
       /** 0 … 1 across the tile, v south; usable in both stages */
@@ -446,6 +460,9 @@ export function createTerrain(ctx, sources) {
         If(amount.lessThan(1), () => { color.assign(mix(sample(coarse), color, amount)); });
         return color;
       },
+      /** Satellite coverage at the same place, even after the photo has finished fading in. */
+      hasRegion: region.x.greaterThanEqual(0),
+      regionalPhoto: () => texture(pools.photo.texture, uvOf(region, uv)).depth(int(max(region.x, 0))).level(0).rgb,
       photoLayer: vc,
       orient, unpackNormal, upAt,
     };
@@ -643,6 +660,7 @@ export function createTerrain(ctx, sources) {
     elapsed += dt;
     storeArrivals(ctx.state.fast ? 24 : 4);
     relieve();
+    surveyReach.value = (2 * surveySize * focal) / (PHOTO * quality.tileError * pressure);
     matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth);
     frustum.planes[5].constant = Infinity; // no far plane
@@ -693,12 +711,17 @@ export function createTerrain(ctx, sources) {
           out[o + 17] = sources.isHero(node.z, node.x, node.y) ? 1 : 0;
           out[o + 18] = photo?.z ?? 0;
           out[o + 19] = geo && sources.hasSeaFloor(geo.z, geo.x, geo.y) ? 1 : 0;
+          out[o + 25] = -1;
+          if (out[o + 17] && photo?.z >= 13) inherit(node, 'photo', out, o + 25, null, 12);
           // Fade both a newly arrived photo and a cached one reached by zooming.
           // Inherit from the original node so the parent UV also works across skipped levels.
           out[o + 24] = 1;
           if (photo) {
             const age = THREE.MathUtils.smoothstep(elapsed - photo.photo.since, 0, PHOTO_FADE);
-            const amount = Math.min(age, photo.parent?.detail ?? 1);
+            // The survey handoff uses fragment distance. A per-parent
+            // split weight here would put the square edge back into that blend.
+            const surveyEdge = photo.z === 13 && out[o + 25] >= 0;
+            const amount = surveyEdge ? age : Math.min(age, photo.parent?.detail ?? 1);
             if (amount < 1) {
               const parent = inherit(node, 'photo', out, o + 20, photo);
               if (parent) {
@@ -819,7 +842,7 @@ export function createTerrain(ctx, sources) {
   }
 
   return {
-    pools, floors, addSurface, update, heightAt, meshHeightAt, heightAtLonLat, coverAt, window, stats, sampleHeight, upAt, orient,
+    surveyReach, pools, floors, addSurface, update, heightAt, meshHeightAt, heightAtLonLat, coverAt, window, stats, sampleHeight, upAt, orient,
     /** xz of the drawing frame at the current fragment / vertex */
     worldXZ: positionWorld.xz,
     get revision() { return revision; },

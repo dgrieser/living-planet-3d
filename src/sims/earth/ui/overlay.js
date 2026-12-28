@@ -48,8 +48,8 @@ export function createCaption(container) {
   };
 }
 
-/** Compass, zoom (pointer devices without a wheel, switch access) and walking. */
-export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPedal, onJump, sounds, onSound }) {
+/** Share, zoom (pointer devices without a wheel, switch access) and walking. */
+export function createTools(container, { onShare, onZoom, onWalk, onDrive, onPedal, onJump, sounds, onSound }) {
   const root = el('div', 'lp-earth-tools', { role: 'group' });
   bindAttr(root, { 'aria-label': `${KEYS}.tools.label` });
   const button = (icon, key, onClick, className = '') => {
@@ -60,7 +60,7 @@ export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPed
     root.append(b);
     return b;
   };
-  const compass = button('needle', 'north', onNorth, 'lp-earth-tools__btn--compass');
+  const share = button('share', 'share', onShare);
   button('plus', 'closer', () => onZoom(-0.8), 'lp-earth-tools__btn--zoom');
   button('minus', 'away', () => onZoom(0.8), 'lp-earth-tools__btn--zoom');
   const walk = button('walk', 'walk', onWalk);
@@ -95,7 +95,7 @@ export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPed
     sound.replaceChildren(earthIcon(sounds ? 'sound' : 'mute'));
     sound.setAttribute('aria-pressed', String(sounds));
   }
-  const actions = [compass, walk, drive, sound];
+  const actions = [walk, drive, sound, share];
   for (const action of actions) {
     action.className = 'lp-panel__action lp-earth-action';
   }
@@ -103,15 +103,8 @@ export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPed
   jump.hidden = sound.hidden = true;
   let walking = false;
   container.append(root);
-  let shown = null;
   return {
     actions,
-    heading(degrees) {
-      const v = Math.round(degrees);
-      if (v === shown) return;
-      shown = v;
-      compass.firstElementChild.style.transform = `rotate(${-v}deg)`;
-    },
     swimming(inWater) {
       if (jump.hidden !== (!walking || inWater)) jump.hidden = !walking || inWater;
     },
@@ -119,7 +112,6 @@ export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPed
       walking = mode === 'walk';
       const driving = mode === 'drive';
       pad.hidden = !driving;
-      compass.hidden = driving;
       for (const zoom of root.querySelectorAll('.lp-earth-tools__btn--zoom')) zoom.hidden = walking || driving;
       sound.hidden = !walking && !driving;
       jump.hidden = !walking;

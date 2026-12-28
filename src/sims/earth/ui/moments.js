@@ -8,6 +8,19 @@ const KEYS = 'sims.earth';
 export function createFilmstrip({ moments, onSelect }) {
   const root = el('div', 'lp-earth-film', { role: 'group' });
   bindAttr(root, { 'aria-label': `${KEYS}.sections.moments` });
+  // Use a vertical mouse wheel across the film. Leave zoom, horizontal
+  // gestures and scrolling past either end to the browser.
+  root.addEventListener('pointerdown', (event) => {
+    root.classList.toggle('is-touch', event.pointerType === 'touch');
+  });
+  root.addEventListener('wheel', (event) => {
+    if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? root.clientWidth : 1;
+    root.classList.remove('is-touch'); // even a small wheel step must get past the current snap point
+    const before = root.scrollLeft;
+    root.scrollLeft += event.deltaY * unit;
+    if (before !== root.scrollLeft) event.preventDefault();
+  }, { passive: false });
   const cards = moments.map((moment) => {
     const card = el('button', 'lp-earth-film__card', { type: 'button' });
     const picture = el('span', 'lp-earth-film__picture');

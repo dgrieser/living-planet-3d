@@ -136,10 +136,12 @@ export function createGlobe({ ctx, u, observer, rayFrame, crossings, column, bro
       const pattern = (offset) => {
         const at = q.add(offset).toVar();
         const c = column(at, log2(max(foot.div(80), 1)), broadAt(at)).toVar();
-        const swell = shapeTex.sample(vec3(at.x, u.base, at.y).div(5120)).level(0).r.sub(0.5).mul(smoothstep(500, 100, foot)).mul(0.75);
-        const body = smoothstep(blur.mul(-0.4), blur.mul(0.4).add(0.5), c.x.mul(1.25).add(swell)).toVar();
+        const warped = at.add(c.zw).toVar();
+        const billow = shapeTex.sample(vec3(warped.x, u.base.sub(u.evolve), warped.y).div(5120)).level(0).rg.toVar();
+        const swell = mix(billow.r, billow.g, 0.34).sub(0.5).mul(smoothstep(500, 90, foot)).mul(0.45);
+        const body = smoothstep(blur.mul(-0.4).sub(0.045), blur.mul(0.4).add(0.54), c.x.mul(1.25).add(swell)).toVar();
         const low = float(1).sub(exp(body.mul(-4.5))).mul(step01(u.cover.x));
-        const upper = highTex.sample(at.div(61440)).level(log2(max(foot.div(60), 1)));
+        const upper = highTex.sample(warped.div(61440)).level(log2(max(foot.div(60), 1)));
         const middle = smoothstep(0, 0.5, upper.b.sub(1).add(u.cover.y.mul(1.4)).mul(1.4).add(upper.g.sub(0.6).mul(0.5))).mul(step01(u.cover.y)).mul(0.85);
         const veil = smoothstep(-0.1, 0.7, upper.b.sub(1).add(u.cover.z.mul(1.2))).mul(upper.r.mul(0.9).add(0.1)).mul(step01(u.cover.z)).mul(0.6);
         return vec2(float(1).sub(low.oneMinus().mul(middle.oneMinus()).mul(veil.oneMinus())), max(sqrt(body).mul(c.y.mul(0.5).add(0.5)).mul(0.5), max(middle.mul(0.5), veil.mul(0.6))));

@@ -16,6 +16,7 @@ const FOLLOW = { tide: 0.35, set: 0.5, drained: 1.6 };
  * @param {object} opts
  * @param {HTMLElement} opts.container
  * @param {string} opts.area
+ * @param {Promise<object>} opts.sources  area data shared with the preload worker
  * @param {string} opts.quality
  * @param {boolean} opts.forceWebGL
  * @param {Array<[string, () => Promise<{ create: Function }>]>} opts.parts  modules in the order they are created
@@ -29,9 +30,11 @@ const FOLLOW = { tide: 0.35, set: 0.5, drained: 1.6 };
  * @param {(error: Error) => void} opts.onError  the picture stopped for good
  * @returns {Promise<object|null>} null when cancelled
  */
-export async function createSession({ container, area, quality, forceWebGL, parts, clock, state, controls: controlOptions, cancelled, onProgress, onBefore, onFrame, onError }) {
+export async function createSession({ container, area, sources, quality, forceWebGL, parts, clock, state, controls: controlOptions, cancelled, onProgress, onBefore, onFrame, onError }) {
   onProgress(0.06, 'engine');
-  const engine = await createEngine({ container, area, quality, forceWebGL, onError });
+  // Fetch code concurrently with device setup, still installing modules in dependency order.
+  const loading = parts.map(([, load]) => load().catch((error) => ({ error })));
+  const engine = await createEngine({ container, area, sources, quality, forceWebGL, onError });
   if (cancelled()) {
     engine.dispose();
     return null;
@@ -71,10 +74,12 @@ export async function createSession({ container, area, quality, forceWebGL, part
 
   const modules = {};
   engine.modules = modules;
-  for (const [i, [name, load]] of parts.entries()) {
+  for (const [i, [name]] of parts.entries()) {
     onProgress(0.3 + 0.3 * (i / parts.length), 'world');
     try {
-      modules[name] = await engine.add((await load()).create);
+      const part = await loading[i];
+      if (part.error) throw part.error;
+      modules[name] = await engine.add(part.create);
     } catch (error) {
       console.error(`earth module ${name}:`, error);
     }

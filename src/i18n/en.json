@@ -1200,7 +1200,8 @@
         "places": "Places",
         "moments": "Moments",
         "weather": "Weather",
-        "more": "Weather, camera & quality"
+        "weatherWater": "Weather & water level",
+        "graphics": "Graphics & camera"
       },
       "places": {
         "space": "Earth from space",
@@ -1373,9 +1374,6 @@
         "thunderstorm": "thunderstorm"
       },
       "controls": {
-        "walk": "Walk",
-        "fly": "Fly",
-        "share": "Share this view",
         "exposure": "Brightness",
         "fov": "Field of view",
         "quality": "Picture quality",
@@ -1398,7 +1396,7 @@
       },
       "tools": {
         "label": "Camera",
-        "north": "Face north",
+        "share": "Share this view",
         "closer": "Closer",
         "away": "Further away",
         "walk": "Go down and walk",

@@ -86,6 +86,8 @@ export const simulations = [
   },
   {
     id: 'earth',
+    preview: './previews/earth.webp',
+    wide: './previews/earth-wide.webp',
     titleKey: 'sims.earth.title',
     nameKey: 'app.names.earth',
     descriptionKey: 'sims.earth.description',

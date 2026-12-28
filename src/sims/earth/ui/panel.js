@@ -1,6 +1,6 @@
 /**
  * The control panel, in the order every simulation of this site uses: what the visitor plays with (time, place, moments,
- * water), one folded section for the rest, the readouts, the legend, and what is real about it.
+ * weather and water), display settings, the readouts, the legend, and what is real about it.
  *
  * The panel holds no state of its own: it shows `state` and calls `actions`.
  */
@@ -81,24 +81,23 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
     onChange: (v) => actions.setWater('set', v),
   });
   const tideNow = createResetButton({ labelKey: `${KEYS}.water.tide`, onClick: () => actions.setWater('tide') });
-  const levelRow = createControlRow(level, tideNow);
-  const drain = createButton({ labelKey: `${KEYS}.water.drain`, slim: true, onClick: () => actions.setWater(state.water === 'drained' ? 'tide' : 'drained') });
-  water.append(levelRow.el, drain.el);
+  const drain = createButton({ labelKey: `${KEYS}.water.drain`, compact: true, iconName: 'drain', onClick: () => actions.setWater(state.water === 'drained' ? 'tide' : 'drained') });
+  const levelRow = createControlRow(level, tideNow, drain);
+  water.append(levelRow.el);
 
-  panel.add(time, areas.el, ...Object.values(places).map((p) => p.el), bindText(el('p', 'lp-subheading'), `${KEYS}.sections.moments`), film.el, water);
+  panel.add(time, areas.el, ...Object.values(places).map((p) => p.el), bindText(el('p', 'lp-subheading'), `${KEYS}.sections.moments`), film.el);
 
-  // --- the rest, folded ------------------------------------------------------------------------------------------------------
-  const more = createCollapsibleSection({ titleKey: `${KEYS}.sections.more`, open: false });
+  const conditions = createCollapsibleSection({ titleKey: `${KEYS}.sections.weather` });
   const weather = chips(['real', ...PRESET_IDS], {
     className: 'lp-earth-chips lp-earth-chips--row',
     labelKey: (id) => `${KEYS}.weather.${id}`,
     onSelect: (id) => actions.setWeather(id === 'real' ? null : id),
   });
   bindAttr(weather.el, { 'aria-label': `${KEYS}.sections.weather` });
-  const walk = createButton({ labelKey: `${KEYS}.controls.walk`, slim: true, onClick: () => actions.toggleWalk() });
-  const share = createButton({ labelKey: `${KEYS}.controls.share`, slim: true, onClick: () => actions.share() });
-  const buttons = el('div', 'lp-button-row');
-  buttons.append(walk.el, share.el);
+  conditions.add(weather.el, water);
+
+  // --- graphics -------------------------------------------------------------------------------------------------------------
+  const graphics = createCollapsibleSection({ titleKey: `${KEYS}.sections.graphics`, open: false });
   const slider = (name, options, onChange) => {
     const s = createSlider({ labelKey: `${KEYS}.controls.${name}`, value: state[name], snapTo: defaults[name], onChange: (v) => { state[name] = v; onChange(v); }, ...options });
     const row = createControlRow(s, createResetButton({ onClick: () => s.setValue(defaults[name]) }));
@@ -110,9 +109,7 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
   bindAttr(quality.el, { 'aria-label': `${KEYS}.controls.quality` });
   const view = createViewToggles({ state, prefs, defaults, onChange: actions.viewChanged });
   const toggles = Object.fromEntries(['labels', 'clouds', 'trees'].map((name) => [name, view.toggle(name, `${KEYS}.controls.${name}`)]));
-  more.add(
-    bindText(el('p', 'lp-subheading'), `${KEYS}.sections.weather`), weather.el,
-    buttons,
+  graphics.add(
     exposure.row, fov.row,
     bindText(el('p', 'lp-subheading'), `${KEYS}.controls.quality`), quality.el,
     ...Object.values(toggles),
@@ -140,7 +137,7 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
     legend.append(item);
   }
   panel.add(
-    more, facts, legend,
+    conditions, graphics, facts, legend,
     createInfoCard({ titleKey: `${KEYS}.info.title`, bodyKey: `${KEYS}.info.body`, open: false }),
     createInfoCard({ titleKey: `${KEYS}.model.title`, bodyKey: `${KEYS}.model.body`, open: false }),
   );
@@ -178,7 +175,6 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
     show('source', here ? t(`${KEYS}.weatherSource.${report.source}`) : null);
 
     const tide = state.area === 'fanoe' ? session?.water : null;
-    water.hidden = state.area !== 'fanoe';
     if (tide) {
       const now = tide.level(ms);
       show('water', state.water === 'tide' ? t(`${KEYS}.readout.waterValue`, { level: signed(now.level), trend: t(`${KEYS}.water.${now.rising ? 'rising' : 'falling'}`), source: t(`${KEYS}.water.source.${now.source}`) })
@@ -203,7 +199,7 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
     film.select(state.moment);
     weather.select(state.weather === null ? 'real' : typeof state.weather === 'string' ? state.weather : null);
     quality.select(state.quality);
-    walk.setLabel(`${KEYS}.controls.${state.mode === 'walk' ? 'fly' : 'walk'}`);
+    drain.setIcon(state.water === 'drained' ? 'refill' : 'drain');
     drain.setLabel(`${KEYS}.water.${state.water === 'drained' ? 'refill' : 'drain'}`);
     drain.el.setAttribute('aria-pressed', String(state.water === 'drained'));
     if (state.water === 'set') level.setValue(state.waterLevel, { silent: true });
@@ -222,6 +218,8 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
     setArea(next) {
       if (next === area) return;
       area = next;
+      water.hidden = next !== 'fanoe';
+      bindText(conditions.el.querySelector('.lp-section__title'), `${KEYS}.sections.${next === 'fanoe' ? 'weatherWater' : 'weather'}`);
       film.order(next);
     },
     setExposure: (v) => exposure.slider.setValue(v),

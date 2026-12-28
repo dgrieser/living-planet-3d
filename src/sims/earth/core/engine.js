@@ -26,7 +26,7 @@ import { createSurfaces } from '../world/surfaces.js';
 
 const ANCHOR = 1024;
 
-export async function createEngine({ container, area: areaId = 'luebbecke', quality: tier = 'auto', forceWebGL = false, onError }) {
+export async function createEngine({ container, area: areaId = 'luebbecke', quality: tier = 'auto', forceWebGL = false, sources, onError }) {
   const quality = tierOf(tier);
   const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, forceWebGL, reversedDepthBuffer: true, powerPreference: 'high-performance', requiredLimits: undefined });
   await renderer.init();
@@ -66,7 +66,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
   ctx.shadow = sun.shadow;
   ctx.enclosure = sun.shadow.enclosure = createEnclosure(ctx);
   ctx.environment = createEnvironment(ctx);
-  [ctx.sources, ctx.materials] = await Promise.all([createSources(areaId), createMaterials(ctx)]);
+  [ctx.sources, ctx.materials] = await Promise.all([sources ?? createSources(areaId), createMaterials(ctx)]);
   ctx.surfaces = createSurfaces(ctx);
   ctx.lamps = createLamps(ctx);
   ctx.terrain = createTerrain(ctx, ctx.sources);

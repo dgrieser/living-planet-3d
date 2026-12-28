@@ -163,6 +163,13 @@ export async function create(ctx) {
       const inArea = world.xz.add(env.anchor.xz).toVar();
       const photo = tile.photo(tile.uv, satellite.softer(inArea, distance).mul(tile.hero)).rgb.toVar();
 
+      // The survey starts at z13. Blend in metres across both the fixed
+      // border and the moving split, independent of the tile grid.
+      const reach = terrain.surveyReach;
+      const rim = satellite.rim(inArea, 820).mul(smoothstep(220, 1300, distance));
+      const survey = smoothstep(reach, reach.mul(0.62), distance).mul(rim.oneMinus()).mul(tile.hero).toVar();
+      const overlap = select(tile.hasRegion, survey.oneMinus(), float(0)).toVar();
+      If(overlap.greaterThan(0.001), () => { photo.assign(mix(photo, tile.regionalPhoto(), overlap)); });
       const raw = photo.toVar();
       const color = photo.toVar();
       const normal = base.toVar();
@@ -190,7 +197,10 @@ export async function create(ctx) {
         const other = terrain.window.cover(world.xz.add(mingled)).toVar();
         If(layers.element(int(other.x)).w.mul(other.w).greaterThan(0.5), () => { cover.assign(other); });
       });
-      const known = cover.w.mul(tile.hero).toVar();
+      // Keep the material transition inside the outer land-cover window,
+      // including while a parent photo is all that has arrived.
+      const coverShare = survey.mul(smoothstep(5400, 3400, length(view.xz))).mul(smoothstep(11, 13, tile.photoZoom)).toVar();
+      const known = cover.w.mul(tile.hero).mul(step(0.001, coverShare)).toVar();
       // around the survey the satellite's colours are richer and darker than those of the aerial photos
       // (from high above the open sea is only a picture: calm and blue instead of the brownish squares of the compressed photo; not in the
       // polders of Holland, which lie as low)
@@ -198,17 +208,21 @@ export async function create(ctx) {
       const around = smoothstep(170000, 100000, length(inArea)).mul(smoothstep(450000, 90000, distance));
       const pictured = float(1).sub(env.seaShown).mul(around).mul(smoothstep(0.6, 0.1, vHeight)).mul(smoothstep(0.2, 0.09, luminance(photo))).mul(smoothstep(0.02, 0.006, photo.g.sub(max(photo.r, photo.b)))).toVar();
       photo.assign(mix(photo, vec3(0.013, 0.03, 0.043).add(photo.mul(0.12)), pictured.mul(0.85)));
-      const tame = float(1).sub(known).mul(tile.hero).mul(smoothstep(60000, 9000, distance)).mul(float(1).sub(pictured)).toVar();
+      const tame = float(1).sub(known.mul(coverShare)).mul(tile.hero).mul(overlap.oneMinus()).mul(smoothstep(60000, 9000, distance)).mul(float(1).sub(pictured)).toVar();
       photo.assign(mix(photo, mix(vec3(luminance(photo)), photo, 0.62).mul(1.22).add(vec3(0.006, 0.005, 0.002)), tame));
       // the satellite's picture around the area: its colours are looked up among those of the area itself
       const pale = smoothstep(-0.006, 0.008, raw.b.sub(raw.r)).mul(smoothstep(0.12, 0.07, luminance(raw)));
-      const matched = max(float(1).sub(tile.hero), smoothstep(12, 13, tile.photoZoom).oneMinus()).mul(step(-0.5, tile.photoZoom)).mul(around).mul(satellite.ready).mul(float(1).sub(pale)).toVar();
+      // Bright sand must not be classified as a town as the orthophoto gives way.
+      const inland = ctx.areaId === 'fanoe' ? smoothstep(0.65, 2, vHeight) : float(1);
+      const matched = max(max(float(1).sub(tile.hero), overlap), smoothstep(12, 13, tile.photoZoom).oneMinus()).mul(step(-0.5, tile.photoZoom)).mul(around).mul(satellite.ready).mul(inland).mul(float(1).sub(pale)).toVar();
       If(matched.greaterThan(0.003), () => { photo.assign(mix(photo, satellite.colorOf(raw, inArea, max(length(dx), length(dy))).mul(satellite.correction(inArea)), matched)); });
       color.assign(photo);
       // the tidal flats go on beyond the survey: the height tiles there know the sea floor (their third byte is its share), the satellite
       // only saw water over them. In the last metres of the survey the measured sand and mud already mix with them.
       const measured = ctx.areaId === 'fanoe' ? step(44.5, cover.x).mul(step(cover.x, 46.5).add(step(52.5, cover.x).mul(step(cover.x, 53.5)))).mul(known).mul(satellite.rim(inArea, 420)) : float(0);
-      const flats = step(random.mul(0.98).add(0.01), max(smoothstep(0.35, 0.65, surface.z).mul(tile.seaFloor), measured).mul(smoothstep(60000, 25000, distance)).mul(step(vHeight, 3)));
+      // When the wave mesh fades out, submerged banks should read as open water.
+      const exposed = max(env.seaShown, smoothstep(-1, 0, vHeight));
+      const flats = step(random.mul(0.98).add(0.01), max(smoothstep(0.35, 0.65, surface.z).mul(tile.seaFloor), measured).mul(smoothstep(60000, 25000, distance)).mul(step(vHeight, 3)).mul(exposed));
       If(flats.greaterThan(0.5), () => {
         const wide = kit.noiseAt(inArea.add(kit.noiseAt(inArea, 1700).rg.mul(500)), 5300).toVar();
         // the banks are of sand, sheltered and low places of mud
@@ -386,6 +400,17 @@ export async function create(ctx) {
           const marble = globe.day(uv, footprint).toVar();
           color.assign(mix(color, marble, wide));
           water.assign(mix(water, m.r, wide));
+          if (ctx.areaId === 'fanoe') {
+            // JPEG blocks and submarine relief mustn't break up the sun's reflection.
+            // Trust the global water mask offshore, the depth chart closer to land.
+            const ocean = smoothstep(0.78, 1, m.r).mul(smoothstep(1.2, 0.1, vHeight));
+            const deep = tile.seaFloor.mul(smoothstep(-0.4, -3, vHeight));
+            const offshore = max(ocean, deep).mul(around).mul(env.seaShown.oneMinus()).toVar();
+            water.assign(mix(water, 1, offshore));
+            color.assign(mix(color, vec3(0.013, 0.034, 0.055).add(color.mul(0.08)), offshore));
+            normal.assign(normalize(mix(normal, tile.upAt(world), offshore)));
+            ao.assign(mix(ao, 1, offshore));
+          }
           color.assign(mix(color, vec3(0.62, 0.68, 0.74), m.g.mul(water).mul(smoothstep(100, 1500, footprint))));
           water.mulAssign(float(1).sub(m.g));
           glow.assign(vec3(1, 0.72, 0.4).mul(m.b.mul(m.b).mul(globe.nightAt(world)).mul(2.6)).mul(smoothstep(80, 900, footprint)));
@@ -396,12 +421,19 @@ export async function create(ctx) {
         look.assign(mix(look, vec4(0.5, 0, 0, 0), water));
       });
 
+      // Material and aerial colour must fade together. Tidal flats have
+      // their own treatment on both sides of the border.
+      const materialShare = max(max(coverShare, flats), known.oneMinus()).toVar();
+      color.assign(mix(photo, color, materialShare));
+      roughness.assign(mix(0.92, roughness, materialShare));
+      normal.assign(normalize(mix(base, normal, materialShare)));
+
       // shores: the photo shows the sea where the tide or the water control has laid the floor bare – sand and mud instead
       const top = max(photo.g, photo.b);
       // (outside the baked area the terrain has the sea as a plain at height 0; some of it stays wet at low tide)
-      const plain = ctx.areaId === 'fanoe' ? tile.hero.add(tile.seaFloor).oneMinus().mul(step(vHeight.abs(), 0.03)).mul(smoothstep(70000, 40000, distance)) : float(0);
+      const plain = ctx.areaId === 'fanoe' ? max(tile.hero, tile.seaFloor).oneMinus().mul(step(vHeight.abs(), 0.03)).mul(smoothstep(70000, 40000, distance)) : float(0);
       const above = vHeight.sub(env.seaLevel).mul(mix(1, 0.25, plain)).toVar();
-      const bare = max(max(tile.hero, flats).mul(smoothstep(1.3, 0.5, vHeight)), plain).toVar();
+      const bare = max(max(survey, flats).mul(smoothstep(1.3, 0.5, vHeight)), plain).toVar();
       // water: at least as blue as red, but not green like plants; the land cover, where known, has the last word
       const notPlants = mix(float(1), step(42.5, cover.x).mul(step(cover.x, 53.5)).mul(step(cover.x, 46.5).add(step(49.5, cover.x))), step(0.5, known));
       const watery = bare.mul(smoothstep(-0.28, -0.04, photo.b.sub(photo.r).div(max(top, 0.01)))).mul(smoothstep(0.5, 0.3, photo.g.sub(photo.b).div(max(top, 0.01)))).max(smoothstep(-0.3, -0.9, vHeight).mul(max(tile.hero, smoothstep(70000, 40000, distance)))).mul(notPlants).max(plain).mul(env.seaShown).toVar();

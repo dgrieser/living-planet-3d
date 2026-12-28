@@ -1200,7 +1200,8 @@
         "places": "Orte",
         "moments": "Augenblicke",
         "weather": "Wetter",
-        "more": "Wetter, Kamera & Qualität"
+        "weatherWater": "Wetter & Wasserstand",
+        "graphics": "Grafik & Kamera"
       },
       "places": {
         "space": "Erde aus dem All",
@@ -1373,9 +1374,6 @@
         "thunderstorm": "Gewitter"
       },
       "controls": {
-        "walk": "Zu Fuß gehen",
-        "fly": "Fliegen",
-        "share": "Ansicht teilen",
         "exposure": "Helligkeit",
         "fov": "Bildwinkel",
         "quality": "Bildqualität",
@@ -1398,7 +1396,7 @@
       },
       "tools": {
         "label": "Kamera",
-        "north": "Nach Norden ausrichten",
+        "share": "Ansicht teilen",
         "closer": "Näher heran",
         "away": "Weiter weg",
         "walk": "Landen und zu Fuß gehen",

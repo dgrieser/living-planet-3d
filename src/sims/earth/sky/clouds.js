@@ -17,9 +17,8 @@ import {
   normalize, length, log2, pow, acos, asin, atan, sin, cos, select, saturate, smoothstep, renderGroup, outputStruct, property,
 } from 'three/tsl';
 import { createPass, createTarget } from '../core/pass.js';
-import { temporalNoise } from '../core/noise.js';
 import { WGS84 } from '../model/geodesy.js';
-import { createCloudNoise, EXTINCTION, MID_DEPTH, THIN, WEATHER_TILE } from './cloudNoise.js';
+import { createCloudNoise, rayJitter, EXTINCTION, MID_DEPTH, THIN, WEATHER_TILE } from './cloudNoise.js';
 import { createGlobe } from './cloudGlobe.js';
 
 const STRETCH = WGS84.a / WGS84.b;
@@ -35,7 +34,7 @@ const HIGH_HEIGHT = 9200;
 const REACH = 170000;
 /** camera heights between which the volume gives way to the globe's cloud field */
 const SPACE = [32000, 70000];
-/** side of the shadow map on the ground (m) near the ground; doubled as the camera rises. Divides WRAP. */
+/** side of the shadow map on the ground (m) near the ground; grows as the camera rises. Divides WRAP. */
 const SHADOW_EXTENT = WRAP / 12;
 const SUN_COLOR = [1.03, 1, 0.96];
 /** brightness of the air in the shadow of the clouds: of single ones, and what a closed thin deck adds because it glows all over */
@@ -123,19 +122,19 @@ export async function create(ctx) {
     mid: shared(new THREE.Vector2()),
     /** 1 / mean dimming already contained in env.lightColor; 0 … 1 use of the map */
     gain: shared(1), on: shared(0),
-    alpha: shared(1),
+    sample: shared(new THREE.Vector3()), alpha: shared(1),
   };
   const observer = createObserver();
   const groundObserver = createObserver();
 
   // --- shapes ---------------------------------------------------------------------------------------------------------
 
-  /** Cover field of the low deck at a pattern position: x how far inside a cloud (negative outside), y how high it may grow. */
+  /** Low deck: x margin, y height, zw bend the repeating billows using the larger weather field. */
   const column = (q, lod, broad) => {
     const w = weatherTex.sample(q.div(WEATHER_TILE)).level(lod).toVar();
     const c = u.cover.x;
     const cover = c.add(broad.sub(0.5).mul(c.mul(float(1).sub(c))).mul(1.1)).add(smoothstep(0.72, 1, c).mul(0.36));
-    return vec2(mix(w.b, w.r, u.type).sub(float(1).sub(cover)), w.g).toVar();
+    return vec4(mix(w.b, w.r, u.type).sub(float(1).sub(cover)), w.g, w.ag.sub(0.5).mul(vec2(3400, 520))).toVar();
   };
   /** Variation of the cover over tens of kilometres: a ray and its way to the light share one value. */
   const broadAt = (q) => weatherTex.sample(q.div(WRAP).add(vec2(0.37, 0.11))).level(0).a;
@@ -154,7 +153,7 @@ export async function create(ctx) {
     const rise = y.div(grow).toVar();
     const dome = inside.sub(rise.mul(rise).mul(0.5)).add(rise.mul(rise.oneMinus()).max(0).mul(0.1));
     const sheet = min(inside, c.y.mul(0.35).add(0.62).sub(y).mul(2.2));
-    const p = vec3(q.x, h.sub(u.evolve), q.y).toVar();
+    const p = vec3(q.x.add(c.z), h.sub(u.evolve), q.y.add(c.w)).toVar();
     const s = shapeTex.sample(p.div(SHAPE_TILE)).level(0).rg.toVar();
     const swell = s.r.mul(0.66).add(s.g.mul(0.34)).sub(0.5).toVar();
     // Heaps share one level where the vapour condenses, a little higher towards the rim. A layer hangs in shallow pouches.
@@ -254,12 +253,12 @@ export async function create(ctx) {
   const shadowTarget = createTarget('cloud shadow', shadowSize, shadowSize, { wrapS: THREE.RepeatWrapping });
   shadowTarget.texture.wrapT = THREE.RepeatWrapping;
   const shadowPass = createPass('cloud shadow', Fn(() => {
-    const at = screenUV.mul(shadowMap.extent).sub(shadowMap.center).toVar();
+    const at = screenUV.add(shadowMap.sample.xy).mul(shadowMap.extent).sub(shadowMap.center).toVar();
     const q = shadowMap.center.add(at.sub(floor(at.div(shadowMap.extent).add(0.5)).mul(shadowMap.extent))).toVar();
     const thickness = u.top.sub(u.base);
     const steps = 20;
     const path = thickness.mul(sqrt(dot(shadowMap.slope, shadowMap.slope).add(1))).div(steps);
-    const noise = temporalNoise(env, 7).toVar();
+    const noise = rayJitter(floor(screenUV.mul(shadowSize)), shadowMap.sample.z).toVar();
     const depth = float(0).toVar();
     const broad = broadAt(q).toVar();
     If(u.cover.x.greaterThan(0.005), () => {
@@ -351,7 +350,10 @@ export async function create(ctx) {
         const thickness = u.top.sub(u.base);
         const count = float(steps);
         const smallest = max(float(24), thickness.div(count.mul(0.55))).toVar();
-        const t = start.add(jitter.mul(max(smallest, start.mul(0.012)))).toVar();
+        // Looking down from orbit, a distance-only step can skip the entire
+        // deck. Keep several samples across even a thin layer on a steep ray.
+        const limit = max(smallest, end.sub(start).div(12)).toVar();
+        const t = start.add(jitter.mul(clamp(start.mul(0.012), smallest, limit))).toVar();
         const broad = broadAt(view.origin.xz.add(flat.mul(mix(start, min(end, start.add(20000)), 0.3)))).toVar();
         const last = float(0).toVar(); // length of the step that led here
         const probing = float(0).toVar(); // short steps left after the edge of a cloud was found
@@ -369,7 +371,7 @@ export async function create(ctx) {
           const lod = log2(max(t.div(22000), 1)).toVar();
           const detail = fine ? saturate(float(1.25).sub(t.div(26000))) : null;
           const m = margin(q, h, lod, broad, detail);
-          const coarse = max(max(smallest, t.mul(0.012)), end.sub(t).div(max(count.sub(float(s)), 1)).mul(0.5)).toVar();
+          const coarse = max(clamp(t.mul(0.012), smallest, limit), end.sub(t).div(max(count.sub(float(s)), 1)).mul(0.5)).toVar();
           If(m.x.greaterThan(0).and(probing.lessThan(0.5)).and(last.greaterThan(coarse.mul(0.5))), () => {
             // a long step has gone through the surface: back, and through it once more with short steps
             t.subAssign(last);
@@ -534,7 +536,9 @@ export async function create(ctx) {
       mean.assign(20000);
     });
     through.mulAssign(float(1).sub(lit.oneMinus().mul(depth).mul(saturate(u.airShade.oneMinus()))));
-    return { light: color, through, near: near.div(scale), mean: mean.div(scale) };
+    // A veil can be visible without any single layer crossing the 2% threshold.
+    // Never filter the sentinel distance into an adjacent, opaque cloud.
+    return { light: color, through, near: min(near, mean).div(scale), mean: mean.div(scale) };
   }
 
   // --- what the ground sees: a panorama of the sky for the ambient light and for reflections ------------------------------------
@@ -604,9 +608,9 @@ export async function create(ctx) {
     const pixel = floor(screenUV.mul(view.traceSize));
     const uv = pixel.mul(block).add(view.offset).add(0.5).div(view.historySize);
     const dir = normalize(rayOf(uv)).toVar();
-    const r = trace(observer, dir, temporalNoise(env, 3).toVar(), u);
+    const r = trace(observer, dir, rayJitter(pixel, env.frame).toVar(), u);
     // distances in kilometres, weighted by the opacity: that is how they are averaged
-    const opacity = max(r.through.oneMinus(), 0.002);
+    const opacity = r.through.oneMinus();
     return [vec4(min(r.light, vec3(6e3)), r.through), vec4(r.near.div(1000).mul(opacity), r.mean.div(1000).mul(opacity), opacity, 1)];
   });
 
@@ -637,9 +641,10 @@ export async function create(ctx) {
     const sigma = sqrt(max(m2.div(9).sub(mean.mul(mean)), 0)).toVar();
     // where the cloud was: the camera has moved, and the wind has moved the cloud
     const dir = normalize(rayOf(uv)).toVar();
-    const far = distance.y.div(max(distance.z, 1e-3)).mul(1000);
-    const clip = view.previous.mul(vec4(dir.mul(far).add(view.move), 1)).toVar();
-    const from = clip.xy.div(clip.w).mul(vec2(0.5, -0.5)).add(0.5).toVar();
+    const far = distance.y.div(max(distance.z, 1e-4)).mul(1000).toVar();
+    const previous = dir.mul(far).add(view.move).toVar();
+    const clip = view.previous.mul(vec4(previous, 1)).toVar();
+    const from = saturate(clip.xy.div(max(clip.w, 1e-4)).mul(vec2(0.5, -0.5)).add(0.5)).toVar();
     const motion = length(from.sub(uv).mul(view.historySize)).toVar();
     const inside = from.greaterThan(0).all().and(from.lessThan(1).all()).and(clip.w.greaterThan(0)).and(view.valid.greaterThan(0.5));
 
@@ -666,16 +671,23 @@ export async function create(ctx) {
     // A pixel that gets its own ray learns from that ray; in between it only drifts towards what the rays around it say, so that
     // the detail it has gathered stays. `age` counts its own rays: the first ones weigh most.
     const fresh = pixel.sub(floor(pixel.div(block)).mul(block)).sub(view.offset).abs().lessThan(vec2(0.5)).all();
-    const age = select(inside, oldFar.w, float(0)).toVar();
+    // During a dive the centre hardly moves in screen space, even as the
+    // distance halves. Reject old distances before they clip the cloud on
+    // the ground or stretch an edge into spokes around the zoom centre.
+    const travel = length(view.move).div(max(far, 20)).toVar();
+    const expected = length(previous).toVar();
+    const error = abs(oldFar.y.mul(1000).sub(expected.mul(oldFar.z))).div(max(expected.mul(oldFar.z), 30));
+    const refresh = max(smoothstep(0.025, 0.15, travel), smoothstep(0.08, 0.32, error).mul(smoothstep(0, 0.035, travel))).toVar();
+    const age = select(inside, oldFar.w.mul(refresh.oneMinus()), float(0)).toVar();
     const moving = saturate(motion.div(24)).toVar();
     const spread = sigma.mul(mix(float(2.4), float(1.25), moving)).add(0.004);
     old.assign(clamp(old, mean.sub(spread), mean.add(spread)));
     const own = max(float(1).div(age.add(1)), mix(float(0.16), float(0.3), moving));
     const drift = select(age.lessThan(0.5), float(0.5), float(0.012 * (3 / (block * block - 1))).add(moving.mul(0.05)));
-    const weight = select(inside, select(fresh, own, drift), float(1)).toVar();
+    const weight = select(inside, max(refresh, select(fresh, own, drift)), float(1)).toVar();
     const light = expand(mix(old, now, weight));
     const seen = min(select(fresh, age.add(1), age.sub(moving.mul(0.25))), 8);
-    return [vec4(light.rgb, saturate(light.a)), vec4(mix(oldFar.xyz, distance.xyz, max(weight, 0.08)), max(seen, 0))];
+    return [vec4(light.rgb, saturate(light.a)), vec4(mix(oldFar.xyz, distance.xyz, max(weight, clamp(travel.mul(35), 0.08, 1))), max(seen, 0))];
   });
 
   // --- the clouds of the globe, from above ------------------------------------------------------------------------------------
@@ -720,7 +732,9 @@ export async function create(ctx) {
     const on = height < 38000 && light.y > 0.01;
     shadowMap.on.value = on ? smooth(0.01, 0.05, light.y) * (1 - smooth(25000, 38000, height)) : 0;
     if (!on) { shadowReady = false; return; }
-    const extent = SHADOW_EXTENT * 2 ** Math.max(0, Math.min(3, Math.ceil(Math.log2(Math.max(1, target.agl / 1800)))));
+    // Keep the map a little wider than the view from overhead.
+    // Every size divides WRAP, including the last one when the origin wraps.
+    const extent = SHADOW_EXTENT * (target.agl < 8500 ? 1 : target.agl < 17000 ? 2 : target.agl < 25500 ? 3 : 4);
     const down = Math.max(light.y, 0.05);
     shadowMap.slope.value.set(light.x / down, light.z / down);
     // the map lies at the height of the cloud base: its centre is where the light over the camera comes through
@@ -733,16 +747,19 @@ export async function create(ctx) {
     shadowMap.extent.value = extent;
     const { autoClear } = renderer;
     renderer.autoClear = false;
-    // a quarter of the map per frame, all of it after a jump
+    // Resolve four different sub-texel positions on a cut. Afterwards each
+    // quarter of the map visits all four positions over successive updates.
     const rows = shadowSize / 4;
-    if (fresh) for (let i = 0; i < 4; i++) {
-      shadowMap.alpha.value = 1 / (i + 1);
-      shadowTarget.scissorTest = false;
-      shadowPass.render(renderer, shadowTarget);
-    } else {
-      shadowMap.alpha.value = 0.3;
-      shadowTarget.scissorTest = true;
-      shadowTarget.scissor.set(0, (frame % 4) * rows, shadowSize, rows);
+    // Keep the shadow footprint steady beside a walker or a driver.
+    const spacing = smooth(400, 1800, target.agl) / (8 * shadowSize);
+    shadowTarget.scissorTest = !fresh;
+    if (!fresh) shadowTarget.scissor.set(0, (frame % 4) * rows, shadowSize, rows);
+    for (let i = 0; i < (fresh ? 4 : 1); i++) {
+      const sample = fresh ? i : Math.floor(frame / 4) % 4;
+      const x = (sample & 1) ? 1 : -1;
+      const y = (sample & 2) ? 1 : -1;
+      shadowMap.sample.value.set((2 * x - y) * spacing, (x + 2 * y) * spacing, fresh ? i : frame % 64);
+      shadowMap.alpha.value = fresh ? 1 / (i + 1) : 0.3;
       shadowPass.render(renderer, shadowTarget);
     }
     renderer.autoClear = autoClear;

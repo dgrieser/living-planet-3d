@@ -14,7 +14,6 @@ const IDLE_MS = 3000; // the two buttons and the mouse pointer leave the picture
  */
 export function addCinema(sim, panel, viewShift, guides = []) {
   const page = panel.el.parentElement;
-  const actions = panel.el.querySelector('.lp-panel__actions');
   sim.scene.traverse((obj) => {
     if (obj.isSprite && obj.renderOrder === 10) obj.layers.set(LABEL_LAYER);
   });
@@ -25,14 +24,17 @@ export function addCinema(sim, panel, viewShift, guides = []) {
     });
   }
 
-  const enter = roundButton('lp-cinema', 'expand', 'panel.cinema');
-  actions.insertBefore(enter, actions.querySelector('.lp-panel__toggle'));
+  // The shell moves this beside Home once this simulation has finished mounting.
+  const enter = el('button', 'lp-icon-btn lp-cinema', { type: 'button' });
+  bindAttr(enter, { title: 'panel.cinema', 'aria-label': 'panel.cinema' });
+  enter.append(createIcon('expand'));
 
   const bar = el('div', 'lp-cinema-bar', { hidden: true });
   const camera = roundButton('lp-cinema-bar__camera', 'camera', 'panel.cameraNext');
   const exit = roundButton('lp-cinema-bar__exit', 'contract', isTouch() ? 'panel.leaveCinemaTouch' : 'panel.leaveCinema');
   if (panel.viewCount > 1) bar.append(camera);
   bar.append(exit);
+  bar.append(enter);
   page.append(bar);
 
   let active = false;
