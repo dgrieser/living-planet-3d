@@ -106,7 +106,13 @@ export class Model {
     const all = [points, ...holes].map((ring) => ring.map(place));
     let n = [0, 0, 0];
     const ring = all[0];
-    for (let i = 0; i < ring.length; i++) n = n.map((s, k) => s + cross(sub(ring[i], ring[0]), sub(ring[(i + 1) % ring.length], ring[0]))[k]);
+    // The first and last cross product in a closed fan are zero.
+    for (let i = 1; i + 1 < ring.length; i++) {
+      const area = cross(sub(ring[i], ring[0]), sub(ring[i + 1], ring[0]));
+      n[0] += area[0];
+      n[1] += area[1];
+      n[2] += area[2];
+    }
     n = normalize(n);
     if (flip) n = n.map((c) => -c);
     const flat = Math.abs(n[1]) > 0.999;
@@ -116,7 +122,7 @@ export class Model {
     const layer = material.scan ? this.layerOf(material.scan) : material.laying ?? -1;
     const kind = material.kind ?? (material.scan ? KIND.scan : KIND.paint);
     const color = material.color ?? [-1, -1, -1];
-    const nm = new THREE.Matrix3().getNormalMatrix(m);
+    const nm = normals && new THREE.Matrix3().getNormalMatrix(m);
     let k = 0;
     for (const r of all) {
       for (const p of r) {
@@ -128,8 +134,22 @@ export class Model {
         k++;
       }
     }
+    // The overwhelming majority are triangles or quads. Test the same
+    // winding without building a projected Vector2 array for every face.
+    if (!holes.length && (ring.length === 3 || ring.length === 4)) {
+      const x = dot(ring[0], right), y = dot(ring[0], up);
+      let bx = dot(ring[1], right) - x, by = dot(ring[1], up) - y;
+      for (let i = 2; i < ring.length; i++) {
+        const cx = dot(ring[i], right) - x, cy = dot(ring[i], up) - y;
+        const ccw = bx * cy - by * cx > 0;
+        this.index.push(start, start + (ccw ? i - 1 : i), start + (ccw ? i : i - 1));
+        bx = cx;
+        by = cy;
+      }
+      return this;
+    }
     const flat2 = all.map((r) => r.map((p) => new Vector2(dot(p, right), dot(p, up))));
-    const triangles = ring.length === 3 && !holes.length ? [[0, 1, 2]] : ring.length === 4 && !holes.length ? [[0, 1, 2], [0, 2, 3]] : ShapeUtils.triangulateShape(flat2[0], flat2.slice(1));
+    const triangles = ShapeUtils.triangulateShape(flat2[0], flat2.slice(1));
     const flatAll = flat2.flat();
     for (const [a, b, c] of triangles) {
       const [p, q, s] = [flatAll[a], flatAll[b], flatAll[c]];

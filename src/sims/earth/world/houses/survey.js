@@ -1,4 +1,5 @@
 /** Stream a neighbourhood of local facade and roof atlases. Page 0 is always the regular material. */
+import { detailTier } from '../../core/quality.js';
 import * as THREE from 'three/webgpu';
 import { createLayerPool } from '../../core/layers.js';
 import { createTileClient } from '../../data/tileClient.js';
@@ -6,8 +7,8 @@ import { createTileClient } from '../../data/tileClient.js';
 export function createSurvey(ctx) {
   const survey = ctx.sources.survey;
   if (!survey?.pages?.length) return null;
-  const capacity = { low: 6, medium: 12, high: 22, ultra: 32 }[ctx.quality.id] ?? 12;
-  const pool = createLayerPool(ctx.renderer, { name: 'Skråfoto', size: 1024, layers: capacity, srgb: true, mips: 4 });
+  const capacity = { low: 6, medium: 12, high: 22, ultra: 32 }[detailTier(ctx.quality)] ?? 12;
+  const pool = createLayerPool(ctx.renderer, { name: 'Skråfoto', deferred: true, size: 1024, layers: capacity, srgb: true, mips: 4 });
   const client = createTileClient({ workers: 1, parallel: 2 });
   const pages = survey.pages.map(([name, x0, z0, x1, z1], i) => ({
     name, x0, z0, x1, z1, at: (i + 1) * 4, layer: -1, fade: 0, pending: false, failed: false, wanted: false,

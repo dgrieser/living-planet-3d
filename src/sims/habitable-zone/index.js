@@ -29,7 +29,7 @@ import { createScene } from '../../lib/scene.js';
 import { addSky } from '../../lib/sky.js';
 import { createStar } from '../../lib/sun.js';
 import {
-  createButton, createCollapsibleSection, createControlRow, createInfoCard, createNotice, createPanel, createPanelShift,
+  createButton, createCollapsibleSection, createControlRow, createInfoCard, createNotice, createGraphicsSection, createPanel, createPanelShift,
   createResetButton, createSlider, createViewToggles, el,
 } from '../../lib/ui.js';
 import { createFlight, createViews } from './camera.js';
@@ -1203,7 +1203,7 @@ export default function mount(container, meta) {
     };
   });
   panel.add(
-    distanceRow, readout, presetRow, teffRow, radiusRow, moreControls,
+    distanceRow, readout, presetRow, teffRow, radiusRow, moreControls, createGraphicsSection(sim),
     planetFacts, windowNote,
     bindText(el('p', 'lp-subheading'), `${KEYS}.sections.star`), starFacts,
     createLegend(), infoCard, physicsCard,

@@ -1143,8 +1143,9 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
 
 /* panel: places, weather, moments */
 .lp-earth-areas, .lp-earth-rates, .lp-earth-quality { margin: 4px 0 0; }
-.lp-earth-quality { grid-template-columns: repeat(5, 1fr); gap: 4px; }
-.lp-earth-quality .lp-presets__btn { padding: 6px 2px; font-size: 0.74rem; }
+.lp-quality-help { font-size: 0.78rem; line-height: 1.4; margin: 4px 0 0; color: var(--lp-text-muted); }
+.lp-earth-quality { grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.lp-graphics .lp-presets__btn, .lp-earth-quality .lp-presets__btn { padding: 6px 2px; font-size: 0.74rem; }
 .lp-earth-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .lp-earth-chips[hidden] { display: none; }
 .lp-earth-chips .lp-presets__btn { padding: 4px 10px; font-size: 0.78rem; font-weight: 500; border-radius: 999px; }

@@ -112,6 +112,7 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
   graphics.add(
     exposure.row, fov.row,
     bindText(el('p', 'lp-subheading'), `${KEYS}.controls.quality`), quality.el,
+    bindText(el('p', 'lp-quality-help'), `${KEYS}.qualityHelp`),
     ...Object.values(toggles),
   );
 

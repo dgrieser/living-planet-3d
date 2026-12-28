@@ -23,7 +23,7 @@ import { createTrueScale, mixLog } from '../../lib/scale.js';
 import { createObjectDrag } from '../../lib/gestures.js';
 import { addCinema } from '../../lib/cinema.js';
 import { isCompact, layoutMode, onLayoutChange } from '../../lib/device.js';
-import { createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createViewToggles, createResetButton, createButton, createNotice, el } from '../../lib/ui.js';
+import { createGraphicsSection, createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createViewToggles, createResetButton, createButton, createNotice, el } from '../../lib/ui.js';
 import { createViewPrefs } from '../../lib/prefs.js';
 import { t, bindText, bindAttr, onLanguageChange, formatNumber } from '../../lib/i18n.js';
 import { planetPosition, orbitAxes, elementsAt, dateToJD, AU_KM, J2000_JD, VALID_RANGE } from './kepler.js';
@@ -918,7 +918,7 @@ export default function mount(container, meta) {
     else card.tick();
   }
 
-  panel.add(speedRow, travel, dateControl, moreControls, { el: info });
+  panel.add(speedRow, travel, dateControl, moreControls, createGraphicsSection(sim), { el: info });
   panel.setHeadline(picker.el); // phones: speed and the row of globes stay in reach under the picture
   container.append(panel.el);
 

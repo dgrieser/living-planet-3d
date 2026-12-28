@@ -38,7 +38,7 @@ const STORMS = [
 
 /** Cover r, height of the tops g by climate: the rains of the tropics, dry belts, fronts wound around the lows further north and south. */
 function createField(shapeTex) {
-  const target = createTarget('climate clouds', ...FIELD, { type: THREE.UnsignedByteType, wrapS: THREE.RepeatWrapping });
+  const target = createTarget('climate clouds', ...FIELD, { format: THREE.RGFormat, type: THREE.UnsignedByteType, wrapS: THREE.RepeatWrapping });
   target.texture.generateMipmaps = true;
   target.texture.minFilter = THREE.LinearMipmapLinearFilter;
   const direction = (lon, lat) => new THREE.Vector3(Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat));

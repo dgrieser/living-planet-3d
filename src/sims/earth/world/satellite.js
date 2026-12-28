@@ -54,10 +54,11 @@ export function createSatelliteMatch({ areaId, area, frame }, table, row, change
     const res = await fetch(`${DATA_URL}${areaId}/satellite.webp`);
     if (!res.ok || (res.headers.get('content-type') ?? '').includes('html')) return;
     const image = await createImageBitmap(await res.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-    if (image.width !== CUBE * CUBE || image.height !== CUBE * 2 + 1) return;
+    if (image.width !== CUBE * CUBE || image.height !== CUBE * 2 + 1) { image.close(); return; }
     const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d');
     ctx.drawImage(image, 0, 0);
-    const { data } = ctx.getImageData(0, 0, image.width, image.height);
+    image.close();
+    const { data } = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
     const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
     const cells = CUBE ** 3;
     source = new Float32Array(cells * 6);

@@ -227,6 +227,9 @@ export function addSky(sim, { frame = 'ecliptic', equinox = 0, brightness = 1 } 
       return;
     }
     const texture = new THREE.Texture(image);
+    // The shell recreates the demo on context restoration. Drop the decoded
+    // bitmap once the GPU has it, even on a long-running visit.
+    texture.onUpdate = () => image.close();
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.wrapS = THREE.RepeatWrapping;
     texture.minFilter = THREE.LinearFilter;

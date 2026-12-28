@@ -2,6 +2,7 @@
  * The one material of all street furniture, fences and hedges. Every vertex names what it is made of (shape.js, `M`), its colour, how far
  * it is visible and which degree of detail it belongs to.
  */
+import { detailTier } from '../../core/quality.js';
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, attribute, cameraPosition, cameraViewMatrix, cos, cross, dFdx, dFdy, dot, float, floor, fract, int, length, mat4, max, min, mix, normalize, output, positionLocal, positionView, positionWorld, renderGroup, saturate,
@@ -35,10 +36,10 @@ export function createPropMaterial(ctx, signs) {
   const layerOf = uniformArray(kinds.map((l) => (l[2] ? scans.index(l[2]) : -1)), 'float');
   const lookA = uniformArray(kinds.map((l) => new THREE.Vector4(l[0], l[1], l[3], l[4])), 'vec4');
   const lookB = uniformArray(kinds.map((l) => l[5]), 'float');
-  const near = uniform(NEAR[ctx.quality.id] ?? NEAR.high).setGroup(renderGroup);
+  const near = uniform(NEAR[detailTier(ctx.quality)] ?? NEAR.high).setGroup(renderGroup);
   /** … as the bundle of a model tells it, so that both models dissolve at the same place */
   const detailOf = (id) => (rangeCode(DETAIL[id] ?? DETAIL.high) / 255) ** 2 * FARTHEST;
-  const detail = uniform(detailOf(ctx.quality.id)).setGroup(renderGroup);
+  const detail = uniform(detailOf(detailTier(ctx.quality))).setGroup(renderGroup);
   /** the eye in the drawing frame; cameraPosition is the light's own in the shadow pass */
   const eye = uniform(new THREE.Vector3()).setGroup(renderGroup);
   const layers = Object.fromEntries(['hornbeam', 'laurel', 'beech_dry', 'spruce'].map((n) => [n, Math.max(0, leaves.index(n))]));

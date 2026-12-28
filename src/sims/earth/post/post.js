@@ -41,14 +41,13 @@ export function createPost(ctx) {
   const colorNode = texture(scene.texture);
   const depthNode = texture(scene.depthTexture);
   const composite = createTarget('composite', 1, 1);
-  const aoTarget = createTarget('ambient occlusion', 1, 1, { type: THREE.UnsignedByteType });
+  const aoTarget = createTarget('ambient occlusion', 1, 1, { type: THREE.UnsignedByteType, format: THREE.RedFormat });
   const taa = createTaa({ renderer, cam, depthNode, colorNode: texture(composite.texture) });
   const texel = uniform(new THREE.Vector2()).setGroup(renderGroup);
-  const aoOn = uniform(1).setGroup(renderGroup);
 
   // --- ambient occlusion: horizon search in two directions, resolved by the temporal pass -------------------------
   const aoRadius = uniform(3).setGroup(renderGroup); // m
-  const aoPass = createPass('ambient occlusion', Fn(() => {
+  const aoPass = quality.ao ? createPass('ambient occlusion', Fn(() => {
     // Half-size pixels are centred between the depth buffer's: always read, and place, a full-size pixel's own centre.
     const centre = (p) => floor(p.div(texel).add(1e-3)).add(0.5).mul(texel);
     const uv = centre(screenUV).toVar();
@@ -111,7 +110,7 @@ export function createPost(ctx) {
       result.assign(mix(saturate(visibility.div(2)), float(1), smoothstep(500, 900, z)));
     });
     return vec4(vec3(result), 1);
-  })());
+  })()) : null;
 
   // --- air, fog, sky ------------------------------------------------------------------------------------------------
   const layers = [];
@@ -137,7 +136,7 @@ export function createPost(ctx) {
       const ao = float(1).toVar();
       // On thin blades the depth neighbours can be on unrelated surfaces. Resolve
       // their occlusion over the tuft, leaving fine detail to the plant material.
-      If(isSky.not().and(aoOn.greaterThan(0.5)), () => {
+      if (quality.ao) If(isSky.not(), () => {
         const h = texel.mul(mix(float(3), float(1), pixel.a));
         const a = texture(aoTarget.texture);
         ao.assign(a.sample(uv).r.add(a.sample(uv.add(h)).r).add(a.sample(uv.sub(h)).r).add(a.sample(uv.add(vec2(h.x, h.y.negate()))).r).add(a.sample(uv.add(vec2(h.x.negate(), h.y))).r).div(5));
@@ -402,8 +401,7 @@ export function createPost(ctx) {
       grade.balance.value.set(1 - cool * 0.6 - (0.09 * dusk + 0.34 * deep) * open - 0.08 * deep * closed, 1 + (0.1 * dusk + 0.09 * deep) * open, 1 + cool + (0.04 * deep - 0.07 * dusk) * open + 0.09 * deep * closed);
       compositePass ??= createPass('composite', buildComposite());
       steps.value = quality.aerialSteps;
-      aoOn.value = quality.ao ? 1 : 0;
-      if (quality.ao) aoPass.render(renderer, aoTarget);
+      aoPass?.render(renderer, aoTarget);
       for (const layer of layers) layer.before?.(renderer);
       compositePass.render(renderer, composite);
       taa.render(camera, eye);

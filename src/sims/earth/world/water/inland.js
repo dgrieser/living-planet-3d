@@ -27,33 +27,56 @@ const CELL = 2048;
 /** Cuts the mesh into squares of the area that can be left out one by one; brooks and ditches apart, they end sooner. */
 function split(positions, index, kinds) {
   const lists = new Map();
-  for (let t = 0; t < index.length; t += 3) {
-    const v = index[t];
+  const cellKey = (v) => {
     const narrow = kinds[v] === 3 || kinds[v] === 4;
-    const key = `${Math.floor(positions[v * 3] / CELL)},${Math.floor(positions[v * 3 + 2] / CELL)},${narrow}`;
-    if (!lists.has(key)) lists.set(key, { narrow, list: [] });
-    lists.get(key).list.push(index[t], index[t + 1], index[t + 2]);
+    return (Math.floor(positions[v * 3] / CELL) * 65536 + Math.floor(positions[v * 3 + 2] / CELL)) * 2 + Number(narrow);
+  };
+  // Count first, then write directly into the final index buffers. This
+  // avoids growing JS arrays for two million indices during startup.
+  for (let t = 0; t < index.length; t += 3) {
+    const key = cellKey(index[t]);
+    let cell = lists.get(key);
+    if (!cell) {
+      cell = { narrow: !!(key & 1), count: 0 };
+      lists.set(key, cell);
+    }
+    cell.count += 3;
+  }
+  for (const cell of lists.values()) {
+    cell.index = new Uint32Array(cell.count);
+    cell.count = 0;
+  }
+  for (let t = 0; t < index.length; t += 3) {
+    const cell = lists.get(cellKey(index[t]));
+    cell.index[cell.count++] = index[t];
+    cell.index[cell.count++] = index[t + 1];
+    cell.index[cell.count++] = index[t + 2];
   }
   const box = new THREE.Box3();
   const point = new THREE.Vector3();
-  return [...lists.values()].map(({ narrow, list }) => {
+  return [...lists.values()].map(({ narrow, index }) => {
     box.makeEmpty();
-    for (const v of list) box.expandByPoint(point.fromArray(positions, v * 3));
-    return { narrow, index: Uint32Array.from(list), sphere: box.getBoundingSphere(new THREE.Sphere()) };
+    for (const v of index) box.expandByPoint(point.fromArray(positions, v * 3));
+    return { narrow, index, sphere: box.getBoundingSphere(new THREE.Sphere()) };
   });
 }
 
-export async function createInland(ctx, { waves, foam, optics }) {
+export async function createInland(ctx, { waves, foam, optics, signal }) {
   const { env, surfaces: kit, quality } = ctx;
-  const bundle = await loadBundle(`${ctx.sources.base}water.bin.gz`);
-  if (!bundle) return null;
+  const bundle = await loadBundle(`${ctx.sources.base}water.bin.gz`, { signal });
+  if (!bundle || signal?.aborted) return null;
   const { px, py, pz, index, wKind, wFlow, wDepth } = bundle.data;
   const count = px.length;
   const positions = new Float32Array(count * 3);
   const packed = new Int8Array(count * 4); // kind, flow x and z (127 = 1 m/s), depth in 0.1 m
   for (let i = 0; i < count; i++) {
-    positions.set([px[i], py[i], pz[i]], i * 3);
-    packed.set([wKind[i], wFlow[i * 2], wFlow[i * 2 + 1], Math.min(127, wDepth[i])], i * 4);
+    positions[i * 3] = px[i];
+    positions[i * 3 + 1] = py[i];
+    positions[i * 3 + 2] = pz[i];
+    packed[i * 4] = wKind[i];
+    packed[i * 4 + 1] = wFlow[i * 2];
+    packed[i * 4 + 2] = wFlow[i * 2 + 1];
+    packed[i * 4 + 3] = Math.min(127, wDepth[i]);
   }
   // Each reach in water.py has three vertices across and four triangles
   // per interval. Mark only its outer ends, before cutting into cells.
@@ -79,21 +102,23 @@ export async function createInland(ctx, { waves, foam, optics }) {
 
   // The mesh is cut into cells. Usually the next step stays in the same
   // triangle, so test it first and only scan nearby cells at an edge.
+  // Keep the unclamped depth, without pinning the whole decompressed bundle.
+  const depths = wDepth.slice();
   let previous = null;
   let triangle = 0;
   function sample(list, t, x, z) {
     const a = list[t], b = list[t + 1], c = list[t + 2];
-    const bx = px[b] - px[a], bz = pz[b] - pz[a];
-    const cx = px[c] - px[a], cz = pz[c] - pz[a];
+    const bx = positions[b * 3] - positions[a * 3], bz = positions[b * 3 + 2] - positions[a * 3 + 2];
+    const cx = positions[c * 3] - positions[a * 3], cz = positions[c * 3 + 2] - positions[a * 3 + 2];
     const det = bx * cz - bz * cx;
     if (Math.abs(det) < 1e-8) return null;
-    const u = ((x - px[a]) * cz - (z - pz[a]) * cx) / det;
-    const v = ((z - pz[a]) * bx - (x - px[a]) * bz) / det;
+    const u = ((x - positions[a * 3]) * cz - (z - positions[a * 3 + 2]) * cx) / det;
+    const v = ((z - positions[a * 3 + 2]) * bx - (x - positions[a * 3]) * bz) / det;
     if (u < 0 || v < 0 || u + v > 1) return null;
     previous = list;
     triangle = t;
-    const y = py[a] * (1 - u - v) + py[b] * u + py[c] * v;
-    const depth = wDepth[a] * (1 - u - v) + wDepth[b] * u + wDepth[c] * v;
+    const y = positions[a * 3 + 1] * (1 - u - v) + positions[b * 3 + 1] * u + positions[c * 3 + 1] * v;
+    const depth = depths[a] * (1 - u - v) + depths[b] * u + depths[c] * v;
     return { level: ctx.frame.toLonLat(x, y, z).h, depth: depth * 0.1 };
   }
   function at(x, z) {
@@ -224,7 +249,7 @@ export async function createInland(ctx, { waves, foam, optics }) {
     update({ eye }) {
       for (const mesh of group.children) {
         const { center, radius } = mesh.geometry.boundingSphere;
-        mesh.visible = center.distanceTo(eye) - radius < mesh.userData.reach;
+        mesh.visible = center.distanceToSquared(eye) < (radius + mesh.userData.reach) ** 2;
       }
     },
     dispose() {

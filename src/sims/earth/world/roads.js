@@ -4,6 +4,7 @@
  * what lies beyond it (`pEdge`): grit and grass eat into free edges, gutters run along kerbs, traffic polishes the wheel tracks.
  * Far away the aerial photo shows the roads anyway: the meshes dissolve into it.
  */
+import { detailTier } from '../core/quality.js';
 import * as THREE from 'three/webgpu';
 import {
   Discard, Fn, If, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, dFdx, dFdy, dot, float, floor, fract, int, length, luminance,
@@ -52,7 +53,7 @@ export async function create(ctx) {
   const index = await fetch(`${base}index.json`).then((r) => (r.ok && !(r.headers.get('content-type') ?? '').includes('html') ? r.json() : null)).catch(() => null);
   if (!scans || !index?.chunks?.length) return null;
   const available = new Set(index.chunks);
-  const range = uniform(new THREE.Vector2(...(RANGE[ctx.quality.id] ?? RANGE.high))).setGroup(renderGroup);
+  const range = uniform(new THREE.Vector2(...(RANGE[detailTier(ctx.quality)] ?? RANGE.high))).setGroup(renderGroup);
   const fade = uniform(1).onObjectUpdate(({ object }) => object.userData.fade ?? 1);
   const harbour = ctx.areaId === 'fanoe' ? nordbyPaint() : null;
   const material = createMaterial();

@@ -19,7 +19,7 @@ import { createViewPrefs } from '../../lib/prefs.js';
 import { createTrueScale } from '../../lib/scale.js';
 import { createScene } from '../../lib/scene.js';
 import {
-  createButton, createCollapsibleSection, createControlRow, createInfoCard, createNotice, createPanel, createPanelShift, createResetButton,
+  createButton, createCollapsibleSection, createControlRow, createInfoCard, createNotice, createGraphicsSection, createPanel, createPanelShift, createResetButton,
   createSlider, createStateToggle, createToggle, el,
 } from '../../lib/ui.js';
 import { KEYS, createComparisonCard, createFacts, createLegend, createPhysicsCard, phaseIcon } from './cards.js';
@@ -626,7 +626,7 @@ export default function mount(container, meta) {
   ]);
 
   panel.add(
-    viewSwitch, tidesMain, moonBtn, moonRemovedNote, tidesTime, axisTime, tidesReadouts, axisReadouts, moreControls,
+    viewSwitch, tidesMain, moonBtn, moonRemovedNote, tidesTime, axisTime, tidesReadouts, axisReadouts, moreControls, createGraphicsSection(sim),
     bindText(el('p', 'lp-subheading'), `${KEYS}.sections.moon`), moonFacts, tidesLegend, axisLegend,
     createInfoCard({ titleKey: `${KEYS}.info.title`, bodyKey: `${KEYS}.info.body`, open: !isCompact() }), createComparisonCard(), createPhysicsCard(),
   );

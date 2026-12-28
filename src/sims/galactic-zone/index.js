@@ -28,7 +28,7 @@ import { createObjectDrag } from '../../lib/gestures.js';
 import { createLabels } from '../../lib/labels.js';
 import { createScene } from '../../lib/scene.js';
 import { createTrueScale } from '../../lib/scale.js';
-import { createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, canvasFoot, el } from '../../lib/ui.js';
+import { createGraphicsSection, createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, canvasFoot, el } from '../../lib/ui.js';
 import { createViewPrefs } from '../../lib/prefs.js';
 import { t, bindText, bindAttr, onLanguageChange } from '../../lib/i18n.js';
 import { createCameraRig } from './camera.js';
@@ -462,7 +462,7 @@ export default function mount(container, meta) {
   // --- prose: the essay, then the relations behind the numbers (with the schematic caveat) -------
   const infoCard = createInfoCard({ titleKey: `${KEYS}.info.title`, bodyKey: `${KEYS}.info.body`, open: !isCompact() });
   const modelCard = createModelCard(CONFIG);
-  panel.add(radiusRow, moreControls, zoneReadout, facts, legend, infoCard, modelCard);
+  panel.add(radiusRow, moreControls, createGraphicsSection(sim), zoneReadout, facts, legend, infoCard, modelCard);
   container.append(panel.el);
   viewShift.attach(panel);
   disposers.push(viewShift.dispose);

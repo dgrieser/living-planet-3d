@@ -2,6 +2,7 @@
  * Tables the plant shaders read: the grown models (one layer each), what the impostors know about them, and per species the
  * colours and the state of the leaves on the shown day. Reading geometry from textures lets one draw call show any mix of species.
  */
+import { detailTier } from '../../core/quality.js';
 import * as THREE from 'three/webgpu';
 import { int, ivec2, texture } from 'three/tsl';
 import { createLayerPool } from '../../core/layers.js';
@@ -28,10 +29,10 @@ const onTheTree = ([r, g, b]) => [r * 1.12 + 0.004, g * 0.93 + 0.003, b * 1.12 +
 const mix3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 export function createPlantTables(ctx) {
-  const limits = LIMITS[ctx.quality.id] ?? LIMITS.high;
+  const limits = LIMITS[detailTier(ctx.quality)] ?? LIMITS.high;
   const offsets = { cards: 0, wood: limits.cards * CARD_TEXELS, woodFar: limits.cards * CARD_TEXELS + limits.wood * PATCH_TEXELS };
   const size = Math.ceil(Math.sqrt(offsets.woodFar + limits.woodFar * PATCH_TEXELS));
-  const pool = createLayerPool(ctx.renderer, { name: 'plant models', size, layers: MODELS.length, type: 'f32', filter: 'nearest' });
+  const pool = createLayerPool(ctx.renderer, { name: 'plant models', deferred: true, size, layers: MODELS.length, type: 'f32', filter: 'nearest' });
 
   // --- models: size of the box around the grown tree, layer of its impostor
   const infoData = new Float32Array(MODELS.length * 2 * 4);

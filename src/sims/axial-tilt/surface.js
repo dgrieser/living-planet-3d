@@ -401,6 +401,7 @@ export function createSurface(sim, { air, sunDir, sunlight, heatScale }) {
     uniforms.uHasRelief.value = true;
     sim.requestRender();
   });
+  relief.format = THREE.RedFormat;
   relief.wrapS = THREE.RepeatWrapping;
   relief.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 

@@ -18,30 +18,47 @@ export async function create(ctx) {
   const shore = maritime ? createShore(ctx) : null;
   const sea = maritime ? createSea(ctx, { waves, shore, foam, optics }) : null;
   let inland = null;
-  let loading = true;
-  let disposed = false;
-  createInland(ctx, { waves, foam, optics }).then((made) => {
-    inland = made;
-    if (disposed) made?.dispose();
-  }).catch((error) => console.warn('earth inland water:', error)).finally(() => { loading = false; });
+  let loading = false;
+  const leaving = new AbortController();
+  async function loadInland() {
+    loading = true;
+    try {
+      const made = await createInland(ctx, { waves, foam, optics, signal: leaving.signal });
+      if (leaving.signal.aborted) made?.dispose();
+      else inland = made;
+    } catch (error) {
+      if (!leaving.signal.aborted) console.warn('earth inland water:', error);
+    } finally {
+      loading = false;
+    }
+  }
+  let requested = false;
 
   return {
     get inland() { return inland; },
     sea, waves, shore,
     get idle() { return !loading && (!shore || shore.idle); },
     update(tick) {
+      // Start well before the 14 km draw distance. An orbit-only visit
+      // never needs the local river and lake mesh.
+      if (!requested && tick.height < 2e6) {
+        requested = true;
+        loadInland();
+      }
       const wind = env.wind.value;
       const dt = tick.dt * state.timeScale;
       const speed = Math.max(0.01, wind.length());
       const direction = maritime ? env.waveDir.value : { x: wind.x / speed, y: wind.y / speed };
       waves.setAnchor(tick.anchor);
-      waves.update({ dt, cut: tick.cut }, { height: Math.max(0.05, env.waveHeight.value), wind: speed, dirX: direction.x, dirZ: direction.y });
+      inland?.update(tick);
+      const ocean = sea?.meshes.some((mesh) => mesh.visible);
+      const ripples = ocean || inland?.group.children.some((mesh) => mesh.visible);
+      waves.update({ dt, cut: tick.cut, ocean, ripples }, { height: Math.max(0.05, env.waveHeight.value), wind: speed, dirX: direction.x, dirZ: direction.y });
       shore?.update({ dt: tick.dt, anchor: tick.anchor });
       sea?.update({ dt, height: tick.height, cut: tick.cut });
-      inland?.update(tick);
     },
     dispose() {
-      disposed = true;
+      leaving.abort();
       inland?.dispose();
       waves.dispose();
       foam.dispose();

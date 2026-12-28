@@ -2,6 +2,7 @@
  * Decodes map tiles off the main thread: height tiles into packed heights + a normal map, photos into a mip chain,
  * land-cover tiles into bytes. Encodings of the baked tiles: tools/earth-pipeline/lp/tiles.py.
  */
+import { packCover } from './cover.js';
 import { PMTiles } from 'pmtiles';
 import { correctSurvey } from './fanoeSurvey.js';
 import { tileSize } from '../core/frame.js';
@@ -37,11 +38,15 @@ function context(w, h = w) {
 const bitmap = (blob) => createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
 async function pixels(blob) {
   const image = await bitmap(blob);
-  const ctx = context(image.width, image.height);
-  ctx.globalCompositeOperation = 'copy';
-  ctx.drawImage(image, 0, 0);
-  const { data } = ctx.getImageData(0, 0, image.width, image.height);
-  return { data, size: image.width };
+  try {
+    const ctx = context(image.width, image.height);
+    ctx.globalCompositeOperation = 'copy';
+    ctx.drawImage(image, 0, 0);
+    const { data } = ctx.getImageData(0, 0, image.width, image.height);
+    return { data, size: image.width };
+  } finally {
+    image.close();
+  }
 }
 
 const N = 259;
@@ -70,7 +75,7 @@ function packHeights(h, veg, z, y) {
       const k = (j + 1) * N + i + 1;
       const dx = (h[k + 1] - h[k - 1]) / (2 * cell);
       const dz = (h[k + N] - h[k - N]) / (2 * cell);
-      const l = 1 / Math.hypot(dx, 1, dz);
+      const l = 1 / Math.sqrt(dx * dx + 1 + dz * dz);
       const o = (j * INNER + i) * 4;
       surface[o] = Math.round((-dx * l * 0.5 + 0.5) * 255);
       surface[o + 1] = Math.round((-dz * l * 0.5 + 0.5) * 255);
@@ -159,8 +164,12 @@ const JOBS = {
     ctx.clearRect(0, 0, size, size);
     ctx.imageSmoothingQuality = 'high';
     if (source.filter) ctx.filter = source.filter;
-    images.forEach((image, k) => image && ctx.drawImage(image, (k % split) * (size / split), Math.floor(k / split) * (size / split), size / split, size / split));
-    ctx.filter = 'none';
+    try {
+      images.forEach((image, k) => image && ctx.drawImage(image, (k % split) * (size / split), Math.floor(k / split) * (size / split), size / split, size / split));
+    } finally {
+      ctx.filter = 'none';
+      for (const image of images) image?.close();
+    }
     const levels = [];
     let previous = ctx.getImageData(0, 0, size, size).data;
     if (source.areaId === 'fanoe') correctSurvey(previous, size, z, x, y, true);
@@ -185,13 +194,14 @@ const JOBS = {
     const blob = await fetchTile(source, z, x, y, signal);
     if (!blob) return null;
     const { data } = await pixels(blob);
-    const bytes = new Uint8Array(512 * 512 * 4);
-    bytes.set(data.subarray(0, bytes.length));
+    if (data.length !== 512 * 512 * 4) throw new Error('Unexpected land-cover tile size');
+    const bytes = new Uint8Array(data.buffer);
     // beach, flats and sea
     const wet = (id) => (id >= 44 && id <= 46) || id === 53;
     if (source.box) mendRim(512, 0, source.box, z, x, y, (to, from) => { if (wet(bytes[to * 4]) && wet(bytes[from * 4])) bytes.copyWithin(to * 4, from * 4, from * 4 + 4); });
     if (source.areaId === 'fanoe') correctSurvey(bytes, 512, z, x, y, false);
-    return { result: { bytes }, transfer: [bytes.buffer] };
+    const packed = packCover(bytes);
+    return { result: { bytes: packed }, transfer: [packed.buffer] };
   },
 };
 

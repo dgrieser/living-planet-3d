@@ -4,6 +4,7 @@
  * sky than an open square: without that, everything in the shade is equally bright and looks like paper. (Corners and other small things
  * are the business of the ambient occlusion in post.js.)
  */
+import { detailTier } from '../core/quality.js';
 import * as THREE from 'three/webgpu';
 import { Fn, abs, dot, float, max, min, mix, normalWorldGeometry, positionWorld, renderGroup, saturate, screenUV, smoothstep, texture, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { createPass, createTarget } from '../core/pass.js';
@@ -22,7 +23,7 @@ const RETURNED = 0.36;
 
 export function createEnclosure(ctx) {
   const { renderer, quality } = ctx;
-  const size = SIZE[quality.id];
+  const size = SIZE[detailTier(quality)];
   // everything lies open
   if (!size) return { at: () => float(1), draw() {}, update() {}, dispose() {} };
   const [cells, metres] = size;

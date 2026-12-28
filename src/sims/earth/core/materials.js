@@ -18,6 +18,14 @@ export async function createMaterials(ctx) {
   }
   const sets = new Map();
   let loading = 0;
+  // Bound decoded bitmaps across all sets, including during area switches.
+  // At the initial orbital view only the ground shader uses a scan.
+  // Keep the other sets as metadata until descent, well before any model
+  // is visible. The same promises serve a direct start at street level.
+  let approach;
+  const descending = new Promise((resolve) => { approach = resolve; });
+  const queue = [];
+  let available = ctx.quality.materialSize <= 512 ? 4 : 8;
   /** ends the requests when the visitor leaves while pictures are on their way */
   const leaving = new AbortController();
 
@@ -40,32 +48,44 @@ export async function createMaterials(ctx) {
     const size = Math.min(set.size ?? 1024, ctx.quality.materialSize);
     const names = set.layers.filter((n) => set.materials[n]);
     const mips = Math.log2(size) + 1;
-    const options = { size, layers: names.length, mips, anisotropy: ctx.quality.anisotropy, wrap: THREE.RepeatWrapping };
+    const deferred = name !== 'ground';
+    const options = { size, deferred, layers: names.length, mips, anisotropy: ctx.quality.anisotropy, wrap: THREE.RepeatWrapping };
     const albedo = createLayerPool(ctx.renderer, { name: `${name} albedo`, srgb: true, ...options });
     const normal = createLayerPool(ctx.renderer, { name: `${name} normal`, ...options });
     const info = names.map((n) => set.materials[n]);
-    loading++;
     const gone = () => leaving.signal.aborted;
     const place = async (pool, layer, path) => {
+      if (available) available--;
+      else await new Promise((resume) => queue.push(resume));
       let picture = null;
       try {
+        if (gone()) return;
         picture = await image(path, size);
         if (!gone()) pool.writeImage(layer, picture);
       } catch (error) {
         if (!gone()) console.warn(`earth materials ${name}:`, error);
       } finally {
         picture?.close();
+        if (queue.length) queue.shift()();
+        else available++;
       }
     };
-    const ready = Promise.all(names.flatMap((n, i) => {
-      const m = set.materials[n];
-      return [place(albedo, i, m.a), m.n && place(normal, i, m.n)];
-    })).then(() => {
-      loading--;
+    const ready = (async () => {
+      if (deferred) await descending;
       if (gone()) return;
-      albedo.buildMips();
-      normal.buildMips();
-    });
+      loading++;
+      try {
+        await Promise.all(names.flatMap((n, i) => {
+          const m = set.materials[n];
+          return [place(albedo, i, m.a), m.n && place(normal, i, m.n)];
+        }));
+        if (gone()) return;
+        albedo.buildMips();
+        normal.buildMips();
+      } finally {
+        loading--;
+      }
+    })();
     const tile = uniformArray(info.map((m) => m.tile ?? 2), 'float');
     // (one array for both: the number of uniform buffers is limited)
     const means = uniformArray(info.map((m) => new THREE.Vector4(...(m.albedo ?? [0.2, 0.2, 0.2]), m.relief ?? 0)), 'vec4');
@@ -99,10 +119,15 @@ export async function createMaterials(ctx) {
 
   return {
     get, library, base,
+    approach() {
+      approach?.();
+      approach = null;
+    },
     /** false while textures are loading */
     get idle() { return loading === 0; },
     dispose() {
       leaving.abort();
+      approach?.();
       for (const s of sets.values()) s.dispose();
     },
   };

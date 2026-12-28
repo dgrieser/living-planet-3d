@@ -24,7 +24,7 @@ import { createLabels } from '../../lib/labels.js';
 import { createViewPrefs } from '../../lib/prefs.js';
 import { createTrueScale } from '../../lib/scale.js';
 import { createScene } from '../../lib/scene.js';
-import { createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createToggle, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, el } from '../../lib/ui.js';
+import { createGraphicsSection, createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createToggle, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, el } from '../../lib/ui.js';
 import { createCamera, MAX_DISTANCE, VIEW_IDS } from './camera.js';
 import { GPS_RE, ISS_RE, MOON, SUN_DEG } from './guides.js';
 import * as P from './physics.js';
@@ -469,7 +469,7 @@ export default function mount(container, meta) {
   panel.add(
     switchRow, densityRow, speedRow, clockControls,
     bindText(el('p', 'lp-subheading'), `${KEYS}.conditions.title`), readouts.conditions,
-    viewSection, numbers, legendSection, infoCard, createPhysicsCard(),
+    viewSection, createGraphicsSection(sim), numbers, legendSection, infoCard, createPhysicsCard(),
   );
   panel.setHeadline(switchRow);
   container.append(panel.el);

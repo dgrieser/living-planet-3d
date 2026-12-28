@@ -176,6 +176,7 @@ export function createGlobe(sim, sunDir) {
   const turn = new THREE.Quaternion();
   function loadHeights() {
     const heights = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/2k_earth_heights.webp`, sim.requestRender);
+    heights.format = THREE.RedFormat;
     heights.wrapS = THREE.RepeatWrapping;
     material.uniforms.uHeights.value = heights;
     material.addEventListener('dispose', () => heights.dispose());

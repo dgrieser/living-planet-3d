@@ -38,7 +38,7 @@ function jonswap(w, wp) {
 
 export function createWaves(ctx) {
   const { renderer, quality, surfaces, env } = ctx;
-  const N = quality.id === 'low' ? 96 : quality.id === 'medium' ? 128 : 256;
+  const N = quality.id === 'eco' ? 64 : quality.id === 'low' ? 96 : quality.id === 'medium' ? 128 : 256;
   const options = { type: THREE.HalfFloatType, wrapS: THREE.RepeatWrapping };
   const make = (name, size, mips) => {
     const t = createTarget(name, size, size, options);
@@ -76,7 +76,8 @@ export function createWaves(ctx) {
   const variance = [0, 0, 0, 0];
   let clock = 0;
 
-  function update({ dt, cut }, { height, wind, dirX, dirZ }) {
+  let foamTime = 0;
+  function update({ dt, cut, ocean, ripples: visible }, { height, wind, dirX, dirZ }) {
     const ease = cut ? 1 : 1 - Math.exp(-dt / 2);
     state.height += (height - state.height) * ease;
     state.wind += (wind - state.wind) * ease;
@@ -109,9 +110,10 @@ export function createWaves(ctx) {
         wave.iz = Math.round(Math.sin(direction) * r);
         if (!wave.ix && !wave.iz) wave.ix = 1;
         wave.turn = direction;
+        wave.k = (Math.hypot(wave.ix, wave.iz) * TAU) / size;
+        wave.w = Math.sqrt(G * wave.k * Math.tanh(wave.k * SEA_DEPTH));
       }
-      const k = (Math.hypot(wave.ix, wave.iz) * TAU) / size;
-      const w = Math.sqrt(G * k * Math.tanh(k * SEA_DEPTH));
+      const { k, w } = wave;
       // energy of this wave's share of the spectrum
       const long = jonswap(w, wp) * scale * (w / 2) * wave.octaves * Math.LN2;
       const short = (slope * wave.octaves) / (k0 * k0);
@@ -128,7 +130,14 @@ export function createWaves(ctx) {
     slopeVariance.value.set(...variance);
     microVariance.value = slope * 2.2 + 0.0008;
     table.needsUpdate = true;
-    draw(dt);
+    // Advance the phases even out of view. Rivers and ponds only sample
+    // cascades 2 and 3, both in the one ripple texture.
+    foamTime += dt;
+    if (ocean) {
+      draw(foamTime);
+      foamTime = 0;
+    }
+    if (visible) ripplePass.render(renderer, ripples);
   }
 
   // --- the textures ---------------------------------------------------------------------------------------------------------
@@ -201,7 +210,6 @@ export function createWaves(ctx) {
       foamPass.render(renderer, pair[flip]);
       slopeTextures[i].value = pair[flip].texture;
     });
-    ripplePass.render(renderer, ripples);
   }
 
   // --- for the shaders of the water ---------------------------------------------------------------------------------------------

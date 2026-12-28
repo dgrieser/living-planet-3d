@@ -1,4 +1,12 @@
 {
+  "graphics": {
+    "title": "Bildqualität",
+    "auto": "Auto",
+    "eco": "Sparsam",
+    "medium": "Mittel",
+    "high": "Hoch",
+    "help": "Auto passt sich deinem Gerät an. Sparsam braucht weniger Speicher und zielt auf 30 Bilder pro Sekunde. Beschriftungen bleiben scharf."
+  },
   "app": {
     "title": "Living Planet 3D",
     "tagline": "Interaktive Astronomie-Simulationen",
@@ -1378,7 +1386,9 @@
         "clouds": "Wolken",
         "trees": "Bäume"
       },
+      "qualityHelp": "Auto passt sich deinem Gerät an. Sparsam braucht weniger Speicher und zielt auf 30 Bilder pro Sekunde.",
       "quality": {
+        "eco": "Sparsam",
         "auto": "Auto",
         "low": "Niedrig",
         "medium": "Mittel",

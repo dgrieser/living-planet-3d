@@ -11,6 +11,7 @@ import {
   Fn, If, float, int, ivec2, vec2, vec3, vec4, uniform, texture, attribute, varying, floor, fract, mix, normalize, cross, dot, max, sqrt, select, renderGroup, clamp, mod, step, positionWorld,
 } from 'three/tsl';
 import { createLayerPool } from '../core/layers.js';
+import { coverClass } from '../data/cover.js';
 import { createTileClient } from '../data/tileClient.js';
 import { lonLatToTile, tileToLonLat, tileSize } from '../core/frame.js';
 import { WGS84 } from '../model/geodesy.js';
@@ -83,13 +84,15 @@ function tileGeometry(segments) {
  */
 export function createTerrain(ctx, sources) {
   const { renderer, env, frame, quality } = ctx;
-  const client = createTileClient();
+  const small = quality.materialSize <= 512;
+  const client = createTileClient(small ? { workers: 2, parallel: 5 } : undefined);
+  const photoSize = quality.photoSize ?? PHOTO;
   const pools = {
     grid: createLayerPool(renderer, { name: 'tile grids', size: GRID, layers: 256, type: 'f32', filter: 'nearest' }),
     height: createLayerPool(renderer, { name: 'heights', size: H, layers: quality.geoLayers, format: 'rg', filter: 'nearest' }),
     surface: createLayerPool(renderer, { name: 'surface', size: 257, layers: quality.geoLayers }),
-    photo: createLayerPool(renderer, { name: 'photo', size: PHOTO, layers: quality.orthoLayers, srgb: true, mips: 10, anisotropy: quality.anisotropy }),
-    cover: createLayerPool(renderer, { name: 'land cover', size: PHOTO, layers: quality.classLayers, filter: 'nearest' }),
+    photo: createLayerPool(renderer, { name: 'photo', size: photoSize, layers: quality.orthoLayers, srgb: true, mips: Math.log2(photoSize) + 1, anisotropy: quality.anisotropy }),
+    cover: createLayerPool(renderer, { name: 'land cover', deferred: true, size: PHOTO, layers: quality.classLayers, format: 'rg', filter: 'nearest' }),
   };
   const nodes = new Map();
   let tick = 1;
@@ -175,7 +178,7 @@ export function createTerrain(ctx, sources) {
       },
     },
     photo: {
-      kind: 'photo', source: sources.photo, size: PHOTO,
+      kind: 'photo', source: sources.photo, size: photoSize,
       store(node, slot, r) {
         const layer = pools.photo.put(r.levels, tick, () => { slot.state = 'none'; slot.layer = -1; });
         if (layer < 0) return false;
@@ -212,7 +215,7 @@ export function createTerrain(ctx, sources) {
       return;
     }
     if (slot.state === 'missing') return;
-    if (slot.state === 'failed' && tick < slot.retry) return;
+    if (slot.state === 'failed' && tick < slot.retry) { settled = false; return; }
     const layer = LAYERS[name];
     const source = layer.source(node.z, node.x, node.y);
     if (!source) {
@@ -226,6 +229,7 @@ export function createTerrain(ctx, sources) {
       const result = sources.preloaded.get(id);
       if (result) {
         sources.preloaded.delete(id);
+        if (name === 'photo' && photoSize < PHOTO) result.levels.splice(0, Math.log2(PHOTO / photoSize));
         arrivals.push({ node, slot, layer, result });
         return;
       }
@@ -414,7 +418,7 @@ export function createTerrain(ctx, sources) {
    * An instanced mesh over the selected tiles. `build(nodes)` returns its material.
    * @param {object} o { name, segments, accept(node), build, shadowOnly }
    */
-  function addSurface({ name, segments = quality.tileSegments, accept = () => true, build, shadowOnly = false, renderOrder = 0 }) {
+  function addSurface({ name, segments = quality.tileSegments, accept, build, shadowOnly = false, renderOrder = 0 }) {
     const base = geometryOf(segments);
     const geometry = new THREE.InstancedBufferGeometry();
     geometry.setAttribute('position', base.position);
@@ -477,7 +481,8 @@ export function createTerrain(ctx, sources) {
       mesh.castShadow = true;
     } else mesh.receiveShadow = true;
     ctx.scene.add(mesh); // tiles carry their own position relative to the anchor
-    const surface = { mesh, geometry, buffer, accept, shadowOnly, capacity };
+    const surface = { mesh, geometry, buffer, accept, accepted: accept && new Set(), shadowOnly, capacity };
+    settled = false;
     surfaces.push(surface);
     return mesh;
   }
@@ -531,8 +536,13 @@ export function createTerrain(ctx, sources) {
       from(0);
       const known = entry.x.greaterThanEqual(0);
       const texel = ivec2(clamp(uvOf(entry, uv).mul(PHOTO), 0, PHOTO - 1));
-      const c = texture(pools.cover.texture).load(texel).depth(int(max(entry.x, 0)));
-      return select(known, vec4(c.r.mul(255).add(0.5).floor(), c.g.mul(255).add(0.5).floor(), c.b, 1), vec4(0, 0, 0, 0));
+      // Inverse of data/cover.js. Use the same packed buffer for CPU queries.
+      const c = texture(pools.cover.texture).load(texel).depth(int(max(entry.x, 0))).toVar();
+      const code = c.r.mul(255).add(0.5).floor().toVar();
+      const field = code.greaterThanEqual(96);
+      const cls = select(field, code.div(16).floor().add(select(code.lessThan(128), float(5), float(12))), code);
+      const variant = select(field, code.mod(16), c.g.mul(255).add(0.5).floor());
+      return select(known, vec4(cls, variant, select(field, c.g, float(0)), 1), vec4(0, 0, 0, 0));
     }),
     /** Terrain height (m) at a drawing-frame position, from the near window (−1000 outside). */
     height: Fn(([xz]) => {
@@ -552,7 +562,7 @@ export function createTerrain(ctx, sources) {
     photo: Fn(([xz, level]) => {
       const w = lookup(xz, 0);
       const e = w.load(3).toVar();
-      const c = texture(pools.photo.texture, uvOf(e, w.uv)).depth(int(max(e.x, 0))).level(level).rgb;
+      const c = texture(pools.photo.texture, uvOf(e, w.uv)).depth(int(max(e.x, 0))).level(float(level).add(Math.log2(photoSize / PHOTO))).rgb;
       return select(e.x.greaterThanEqual(0), c, vec3(0.08));
     }),
   };
@@ -655,9 +665,35 @@ export function createTerrain(ctx, sources) {
   const sphere = new THREE.Sphere();
   const stats = { selected: 0, drawn: 0, pending: 0 };
 
-  function update({ eye, anchor, camera, focal, center, shadowDistance, dt }) {
-    tick++;
+  // A stationary view can keep its instance buffers and tile leases. The
+  // selection tick does not advance on these frames (meshHeightAt uses it).
+  // Check dynamic surface predicates, notably the tide, before reusing them.
+  let settled = false;
+  let previousFocal, previousHero, previousFast, previousShadow;
+  let reuse = 0;
+  function sameSurfaces() {
+    for (const surface of surfaces) {
+      if (!surface.accept) continue;
+      for (const node of selected) {
+        if (surface.accept(node) !== surface.accepted.has(node)) return false;
+      }
+    }
+    return true;
+  }
+  function update({ eye, anchor, camera, focal, center, moved = true, shadowDistance, dt }) {
     elapsed += dt;
+    if (!moved && settled && reuse < 15 && focal === previousFocal && shadowDistance === previousShadow
+      && previousHero === ctx.state.hero && previousFast === ctx.state.fast && sameSurfaces()) {
+      reuse++;
+      return;
+    }
+    tick++;
+    reuse = 0;
+    previousHero = ctx.state.hero;
+    previousFast = ctx.state.fast;
+    previousFocal = focal;
+    previousShadow = shadowDistance;
+    settled = true;
     storeArrivals(ctx.state.fast ? 24 : 4);
     relieve();
     surveyReach.value = (2 * surveySize * focal) / (PHOTO * quality.tileError * pressure);
@@ -668,9 +704,16 @@ export function createTerrain(ctx, sources) {
     const view = { eye, focal, center, anchor };
     for (const root of roots) visit(root, view);
     updateWindows(eye, anchor, ctx.state.hero);
-    client.pump();
+    // Don't decode faster than we can drain the upload queue.
+    if (arrivals.length < (small ? 6 : 16) || ctx.state.fast) client.pump();
 
-    for (const s of surfaces) s.count = 0;
+    for (const s of surfaces) {
+      s.count = 0;
+      if (s.accept) {
+        s.accepted.clear();
+        for (const node of selected) if (s.accept(node)) s.accepted.add(node);
+      }
+    }
     let grids = 0;
     for (const node of selected) {
       sphere.center.copy(node.center).sub(anchor);
@@ -681,16 +724,16 @@ export function createTerrain(ctx, sources) {
       const casts = node.distance < shadowDistance;
       if (!visible && !casts) continue;
       if (node.grid < 0) {
-        if (!visible && grids >= 60 && !ctx.state.fast) continue;
+        if (!visible && grids >= 60 && !ctx.state.fast) { settled = false; continue; }
         grids++;
         node.grid = pools.grid.put([gridOf(node)], tick, () => { node.grid = -1; });
-        if (node.grid < 0) continue;
+        if (node.grid < 0) { settled = false; continue; }
       } else pools.grid.touch(node.grid, tick);
       if (visible) stats.drawnNext = (stats.drawnNext ?? 0) + 1;
       let filled = null;
       let start = 0;
       for (const s of surfaces) {
-        if (!(s.shadowOnly ? casts : visible) || s.count >= s.capacity || !s.accept(node)) continue;
+        if (!(s.shadowOnly ? casts : visible) || s.count >= s.capacity || (s.accept && !s.accepted.has(node))) continue;
         const out = s.buffer.array;
         const o = s.count * STRIDE;
         if (filled) {
@@ -718,6 +761,7 @@ export function createTerrain(ctx, sources) {
           out[o + 24] = 1;
           if (photo) {
             const age = THREE.MathUtils.smoothstep(elapsed - photo.photo.since, 0, PHOTO_FADE);
+            if (age < 1) settled = false;
             // The survey handoff uses fragment distance. A per-parent
             // split weight here would put the square edge back into that blend.
             const surveyEdge = photo.z === 13 && out[o + 25] >= 0;
@@ -750,6 +794,8 @@ export function createTerrain(ctx, sources) {
     stats.drawnNext = 0;
     stats.pending = client.pending + arrivals.length;
     stats.pressure = pressure;
+    const load = Math.max(demand.height / quality.geoLayers, demand.photo / quality.orthoLayers);
+    if (stats.pending || stats.load !== load || (pressure < 4 && load > 0.94) || (pressure > 1 && load < 0.74)) settled = false;
     if (tick % 300 === 0) prune();
   }
 
@@ -836,7 +882,7 @@ export function createTerrain(ctx, sources) {
       const [tx, ty] = lonLatToTile(p.lon, p.lat, zoom);
       const slot = nodes.get(key(zoom, Math.floor(tx), Math.floor(ty)))?.cover;
       if (!slot?.bytes) continue;
-      return slot.bytes[(Math.floor((ty % 1) * PHOTO) * PHOTO + Math.floor((tx % 1) * PHOTO)) * 4];
+      return coverClass(slot.bytes[(Math.floor((ty % 1) * PHOTO) * PHOTO + Math.floor((tx % 1) * PHOTO)) * 2]);
     }
     return -1;
   }

@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 
 const CHANNELS = { r: [THREE.RedFormat, 1], rg: [THREE.RGFormat, 2], rgba: [THREE.RGBAFormat, 4] };
 
-export function createLayerPool(renderer, { name, size, layers, format = 'rgba', type = 'u8', srgb = false, mips = 1, filter = 'linear', anisotropy = 1, wrap = THREE.ClampToEdgeWrapping }) {
+export function createLayerPool(renderer, { name, size, layers, format = 'rgba', type = 'u8', srgb = false, deferred = false, mips = 1, filter = 'linear', anisotropy = 1, wrap = THREE.ClampToEdgeWrapping }) {
   const [threeFormat, channels] = CHANNELS[format];
   const TypedArray = type === 'f32' ? Float32Array : Uint8Array;
   const texture = new THREE.DataArrayTexture(new TypedArray(size * size * channels), size, size, layers);
@@ -25,8 +25,15 @@ export function createLayerPool(renderer, { name, size, layers, format = 'rgba',
   texture.unpackAlignment = 1;
   texture.addLayerUpdate(0); // the first upload only needs the data of layer 0
   texture.needsUpdate = true;
-  renderer.initTexture(texture);
+  // No mip passes over the empty array. All subsequent writes go to the
+  // backend directly, so the one-layer staging buffer can go immediately.
   texture.mipmapsAutoUpdate = false;
+  function init() {
+    if (!texture.image.data) return;
+    renderer.initTexture(texture);
+    texture.image.data = null;
+  }
+  if (!deferred) init();
 
   const free = Array.from({ length: layers }, (_, i) => layers - 1 - i);
   /** layer → { owner, used }: `used` is the frame it was last needed in, `evict` tells the owner. */
@@ -34,6 +41,7 @@ export function createLayerPool(renderer, { name, size, layers, format = 'rgba',
   const gpu = () => renderer.backend.get(texture);
 
   function write(layer, levels) {
+    init();
     const backend = renderer.backend;
     if (backend.isWebGPUBackend) {
       const target = gpu().texture;
@@ -63,6 +71,7 @@ export function createLayerPool(renderer, { name, size, layers, format = 'rgba',
 
   /** Copies an ImageBitmap (size × size) into level 0 of a layer; call buildMips() after the last one. */
   function writeImage(layer, image) {
+    init();
     const backend = renderer.backend;
     if (backend.isWebGPUBackend) {
       backend.device.queue.copyExternalImageToTexture(
@@ -83,7 +92,7 @@ export function createLayerPool(renderer, { name, size, layers, format = 'rgba',
   return {
     writeImage,
     /** Regenerates the mip chain of all layers from level 0. */
-    buildMips() { renderer.backend.generateMipmaps(texture); },
+    buildMips() { init(); renderer.backend.generateMipmaps(texture); },
     texture, size, capacity: layers,
     get used() { return layers - free.length; },
     /**

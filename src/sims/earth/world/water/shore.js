@@ -47,7 +47,7 @@ export function createShore(ctx) {
       ready.value = 1;
     }
   };
-  worker.postMessage({ load: { url: sources.height(13, area.tiles13.x0, area.tiles13.y0)?.archives[0], origin: area.origin, tiles: area.tiles13, cell: quality.id === 'low' || quality.id === 'medium' ? 24 : 16 } });
+  worker.postMessage({ load: { url: sources.height(13, area.tiles13.x0, area.tiles13.y0)?.archives[0], origin: area.origin, tiles: area.tiles13, cell: quality.materialSize <= 512 ? 24 : 16 } });
 
   const uvOf = (xz) => xz.sub(box.xy).mul(box.zw);
   return {

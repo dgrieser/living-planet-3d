@@ -838,7 +838,11 @@ export async function create(ctx) {
   function renderClouds() {
     if (u.volume.value <= 0) { first = true; return; }
     const { camera } = ctx;
-    const full = post.size;
+    // Resolve the moving cloud field independently of terrain and cockpit.
+    const full = quality.cloudScale ? {
+      width: Math.ceil(post.size.width * quality.cloudScale),
+      height: Math.ceil(post.size.height * quality.cloudScale),
+    } : post.size;
     const tw = Math.max(2, Math.ceil(full.width / block));
     const th = Math.max(2, Math.ceil(full.height / block));
     if (size.width !== full.width || size.height !== full.height) {

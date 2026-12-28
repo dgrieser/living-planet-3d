@@ -43,7 +43,7 @@ export function createImpostors(ctx, tables, wind) {
   const { renderer, env, quality } = ctx;
   const high = quality.trees >= 1;
   const GRID = high ? 8 : 6;
-  const FRAME = high ? 128 : 96;
+  const FRAME = high ? 128 : quality.id === 'eco' ? 64 : 96;
   const LAYERS = high ? 24 : 16;
   const size = GRID * FRAME;
 

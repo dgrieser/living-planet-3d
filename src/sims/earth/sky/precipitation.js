@@ -7,6 +7,7 @@
  * the contrast from the land and hangs in shafts below the clouds; it belongs to the composite pass, like the flash of lightning
  * in the clouds.
  */
+import { detailTier } from '../core/quality.js';
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, abs, acos, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cross, dot, exp, float, floor, fract, int, ivec2, length, max, min, mix, positionGeometry, pow,
@@ -239,7 +240,7 @@ export function create(ctx) {
       /** @param {number} rate mm/h @param {object} s { wind, eye, forward, move (m/s), agl, dt } */
       update(rate, s) {
         const strength = Math.min(1, rate / kind.full);
-        const n = rate > 0 ? Math.round(COUNT[quality.id][rain ? 0 : 1] * (rain ? 0.12 + 0.88 * strength ** 0.6 : 0.1 + 0.9 * strength ** 0.75) * ramp(0, 0.12, rate)) : 0;
+        const n = rate > 0 ? Math.round(COUNT[detailTier(quality)][rain ? 0 : 1] * (rain ? 0.12 + 0.88 * strength ** 0.6 : 0.1 + 0.9 * strength ** 0.75) * ramp(0, 0.12, rate)) : 0;
         mesh.geometry.instanceCount = n;
         mesh.visible = n > 0;
         if (!n) return;
@@ -490,7 +491,7 @@ export function create(ctx) {
       rain.update(rate, situation);
       snow.update(flakes, situation);
 
-      const drops = agl < 14 ? COUNT[quality.id][2] * ramp(0.15, 9, rate) * (1 - ramp(8, 14, agl)) : 0;
+      const drops = agl < 14 ? COUNT[detailTier(quality)][2] * ramp(0.15, 9, rate) * (1 - ramp(8, 14, agl)) : 0;
       splash.geometry.instanceCount = Math.round(drops);
       splash.visible = drops >= 1;
       splashPlace.value.set(frac(eye.x / SPLASH_AREA), frac(eye.z / SPLASH_AREA));

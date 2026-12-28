@@ -15,13 +15,14 @@
  */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createFrameGate, GRAPHICS_IDS, graphicsBudget, sceneScale } from './graphics.js';
+import { createViewPrefs } from './prefs.js';
 import { createDoubleTapZoom } from './gestures.js';
 import { createGovernor, createPipeline, GUIDE_LAYER, LABEL_LAYER } from './pipeline.js';
 
 const MAX_PIXEL_RATIO = 2;
 const MAX_DELTA = 0.1; // seconds – avoids huge jumps after a tab was hidden
 const VIEW_SHIFT_MS = 420; // how long setViewShift() takes to slide the picture across
-const MIN_INTERVAL_MS = 10.5; // screens beyond 90 Hz: every other refresh is enough while nobody touches the view
 
 export { isWebGLAvailable } from './webgl.js';
 
@@ -52,6 +53,9 @@ export function createScene({
   background = 0x030510,
   hdr = {},
 } = {}) {
+  const prefs = createViewPrefs('graphics', { quality: 'auto' });
+  let quality = [new URLSearchParams(location.search).get('quality'), prefs.values.quality].find((id) => GRAPHICS_IDS.includes(id)) ?? 'auto';
+  let budget = graphicsBudget(quality);
   // the scene has its own multisampled buffer, the canvas only receives finished pixels
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, MAX_PIXEL_RATIO));
@@ -93,7 +97,7 @@ export function createScene({
   let userPaused = false;
   let inTick = false;
   let interacting = false;
-  let lastDraw = 0;
+  const frameGate = createFrameGate();
   let inSequence = false; // the frame before was drawn too, so the time between them tells the pace
 
   const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -110,7 +114,8 @@ export function createScene({
   function tick(timestamp) {
     rafId = 0;
     if (!running) return;
-    if (!interacting && timestamp - lastDraw < MIN_INTERVAL_MS) {
+    const sample = frameGate(timestamp, budget, interacting);
+    if (sample < 0) {
       rafId = requestAnimationFrame(tick);
       return;
     }
@@ -129,9 +134,7 @@ export function createScene({
     const needsFrame = shouldAnimate || controlsMoved || renderRequested;
     if (needsFrame) {
       renderRequested = false; // before the callbacks: one of them may ask for the next frame
-      const interval = inSequence ? timestamp - lastDraw : 0;
-      lastDraw = timestamp;
-      governor.frame(draw, interval);
+      governor.frame(draw, inSequence ? sample : 0);
     }
     inSequence = needsFrame;
     inTick = false;
@@ -141,8 +144,8 @@ export function createScene({
 
   /** One picture. The callbacks belong to it: some of them draw passes of their own, which the governor has to count. */
   function draw() {
-    for (const cb of renderCallbacks) cb();
     pixels.value = renderer.getPixelRatio() * pipeline.scale;
+    for (const cb of renderCallbacks) cb();
     pipeline.render();
   }
 
@@ -208,10 +211,18 @@ export function createScene({
   }
 
   // --- resize ---------------------------------------------------------------
+  function applyBudget(reset = false) {
+    const { width, height } = renderer.domElement;
+    pipeline.setBudget(budget);
+    governor.setCeiling(sceneScale(budget, width, height), reset);
+    pixels.value = renderer.getPixelRatio() * pipeline.scale;
+  }
+
   function resize() {
     const width = container.clientWidth || 1;
     const height = container.clientHeight || 1;
     renderer.setSize(width, height, false);
+    applyBudget();
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     applyViewShift();
@@ -226,6 +237,15 @@ export function createScene({
     camera,
     renderer,
     controls,
+    get quality() { return quality; },
+    setQuality(id) {
+      if (!GRAPHICS_IDS.includes(id)) return;
+      prefs.set('quality', id);
+      quality = id;
+      budget = graphicsBudget(id);
+      applyBudget(true);
+      requestRender();
+    },
     get reducedMotion() {
       return reducedMotion;
     },
@@ -319,6 +339,7 @@ export function createScene({
       pipeline.dispose();
       renderer.dispose();
       renderer.domElement.remove();
+      renderer.forceContextLoss();
     },
   };
 }

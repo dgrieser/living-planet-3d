@@ -5,6 +5,7 @@
  * the geometry from tables; with the distance a tree is drawn with fewer and larger sprays. Farther away every chunk of 1024 m
  * is one draw of impostors, photographed from the same models; beyond `quality.treeDistance` the ground shows the canopy.
  */
+import { detailTier } from '../core/quality.js';
 import * as THREE from 'three/webgpu';
 import { CASCADE_LAYER } from '../sky/shadows.js';
 import { BIN, SPECIES } from './flora/species.js';
@@ -125,7 +126,7 @@ export async function create(ctx) {
   const tables = createPlantTables(ctx);
   const wind = createWind(ctx);
   const pool = createPool(ctx.quality.trees >= 1 ? 3 : 2);
-  const detail = DETAIL[ctx.quality.id] ?? DETAIL.high;
+  const detail = DETAIL[detailTier(ctx.quality)] ?? DETAIL.high;
   let texturesReady = false;
   Promise.all([tables.leaves.ready, tables.bark.ready]).then(() => { texturesReady = true; });
 
@@ -142,7 +143,11 @@ export async function create(ctx) {
     }
   }
 
+  const streamed = new THREE.Vector2(Infinity, Infinity);
   function stream(eye) {
+    // Translation alone controls membership, distance and job priority.
+    if (streamed.x === eye.x && streamed.y === eye.z) return;
+    streamed.set(eye.x, eye.z);
     const reach = ctx.quality.treeDistance + 150;
     const near = (c) => Math.hypot(Math.max(0, Math.abs(eye.x - (c.cx + 0.5) * CHUNK) - CHUNK / 2), Math.max(0, Math.abs(eye.z - (c.cz + 0.5) * CHUNK) - CHUNK / 2));
     const n = Math.ceil(reach / CHUNK);
@@ -297,18 +302,27 @@ export async function create(ctx) {
             const x = data[i] + chunk.cx * CHUNK;
             const y = data[i + 1];
             const z = data[i + 2] + chunk.cz * CHUNK;
-            const d = Math.hypot(x - eye.x, y + h * 0.5 - eye.y, z - eye.z);
-            if (n >= MAX_NEAR || d > handover(h, r, Math.floor(data[i + 7] / 256) / 255, lod)) continue;
+            if (n >= MAX_NEAR) continue;
+            const d2 = (x - eye.x) ** 2 + (y + h * 0.5 - eye.y) ** 2 + (z - eye.z) ** 2;
+            if (d2 > handover(h, r, Math.floor(data[i + 7] / 256) / 255, lod) ** 2) continue;
             if (!tables.models[Math.floor(data[i + 5] / 32)].ready) continue;
             sphere.center.set(x - anchor.x, y + h * 0.5 - anchor.y, z - anchor.z);
             sphere.radius = Math.hypot(h * 0.5, r) * 1.15 + 0.5;
             const tree = near[n];
-            Object.assign(tree, { chunk, k, x, y, z, distance: d, seen: frustum.intersectsSphere(sphere) });
+            tree.chunk = chunk;
+            tree.k = k;
+            tree.x = x;
+            tree.y = y;
+            tree.z = z;
+            tree.distance = Math.sqrt(d2);
+            tree.seen = frustum.intersectsSphere(sphere);
             order[n] = n++;
           }
         }
       }
     }
+    // Don't retain the previous forest's entire chunks through scratch slots.
+    for (let i = n; i < stats.near; i++) near[i].chunk = null;
     order.subarray(0, n).sort(byDistance);
     const light = env.lightDir.value;
     const { cascades, size: mapSize } = ctx.shadow;
@@ -406,6 +420,23 @@ export async function create(ctx) {
     draws.impostors.update(ctx.state.fast ? 64 : 5);
   }
 
+  // Once models and their fades are complete the near instance lists
+  // depend only on the camera and shadow projections. Wind is shader-side.
+  const lastLight = new THREE.Vector3();
+  const lastCascades = ctx.shadow.cascades.map(() => new THREE.Sphere());
+  let lastFocal = 0;
+  let settled = false;
+  function refreshNear(tick, focal) {
+    const { cascades } = ctx.shadow;
+    const light = env.lightDir.value;
+    if (!tick.moved && settled && focal === lastFocal && lastLight.equals(light)
+      && lastCascades.every((s, i) => s.radius === cascades[i].radius && s.center.equals(cascades[i].center))) return;
+    drawNear(tick, focal);
+    lastFocal = focal;
+    lastLight.copy(light);
+    for (let i = 0; i < cascades.length; i++) lastCascades[i].set(cascades[i].center, cascades[i].radius);
+  }
+
   let loading = true;
   return {
     stats, tables,
@@ -419,11 +450,16 @@ export async function create(ctx) {
       }
       tables.updateSeason(tick.date);
       if (active) stream(tick.eye);
+      else streamed.set(Infinity, Infinity);
       updateImpostors(tick.dt);
       const focal = ctx.renderer.domElement.height / 2 / Math.tan((tick.camera.fov * Math.PI) / 360);
-      drawNear(tick, focal);
+      refreshNear(tick, focal);
       drawFar(tick, focal);
-      loading = pool.busy || !texturesReady || draws.impostors.pending > 0 || [...chunks.values()].some((c) => c.state === 'loading');
+      loading = pool.busy || !texturesReady || draws.impostors.pending > 0;
+      if (!loading) for (const chunk of chunks.values()) {
+        if (chunk.state === 'loading') { loading = true; break; }
+      }
+      settled = !loading && !tables.models.some((model) => model.ready && model.impostor >= 0 && model.fade < 1);
     },
     /**
      * Trees around a place (area frame) that are loaded, for other modules: leaf litter, drip lines, footpaths.

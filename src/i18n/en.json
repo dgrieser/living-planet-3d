@@ -1,4 +1,12 @@
 {
+  "graphics": {
+    "title": "Picture quality",
+    "auto": "Auto",
+    "eco": "Eco",
+    "medium": "Medium",
+    "high": "High",
+    "help": "Auto adapts to your device. Eco saves memory and targets 30 fps. Labels stay sharp."
+  },
   "app": {
     "title": "Living Planet 3D",
     "tagline": "Interactive astronomy simulations",
@@ -1378,7 +1386,9 @@
         "clouds": "Clouds",
         "trees": "Trees"
       },
+      "qualityHelp": "Auto adapts to your device. Eco saves memory and targets 30 fps.",
       "quality": {
+        "eco": "Eco",
         "auto": "Auto",
         "low": "Low",
         "medium": "Medium",

@@ -294,8 +294,9 @@ export function createPlanet(sim) {
   const sunlight = new THREE.Color(1.5, 1.5, 1.5);
 
   const extra = [];
-  const loadMap = (file, { color = false } = {}) => {
+  const loadMap = (file, { color = false, format = THREE.RGBAFormat } = {}) => {
     const texture = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${file}`, sim.requestRender);
+    texture.format = format;
     if (color) texture.colorSpace = THREE.SRGBColorSpace;
     texture.wrapS = THREE.RepeatWrapping;
     texture.anisotropy = Math.min(compact ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
@@ -309,8 +310,8 @@ export function createPlanet(sim) {
     uSunDir: sunDir,
     uSunlight: { value: sunlight },
     uTime: { value: 0 },
-    uRelief: { value: loadMap('2k_earth_relief.jpg') },
-    uHeights: { value: loadMap('2k_earth_heights.webp') },
+    uRelief: { value: loadMap('2k_earth_relief.jpg', { format: THREE.RGFormat }) },
+    uHeights: { value: loadMap('2k_earth_heights.webp', { format: THREE.RedFormat }) },
     uVenus: { value: loadMap('2k_venus.webp', { color: true }) },
     uPatterns: { value: patterns.texture },
     uIceLine: { value: 1.2 }, uDeep: { value: 0 }, uDry: { value: 0 }, uSeaLevel: { value: SEA_LEVEL },

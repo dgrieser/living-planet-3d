@@ -58,6 +58,8 @@ export async function createSession({ container, area, sources, quality, forceWe
 
   await engine.add(() => ({
     before(tick) {
+      // Auto and a manual setting can resolve to the same resident tier.
+      engine.state.adaptive = state.quality === 'auto';
       if (engine.state.date !== date) {
         // somebody set another date (captures): the clock follows and stands still
         clock.setTime(+engine.state.date);

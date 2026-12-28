@@ -5,6 +5,7 @@
  * Within a few hundred metres the overhangs, chimneys, parapets and balconies are added in squares of 512 m, within a hundred
  * metres gutters, sills, steps, awnings … in squares of 128 m. Workers build all geometry (houses/worker.js).
  */
+import { detailTier } from '../core/quality.js';
 import * as THREE from 'three/webgpu';
 import { CASCADE_LAYER } from '../sky/shadows.js';
 import { LAMP_COLOR } from '../sky/lamps.js';
@@ -32,7 +33,7 @@ export async function create(ctx) {
   const { world, renderer, area, env } = ctx;
   const scans = ctx.materials.get('facade');
   if (!scans) return null;
-  const detail = DETAIL[ctx.quality.id] ?? DETAIL.high;
+  const detail = DETAIL[detailTier(ctx.quality)] ?? DETAIL.high;
   const tables = createHouseTables(renderer, detail);
   const survey = createSurvey(ctx);
   const materials = createHouseMaterials(ctx, tables, survey);

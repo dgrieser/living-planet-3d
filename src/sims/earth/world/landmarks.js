@@ -110,7 +110,7 @@ export async function create(ctx) {
   const seals = ctx.areaId === 'fanoe' ? createSeals(ctx) : null;
   let wildlife;
   const kites = ctx.areaId === 'fanoe' ? createKites(ctx) : null;
-  const lamps = [];
+  let lightsChanged = false;
   const floors = places.map((p) => MODELS[p.model]?.floor).filter(Boolean);
   for (const f of floors) ctx.terrain.floors.add(f);
 
@@ -182,8 +182,10 @@ export async function create(ctx) {
     } else root.add(mesh((m) => MODELS[place.model].build(m, place), MODELS[place.model].flood, paints[MODELS[place.model].sheet]?.material));
     root.updateMatrixWorld(); // (has no parent yet: positions in the area)
     const at = new THREE.Vector3();
+    const lamps = [];
     root.traverse((o) => { for (const l of o.userData.lamps ?? []) { at.set(l.x, l.y, l.z).applyMatrix4(o.matrixWorld); lamps.push({ ...l, x: at.x, y: at.y, z: at.z }); } });
-    if (lamps.length) ctx.lamps.set('landmarks', lamps);
+    place.lamps = lamps;
+    if (lamps.length) lightsChanged = true;
     group.add(root);
     place.root = root;
   }
@@ -270,7 +272,16 @@ export async function create(ctx) {
       const speed = wind.length();
       for (const p of places) {
         const distance = Math.hypot(p.x - eye.x, p.z - eye.z, p.y - eye.y);
-        p.far = distance > (p.range ?? RANGE);
+        const range = p.range ?? RANGE;
+        p.far = distance > range;
+        // A tour used to pin every village and playground until changing
+        // area. Keep a return margin and leave animated mills undisturbed.
+        if (p.root && !p.cap && distance > range * 1.4 + 500) {
+          group.remove(p.root);
+          p.root.traverse((o) => o.geometry?.dispose());
+          if (p.lamps.length) lightsChanged = true;
+          p.root = p.cells = p.lamps = null;
+        }
         if (!p.root && !p.far && painted(MODELS[p.model] ?? {}) && budget-- > 0) build(p);
         if (!p.root) continue;
         p.root.visible = !p.far;
@@ -283,6 +294,10 @@ export async function create(ctx) {
         p.speed = cut ? target : p.speed + Math.max(-0.1 * dt, Math.min(0.06 * dt, target - p.speed));
         p.angle = (p.angle + p.speed * dt) % (2 * Math.PI);
         p.sails.rotation.z = -p.angle;
+      }
+      if (lightsChanged) {
+        ctx.lamps.set('landmarks', places.flatMap((p) => p.lamps ?? []));
+        lightsChanged = false;
       }
     },
     dispose() {

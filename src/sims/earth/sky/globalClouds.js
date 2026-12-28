@@ -11,6 +11,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, abs, exp, float, max, mix, screenUV, smoothstep, texture, uniform, vec4 } from 'three/tsl';
 import { createPass } from '../core/pass.js';
+import { readRed } from '../data/redPlane.js';
 import { DATA_URL } from '../data/sources.js';
 
 const WMS = 'https://view.eumetsat.int/geoserver/wms';
@@ -125,20 +126,31 @@ function blur(field, radius) {
 
 export function createGlobalClouds(ctx) {
   const { renderer, env, quality } = ctx;
-  const width = quality.id === 'low' || quality.id === 'medium' ? 2048 : 4096;
+  const width = quality.materialSize <= 512 ? 2048 : 4096;
   const target = new THREE.RenderTarget(width, width / 2, {
     type: THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, wrapS: THREE.RepeatWrapping,
   });
   target.texture.name = 'global clouds';
   target.texture.anisotropy = 4;
 
-  const picture = new THREE.Texture();
-  const fallback = new THREE.Texture();
+  // Only the source luminance is sampled. The target still needs alpha
+  // for cross-fading successive observations on WebGPU.
+  const scalar = () => new THREE.DataTexture(new Uint8Array(1), 1, 1, THREE.RedFormat);
+  const picture = scalar();
+  const fallback = scalar();
+  function store(t, image) {
+    const { width, height } = image;
+    const data = readRed(image);
+    if (t.image.width !== width || t.image.height !== height) t.dispose();
+    t.image = { data, width, height };
+    t.needsUpdate = true;
+  }
   for (const t of [picture, fallback]) {
     t.colorSpace = THREE.NoColorSpace;
     t.flipY = false;
     t.generateMipmaps = false;
-    t.minFilter = THREE.LinearFilter;
+    t.magFilter = t.minFilter = THREE.LinearFilter;
+    t.needsUpdate = true;
   }
   picture.name = 'infrared picture';
   const background = new THREE.DataTexture(new Uint8Array(BW * BH * 2), BW, BH, THREE.RGFormat, THREE.UnsignedByteType);
@@ -194,12 +206,14 @@ export function createGlobalClouds(ctx) {
       return;
     }
     const views = days.filter((d) => d.status === 'fulfilled').map((d) => d.value);
-    if (main.status !== 'fulfilled' || views.length < 3) throw new Error('no cloud picture');
+    for (const [t, bitmap] of small) if (!times.includes(t)) { bitmap.close(); small.delete(t); }
+    if (main.status !== 'fulfilled' || views.length < 3) {
+      main.value?.close();
+      throw new Error('no cloud picture');
+    }
     background.image.data.set(clearSky(views));
     background.needsUpdate = true;
-    picture.image = main.value;
-    picture.needsUpdate = true;
-    for (const [t, bitmap] of small) if (!times.includes(t)) { bitmap.close(); small.delete(t); }
+    store(picture, main.value);
     real.value = 1;
     current = slot.time;
     Object.assign(status, { time: new Date(slot.time), typical: slot.typical });
@@ -222,8 +236,7 @@ export function createGlobalClouds(ctx) {
             bitmap.close();
             return;
           }
-          fallback.image = bitmap;
-          fallback.needsUpdate = true;
+          store(fallback, bitmap);
           status.ready = true;
           if (!current) draw(1);
         });

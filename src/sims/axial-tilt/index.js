@@ -31,7 +31,7 @@ import { createTrueScale, mixLog } from '../../lib/scale.js';
 import { createScene } from '../../lib/scene.js';
 import { addSky } from '../../lib/sky.js';
 import { createStar } from '../../lib/sun.js';
-import { createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, el } from '../../lib/ui.js';
+import { createGraphicsSection, createPanel, createPanelShift, createCollapsibleSection, createControlRow, createSlider, createViewToggles, createButton, createResetButton, createInfoCard, createNotice, el } from '../../lib/ui.js';
 import { createViewPrefs } from '../../lib/prefs.js';
 import { t, bindText, bindAttr, onLanguageChange, formatNumber, getLocale } from '../../lib/i18n.js';
 import * as S from './physics.js';
@@ -1386,7 +1386,7 @@ export default function mount(container, meta) {
   const infoCard = createInfoCard({ titleKey: `${KEYS}.info.title`, bodyKey: `${KEYS}.info.body`, open: !isCompact() });
   const physicsCard = createPhysicsCard(KEYS, () => state.trueScale);
   panel.add(
-    tiltRow, dayRow, moreControls,
+    tiltRow, dayRow, moreControls, createGraphicsSection(sim),
     habReadout, facts, pinHint,
     legend, infoCard, physicsCard,
   );

@@ -22,7 +22,7 @@ import { GUIDE_LAYER, LABEL_LAYER } from './layers.js';
 export { GUIDE_LAYER, LABEL_LAYER };
 
 const LEVELS = 6; // blur pyramid, every level half the size of the one before
-const GLARE_PIXELS = 324000; // size of its first level, whatever the screen – the glow always looks the same
+const GLARE_PIXELS = 324000; // maximum area of the first glow level
 const GLARE_WEIGHT = 0.06; // how much a very bright pixel is held back there, see DOWN_FRAGMENT
 
 const PASS_VERTEX = /* glsl */ `
@@ -136,6 +136,7 @@ const OUTPUT_FRAGMENT = /* glsl */ `
   uniform float uGlareAmount;
   uniform float uExposure;
   uniform float uSharpen;
+  uniform bool uSmoothEdges;
   uniform float uVignette;
   uniform float uAspect;
   uniform vec2 uCenter;
@@ -163,12 +164,21 @@ const OUTPUT_FRAGMENT = /* glsl */ `
     vec3 around = (left + right + low + high) * .25;
     vec3 darkest = min(middle, min(min(left, right), min(low, high)));
     vec3 lightest = max(middle, max(max(left, right), max(low, high)));
-    sum = clamp(sum + uSharpen * (sum - around), darkest, lightest);
+    // With no multisample buffer, tame jagged diagonal edges using the
+    // taps already in registers. A single bright star has no gradient
+    // across the opposite taps, so it retains the normal reconstruction.
+    float sharpening = uSharpen;
+    if (uSmoothEdges) {
+      vec2 grad = abs(vec2(peak(right) - peak(left), peak(high) - peak(low)));
+      float diagonal = smoothstep(.025, .24, min(grad.x, grad.y) * uExposure);
+      sharpening = mix(sharpening, -.4, diagonal);
+    }
+    sum = clamp(sum + sharpening * (sum - around), darkest, lightest);
     return sum / max(1. - uExposure * peak(sum), 1e-5);
   }
 
   void main() {
-    vec3 image = uSharpen > 0. ? enlarged() : sane(texture2D(uImage, vUv).rgb);
+    vec3 image = (uSharpen > 0. || uSmoothEdges) ? enlarged() : sane(texture2D(uImage, vUv).rgb);
     // light is moved into the glow, never added: the picture keeps its overall brightness
     vec3 color = mix(image, texture2D(uGlare, vUv).rgb, uGlareAmount) * uExposure;
     vec2 p = (vUv - uCenter) * vec2(uAspect, 1.);
@@ -222,11 +232,12 @@ export function createPipeline({
   });
   const output = passMaterial(OUTPUT_FRAGMENT, {
     uImage: { value: image.texture }, uGlare: { value: glow.texture }, uTexel: { value: new THREE.Vector2() },
-    uGlareAmount: { value: glare }, uExposure: { value: exposure }, uSharpen: { value: 0 },
+    uGlareAmount: { value: glare }, uExposure: { value: exposure }, uSharpen: { value: 0 }, uSmoothEdges: { value: false },
     uVignette: { value: vignette }, uAspect: { value: 1 }, uCenter: { value: new THREE.Vector2(0.5, 0.5) },
   }, defines);
   const quad = new FullScreenQuad(output);
   let scale = 1;
+  let glarePixels = GLARE_PIXELS;
   const cameraLayers = new THREE.Layers();
 
   /** Every octave of the glow gets `spread` times the light of the one inside it. */
@@ -248,7 +259,7 @@ export function createPipeline({
       output.uniforms.uSharpen.value = scale < 0.995 ? 0.35 + 0.9 * (1 - scale) : 0;
     }
     // the pyramid depends on the canvas only: a new step of the governor leaves the glow alone
-    const share = Math.min(0.5, Math.sqrt(GLARE_PIXELS / Math.max(1, size.x * size.y)));
+    const share = Math.min(0.5, Math.sqrt(glarePixels / Math.max(1, size.x * size.y)));
     let w = Math.max(1, Math.round(size.x * share));
     let h = Math.max(1, Math.round(size.y * share));
     if (glow.width === w && glow.height === h) return;
@@ -324,6 +335,14 @@ export function createPipeline({
   return {
     render,
     image,
+    setBudget(budget) {
+      glarePixels = budget.glare;
+      const next = Math.min(samples, budget.samples);
+      output.uniforms.uSmoothEdges.value = next === 0;
+      if (next === image.samples) return;
+      image.dispose();
+      image.samples = next;
+    },
     uniforms: output.uniforms,
     /** false on a GPU without float buffers: 8 bits per channel, light above 1 is estimated. */
     hdr,
@@ -383,6 +402,7 @@ export function createGovernor(renderer, pipeline) {
   const gl = renderer.getContext();
   const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
   const size = new THREE.Vector2();
+  let ceiling = 1;
   let step = 0;
   let query = null;
   let sinceQuery = 0;
@@ -401,7 +421,7 @@ export function createGovernor(renderer, pipeline) {
   function scaleOf(index) {
     renderer.getDrawingBufferSize(size);
     const floor = Math.min(1 / renderer.getPixelRatio(), Math.sqrt(MIN_PIXELS / Math.max(1, size.x * size.y)));
-    return Math.max(Math.min(1, floor), STEPS[index]);
+    return Math.max(Math.min(ceiling, floor * ceiling), STEPS[index] * ceiling);
   }
   const canDescend = () => step < STEPS.length - 1 && scaleOf(step + 1) < pipeline.scale - 0.01;
 
@@ -447,6 +467,21 @@ export function createGovernor(renderer, pipeline) {
   }
 
   return {
+    setCeiling(scale, reset = false) {
+      ceiling = scale;
+      // Browser chrome can resize a phone's viewport repeatedly. Re-evaluate
+      // the pixel floor at the current step without discarding frame history.
+      if (!reset) {
+        pipeline.scale = scaleOf(step);
+        return;
+      }
+      descent = null;
+      climbed = false;
+      patience = PATIENCE;
+      apply(0);
+      warmUp = WARM_UP;
+      gpu = 0;
+    },
     /** Wrap one rendered frame. `interval`: milliseconds since the previous one, 0 after a pause. */
     frame(draw, interval) {
       if (timer && query && gl.getQueryParameter(query, gl.QUERY_RESULT_AVAILABLE)) {

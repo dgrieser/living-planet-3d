@@ -11,7 +11,7 @@
 import * as THREE from 'three/webgpu';
 import { createEnv } from './env.js';
 import { createFrame } from './frame.js';
-import { tierOf } from './quality.js';
+import { createResolutionControl, tierOf } from './quality.js';
 import { createAtmosphere } from '../sky/atmosphere.js';
 import { createEnclosure } from '../sky/enclosure.js';
 import { createEnvironment } from '../sky/environment.js';
@@ -55,7 +55,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
   };
   const state = {
     areaId, hero: true, /** load as fast as possible, for captures and cuts */ fast: false, date: new Date(), ev: 0,
-    renderScale: 1, /** speed of waves, wind and drifting clouds (0 holds them still) */ timeScale: 1, paused: false,
+    adaptive: tier === 'auto', renderScale: 1, /** speed of waves, wind and drifting clouds (0 holds them still) */ timeScale: 1, paused: false,
     /** CSS pixels the picture is moved to the left and up, out from under the panel */ viewShift: { x: 0, y: 0 },
   };
   const ctx = { renderer, scene, world, camera, env, frame, quality, state, view, area, areaId, container };
@@ -103,12 +103,13 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
   const stats = { cpu: 0, frame: 0, fps: 0 };
   let failures = 0;
 
-  function resize() {
+  const resolution = createResolutionControl(quality.id === 'eco');
+  function resize(adaptiveScale) {
     const w = Math.max(1, container.clientWidth);
     const h = Math.max(1, container.clientHeight);
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const scale = Math.min(1, Math.sqrt(ctx.quality.maxPixels / (w * h * dpr * dpr))) * ctx.quality.renderScale;
-    const pixelRatio = dpr * scale * state.renderScale;
+    const pixelRatio = dpr * scale * state.renderScale * adaptiveScale;
     const pw = Math.max(2, Math.floor(w * pixelRatio));
     const ph = Math.max(2, Math.floor(h * pixelRatio));
     if (size.width !== pw || size.height !== ph) {
@@ -147,10 +148,12 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     const start = performance.now();
     const dt = forcedDt ?? Math.min(0.1, last ? (now - last) / 1000 : 0.016);
     if (last && forcedDt === undefined) stats.fps += (1000 / Math.max(1, now - last) - stats.fps) * 0.05;
+    const sample = cut || state.fast || frames < 120 || forcedDt !== undefined ? 0 : now - last;
+    const adaptiveScale = resolution(sample, state.adaptive && !state.fast && forcedDt === undefined);
     last = now;
     elapsed += dt * state.timeScale;
     frames++;
-    resize();
+    resize(adaptiveScale);
     tick.dt = dt;
     tick.time = elapsed;
     tick.date = state.date;
@@ -162,6 +165,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     const height = heightOf(eye);
     const groundHeight = ctx.terrain.heightAtLonLat(tick.lon, tick.lat);
     tick.height = height;
+    if (height < 2e6) ctx.materials.approach();
     tick.agl = height - groundHeight;
     tick.ground = groundHeight;
     const far = Math.max(Math.abs(eye.x), Math.abs(eye.z));
@@ -232,7 +236,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     const focal = size.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
     ctx.surfaces.update(tick);
     ctx.lamps.update(tick);
-    ctx.terrain.update({ eye, anchor, camera, focal, center, shadowDistance: sun.shadow.distance * 1.6, dt });
+    ctx.terrain.update({ eye, anchor, camera, focal, center, moved: tick.moved, shadowDistance: sun.shadow.distance * 1.6, dt });
     for (const mod of modules) attempt(mod, 'update', tick);
     ctx.enclosure.update({ eye, anchor, forward: forward.set(0, 0, -1).applyQuaternion(camera.quaternion), agl: tick.agl, ground: eye.y - tick.agl });
 
@@ -254,7 +258,9 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
   let running = false;
   function loop(now) {
     try {
-      if (!state.paused) step(now);
+      // Limit Eco to about 30 draws per second on high-refresh screens.
+      // Simulation time still uses the actual interval between draws.
+      if (!state.paused && (quality.id !== 'eco' || state.fast || cut || now - last >= 1000 / 30 - 1)) step(now);
       failures = 0;
     } catch (error) {
       console.error(error);

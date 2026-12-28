@@ -26,6 +26,7 @@ npm run build      # production build into dist/
 npm run preview    # serve the production build
 npm run lint       # ESLint
 npm run check:i18n # verify de.json mirrors en.json 1:1
+npm run check:graphics # verify graphics budgets, adaptive resolution and land-cover packing
 npm run check:prefs # verify the remembered view toggles (src/lib/prefs.js)
 npm run check:axial  # validate axial-tilt physics (declination, day length, insolation, calendar mapping) and climate module (habitable fraction vs. tilt, seasonal extremes, verdict tiers)
 npm run check:orbits # validate planet-position algorithm against known events
@@ -134,6 +135,19 @@ to the overview. The buttons are stroked line icons from `ICONS` in `lib/ui.js` 
 drawn on a 24 grid. The circle arrow is every reset in the UI, the panel header's and the small ones beside
 the sliders alike (`createResetButton()`). Every icon carries its name as `aria-label` and `title`,
 translated like every other string.
+
+## Picture quality
+
+Open **Picture quality** in any astronomy demo to switch between Auto, Eco, Medium and High
+without restarting. The six demos share this preference in `lp-view:graphics`. Auto uses device
+hints and frame timings. High keeps the original rendering budget. Medium limits the HDR scene
+to 1.25 megapixels. Eco targets 30 fps and uses a 0.6 megapixel scene with edge smoothing in
+the upscaler. The glare pyramid stays active and labels render at the canvas resolution.
+
+Earth Explorer has its own setting under **Graphics**. Its terrain and material pools are
+allocated by tier, so a change can reload the scene at the current location. Use
+`?quality=eco#/sim/earth` to start directly in Eco on a memory-constrained device. The
+`quality` query parameter overrides the saved preference on load in all demos.
 
 ## Panel layout
 
@@ -726,7 +740,9 @@ moor and canal) and **Fanø** (beach, dunes, heath, thatched villages, tidal fla
 - **Weather** comes from Open-Meteo for the chosen moment; without a connection the local climate stands in. Presets show
   other weather at the same place.
 - **One clock** drives all of it: live, replay or forecast. *Moments* are ready-made combinations of place, time and weather.
-- Quality levels from `low` (phones) to `ultra`; the engine picks one for the device, `?quality=` overrides it.
+- Auto chooses from Eco, Low, Medium and High, and adapts resolution to sustained frame times.
+  Ultra is available manually. Eco uses smaller material and aerial imagery, reduced cloud histories,
+  and smaller tree atlases while keeping temporal antialiasing, volumetric clouds and shadows.
 
 The data is baked by `tools/earth-pipeline/` (Python; see its README and `PRODUCTS.md`). Fanø's Danish sources need a free
 Datafordeler key in the environment of the pipeline, never in the client.

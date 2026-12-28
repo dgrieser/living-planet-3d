@@ -306,9 +306,10 @@ export function createAir(uniforms, { sunDir, sunlight = new THREE.Color(1, 1, 1
  */
 export function loadEarthMaps(sim, material) {
   const size = sim.renderer.capabilities.maxTextureSize >= 4096 && window.innerWidth >= 900 ? '4k' : '2k';
-  const load = (file, color = false) => {
+  const load = (file, color = false, format = THREE.RGBAFormat) => {
     const texture = new THREE.TextureLoader().load(base + file, sim.requestRender, undefined,
       () => console.warn(`Missing texture: ${file}`));
+    texture.format = format;
     if (color) texture.colorSpace = THREE.SRGBColorSpace;
     texture.wrapS = THREE.RepeatWrapping;
     texture.anisotropy = Math.min(8, sim.renderer.capabilities.getMaxAnisotropy());
@@ -316,8 +317,8 @@ export function loadEarthMaps(sim, material) {
   };
   const maps = {
     uMap: load(`${size}_earth_daymap.jpg`, true),
-    uNightMap: load(`${size}_earth_lights.webp`),
-    uCloudMap: load(`${size}_earth_cover.webp`),
+    uNightMap: load(`${size}_earth_lights.webp`, false, THREE.RedFormat),
+    uCloudMap: load(`${size}_earth_cover.webp`, false, THREE.RedFormat),
     uTerrain: load('2k_earth_normal.jpg'),
   };
   for (const [key, texture] of Object.entries(maps)) material.uniforms[key] = { value: texture };

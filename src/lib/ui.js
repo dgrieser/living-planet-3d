@@ -2,6 +2,7 @@
  * Shared UI kit. Every component pulls its strings from i18n keys and
  * re-renders on language change. Components return { el, dispose, ... }.
  */
+import { GRAPHICS_IDS } from './graphics.js';
 import { haptic, isTouch, layoutMode, onLayoutChange } from './device.js';
 import { t, bindText, bindAttr, onLanguageChange, formatNumber } from './i18n.js';
 
@@ -1174,4 +1175,25 @@ export function createMessage({ titleKey, bodyKey, actions = [] }) {
   }
   wrap.append(card);
   return { el: wrap, dispose() {} };
+}
+
+/** A live setting shared by the astronomy demos. No scene restart or clock reset. */
+export function createGraphicsSection(sim) {
+  const section = createCollapsibleSection({ titleKey: 'graphics.title', open: false });
+  const row = el('div', 'lp-presets lp-presets--compact lp-graphics', { role: 'group' });
+  bindAttr(row, { 'aria-label': 'graphics.title' });
+  function select(id) {
+    for (const button of row.children) button.setAttribute('aria-pressed', String(button.value === id));
+  }
+  for (const id of GRAPHICS_IDS) {
+    const button = createButton({ labelKey: `graphics.${id}`, onClick() {
+      sim.setQuality(id);
+      select(id);
+    } }).el;
+    button.classList.add('lp-presets__btn');
+    button.value = id;
+    row.append(button);
+  }
+  select(sim.quality);
+  return section.add(row, bindText(el('p', 'lp-quality-help'), 'graphics.help'));
 }

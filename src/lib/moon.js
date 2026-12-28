@@ -63,6 +63,7 @@ export function createMoon(sim, { sunDir = { value: new THREE.Vector3(1, 0, 0) }
     const texture = new THREE.TextureLoader().load(base + file, sim.requestRender, undefined,
       () => console.warn(`Missing texture: ${file}`));
     if (color) texture.colorSpace = THREE.SRGBColorSpace;
+    else texture.format = THREE.RGFormat;
     texture.wrapS = THREE.RepeatWrapping;
     texture.anisotropy = Math.min(8, sim.renderer.capabilities.getMaxAnisotropy());
     return texture;
