@@ -49,7 +49,7 @@ export function createCaption(container) {
 }
 
 /** Compass, zoom (pointer devices without a wheel, switch access) and walking. */
-export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPedal, onAhead, onJump, sounds, onSound }) {
+export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPedal, onJump, sounds, onSound }) {
   const root = el('div', 'lp-earth-tools', { role: 'group' });
   bindAttr(root, { 'aria-label': `${KEYS}.tools.label` });
   const button = (icon, key, onClick, className = '') => {
@@ -65,7 +65,6 @@ export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPed
   button('minus', 'away', () => onZoom(0.8), 'lp-earth-tools__btn--zoom');
   const walk = button('walk', 'walk', onWalk);
   const drive = button('drive', 'drive', onDrive);
-  const ahead = button('ahead', 'ahead', onAhead);
   const pad = el('div', 'lp-earth-pedals', { hidden: true });
   for (const [icon, key] of [['left', 'KeyA'], ['right', 'KeyD'], ['brake', 'KeyS'], ['gas', 'KeyW']]) {
     const b = button(icon, icon, () => {});
@@ -101,7 +100,7 @@ export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPed
     action.className = 'lp-panel__action lp-earth-action';
   }
   updateSound();
-  jump.hidden = sound.hidden = ahead.hidden = true;
+  jump.hidden = sound.hidden = true;
   let walking = false;
   container.append(root);
   let shown = null;
@@ -119,7 +118,7 @@ export function createTools(container, { onNorth, onZoom, onWalk, onDrive, onPed
     mode(mode) {
       walking = mode === 'walk';
       const driving = mode === 'drive';
-      pad.hidden = ahead.hidden = !driving;
+      pad.hidden = !driving;
       compass.hidden = driving;
       for (const zoom of root.querySelectorAll('.lp-earth-tools__btn--zoom')) zoom.hidden = walking || driving;
       sound.hidden = !walking && !driving;

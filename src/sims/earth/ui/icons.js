@@ -3,7 +3,6 @@ import { createIcon } from '../../../lib/ui.js';
 
 const PATHS = {
   drive: '<path d="M4 10l2-6h12l2 6 2 2v7h-3v-2H5v2H2v-7l2-2h16M6 13h2m8 0h2"/>',
-  ahead: '<path d="M4 21l4-18m8 0 4 18M12 5v3m0 4v6"/>',
   left: '<path d="M15 5l-7 7 7 7"/>',
   right: '<path d="M9 5l7 7-7 7"/>',
   gas: '<path d="M5 15l7-7 7 7"/>',

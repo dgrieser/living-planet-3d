@@ -1027,7 +1027,7 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
   .lp-panel.is-collapsed .lp-panel__actions:has(.lp-earth-action) { --tap: min(12dvh, 42px); gap: 4px; }
 }
 
-/* Zoom, jump and recenter stay within reach during play. */
+/* Zoom and jump stay within reach during play. */
 .lp-earth-tools { position: absolute; z-index: 4; left: calc(16px + var(--sal)); bottom: 52px; display: flex; flex-direction: column; gap: 8px; }
 .lp-earth-tools__btn {
   appearance: none; display: grid; place-items: center; width: 42px; height: 42px; padding: 0; cursor: pointer;
@@ -1047,7 +1047,6 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
 .lp-earth-pedals button:nth-child(3) { margin-left: auto; }
 @media (any-pointer: coarse) {
   .lp-earth-pedals:not([hidden]) { display: flex; }
-  .lp-earth-pedals:not([hidden]) ~ .lp-earth-tools { bottom: calc(82px + var(--covered-bottom)); }
   .lp-earth-pedals .lp-earth-tools__btn { width: clamp(44px, 14vw, 64px); height: 58px; border-radius: 18px; }
   .lp-sim:has(> .lp-panel.is-full) .lp-earth-pedals { visibility: hidden; }
 }
@@ -1179,8 +1178,6 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
 }
 @media (max-width: 720px) and (orientation: portrait) {
   .lp-earth-film { --edge: 20px; }
-  /* Leave the Scénic's central speedometer visible on the driver's right. */
-  .lp-earth-pedals:not([hidden]) ~ .lp-earth-tools { left: calc(14px + var(--sal)); right: auto; }
   /* they ride on the sheet */
   .lp-earth-tools { transition: bottom 300ms var(--lp-ease); }
   .lp-earth-caption { transition: opacity 0.9s ease, transform 0.9s ease, bottom 300ms var(--lp-ease); }

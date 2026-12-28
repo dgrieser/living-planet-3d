@@ -125,7 +125,6 @@ export default function mount(container, meta) {
       if (down) session?.controls.pedals.add(key);
       else session?.controls.pedals.delete(key);
     },
-    onAhead: () => session?.controls.recenter(),
     onJump: () => session?.controls.jump(),
     sounds: state.sounds,
     onSound(on) {
