@@ -24,7 +24,7 @@
       "moonTides": "Mond & Gezeiten",
       "axialTilt": "Achsneigung & Jahreszeiten",
       "magnetosphere": "Magnetosphäre",
-      "earth": "Lebendige Erde"
+      "earth": "Erde entdecken"
     },
     "hints": {
       "galacticZone": "Ziehen dreht · Zwei Finger zoomen · Sonne ziehen: andere Umlaufbahn",
@@ -1152,22 +1152,21 @@
       }
     },
     "earth": {
-      "title": "Lebendige Erde",
-      "description": "Die echte Erde, aus dem All bis vor die Haustür: Geh durch die Altstadt von Lübbecke und über den Strand der dänischen Insel Fanø, zu jeder Stunde an jedem Tag, im Licht, im Wetter und bei der Tide dieses Augenblicks.",
+      "title": "Erde entdecken",
+      "description": "Flieg aus dem All bis hinunter auf die Straße. Erkunde Städte und Landschaften zu Fuß oder mit dem Auto und erlebe, wie Tageslicht, Wetter und Gezeiten die Welt verändern.",
       "areas": {
         "luebbecke": {
-          "name": "Lübbecke",
-          "position": "Ostwestfalen · {lat}° N, {lon}° O"
+          "name": "Lübbecke"
         },
         "space": {
           "name": "Aus dem All"
         },
         "fanoe": {
-          "name": "Fanø",
-          "position": "Dänisches Wattenmeer · {lat}° N, {lon}° O"
+          "name": "Fanø"
         }
       },
       "loading": {
+        "tagline": "Vom All bis vor die Haustür",
         "label": "Ladefortschritt",
         "start": "Die Reise beginnt …",
         "engine": "Das Licht geht an …",
@@ -1216,7 +1215,7 @@
         "sonderho": "Sønderho",
         "mill": "Mühle",
         "harbour": "Hafen Nordby",
-        "paelebjerg": "Pælebjerg",
+        "paelebjerg": "Aussichtsplattform Pælebjerg",
         "kikkebjerg": "Kikkebjerg",
         "nyform": "Ny Form",
         "vesterhavet": "Feriecenter Vesterhavet",
@@ -1227,12 +1226,11 @@
         "skovlegeplads": "Holzspielplatz",
         "spar": "SPAR",
         "superbrugsen": "SuperBrugsen",
-        "lookout": "Aussichtsturm",
         "southTip": "Südspitze",
         "islandView": "Die ganze Insel"
       },
       "placeTexts": {
-        "space": "Lübbecke und Fanø sind markiert. Tippe auf einen Namen und flieg hinunter.",
+        "space": "Tippe auf einen markierten Ort und flieg hinunter.",
         "oldTown": "Die Stadt am Fuß des Wiehengebirges, wo die Norddeutsche Tiefebene beginnt.",
         "market": "Das Herz der Stadt mit dem Alten Rathaus und der St.-Andreas-Kirche.",
         "reineberg": "Hier stand einst eine Burg. Darunter liegen die Stadt und das weite flache Land.",
@@ -1255,7 +1253,6 @@
         "stoppestedet": "Das Restaurant mit der weißen Terrassenmauer am Kirkevejen 75 in Rindby Strand.",
         "letkob": "Rindby Supermarked am Kirkevejen 32.",
         "superbrugsen": "Der Vorplatz des Supermarkts an der Hovedgaden in Nordby.",
-        "lookout": "Acht Meter über dem Sand mit Blick zurück auf die Dünen.",
         "southTip": "Hinter den letzten Dünen löst sich die Insel in Sandbänke und Priele auf.",
         "islandView": "Sechzehn Kilometer Insel: auf der einen Seite die Nordsee, auf der anderen das Watt."
       },
@@ -1410,7 +1407,7 @@
         "jump": "Springen (Leertaste)",
         "sound": "Bewegungsgeräusche",
         "stick": "Zum Gehen oder Schwimmen schieben. Zum Rennen oder schnelleren Schwimmen am Rand halten.",
-        "canvas": "Landschaft. Bewegen mit den Pfeiltasten oder W, A, S, D, steigen und sinken mit E und Q, zoomen mit Plus und Minus, rennen mit gedrückter Umschalttaste, springen mit der Leertaste. Im tiefen Wasser schwimmst du automatisch."
+        "canvas": "Landschaft. Fliegen mit WASD, umsehen mit den Pfeiltasten, steigen und sinken mit E und Q, zoomen mit Plus und Minus, rennen mit gedrückter Umschalttaste, springen mit der Leertaste. Im tiefen Wasser schwimmst du automatisch."
       },
       "readout": {
         "localTime": "Ortszeit",
@@ -1462,7 +1459,7 @@
         "body": [
           "Lübbecke liegt dort, wo die letzten Hügel enden und die Norddeutsche Tiefebene beginnt. Fanø liegt dort, wo das Land ganz aufhört und zweimal am Tag für ein paar Stunden das Meer übernimmt. Knapp 350 Kilometer trennen die beiden, und beide sind Orte, die man auswendig kennen kann. Darum sind sie hier: nicht weil sie berühmt wären, sondern weil sich jede Gasse, jede Hecke und jede Düne von der nächsten unterscheidet.",
           "Einen Ort macht nicht nur seine Gestalt aus, sondern auch sein Augenblick. Die Sonne steht nie lange an derselben Stelle, die Buchen werden innerhalb einer Woche grün, eine kalte Nacht füllt das Tal mit Nebel, und ein Sturm verschiebt den Strand. Deshalb kannst du hier nicht nur umhergehen, sondern auch an der Uhr drehen: zu einem Morgen im Mai, zur Sturmflut im Dezember 2013 oder einfach zu jetzt.",
-          "Zu Fuß gehst du mit WASD, rennst mit gedrückter Umschalttaste und springst mit der Leertaste. Im tiefen Wasser schwimmst du automatisch. Im Auto lenkst du mit A und D, gibst mit W Gas und bremst mit S. Halte S zum Rückwärtsfahren. Die Leertaste bremst ohne Rückwärtsgang. Ziehe zum Umsehen. Mit R oder Doppeltippen schaust du wieder nach vorne.",
+          "Im Flug bewegst du dich mit WASD und schaust dich mit den Pfeiltasten um. Zu Fuß gehst du mit WASD, rennst mit gedrückter Umschalttaste und springst mit der Leertaste. Im tiefen Wasser schwimmst du automatisch. Im Auto lenkst du mit A und D, gibst mit W Gas und bremst mit S. Halte S zum Rückwärtsfahren. Die Leertaste bremst ohne Rückwärtsgang. Ziehe zum Umsehen. Beim Gasgeben, mit R oder durch Doppeltippen schaust du wieder nach vorne.",
           "Lass die Zeit mit zehn Minuten pro Sekunde laufen und sieh zu, wie die Schatten über den Marktplatz wandern oder wie die Flut in die Priele vor Sønderho steigt. Das Schönste hier ist langsam."
         ]
       },

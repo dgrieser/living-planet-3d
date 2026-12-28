@@ -37,7 +37,7 @@ function jonswap(w, wp) {
 }
 
 export function createWaves(ctx) {
-  const { renderer, quality } = ctx;
+  const { renderer, quality, surfaces, env } = ctx;
   const N = quality.id === 'low' ? 96 : quality.id === 'medium' ? 128 : 256;
   const options = { type: THREE.HalfFloatType, wrapS: THREE.RepeatWrapping };
   const make = (name, size, mips) => {
@@ -219,16 +219,28 @@ export function createWaves(ctx) {
   };
   return {
     state, slopeVariance, microVariance,
+    // Bend the repeating patches in world space. Displacements and normals
+    // must sample the same phase, including when the drawing origin moves.
+    coordinates(xz) {
+      const field = surfaces.noiseAt(xz.add(env.anchorXZ), 1024).level(1);
+      return xz.add(field.rg.sub(0.5).mul(44));
+    },
+    // Blend a band into roughness before its crests alias or its entire
+    // texture repeats every few pixels. Footprint is in metres per pixel.
+    visibility(i, footprint) {
+      const { lo, size } = CASCADES[i];
+      return smoothstep(lo * 0.08, size / 26, footprint).oneMinus();
+    },
     /** @returns {Node<vec4>} slope x, slope z (drawing frame) of cascade i; for 0 and 1 also the squeeze of the crests and foam */
     slope(i, xz) {
       const uv = uvOf(i, xz);
-      const s = (i < 2 ? slopeTextures[i] : texture(ripples.texture)).sample(uv).toVar();
+      const s = (i < 2 ? slopeTextures[i] : texture(ripples.texture)).sample(uv).bias(0.3).toVar();
       return i < 2 ? vec4(turned(i, s.xy), s.zw) : vec4(turned(i, i === 2 ? s.xy : s.zw), 0, 0);
     },
     /** Ripples of a finger's to a hand's width, for the metres around the eye: the shortest cascade once more, five times smaller. */
     detail(xz) {
       const uv = uvOf(3, xz).mul(DETAIL).add(vec2(0.31, 0.77));
-      return turned(3, texture(ripples.texture).sample(vec2(uv.y, uv.x.negate())).zw).yx.mul(vec2(-1, 1));
+      return turned(3, texture(ripples.texture).sample(vec2(uv.y, uv.x.negate())).bias(0.3).zw).yx.mul(vec2(-1, 1));
     },
     /** Displacement (m) of cascade i, for vertex shaders. */
     move(i, xz) {

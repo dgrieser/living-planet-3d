@@ -247,11 +247,74 @@ function pheasant(s) {
   }
 }
 
+/** Highland cattle. The long guard hair hangs below the belly, and
+ * the horns sweep sideways before turning upwards at their dark tips. */
+function highland(s, lying) {
+  s.furScale = 0.6;
+  const ginger = lying ? 0x924c2b : 0x6d301c, mane = lying ? 0xb57040 : 0x9a562f;
+  const neck = s.joint('neck', 0, 98, 43);
+  const head = s.joint('head', 0, 103, 99, neck);
+  const jaw = s.joint('jaw', 0, 85, 111, head);
+  const tail = s.joint('tail', 0, 111, -80);
+  s.loft(false, 0, (i, t) => t > 0.8 ? mane : t < -0.5 ? 0x742f19 : ginger, [
+    [-89, 84, 0, 0], [-83, 83, 24, 31], [-68, 80, 36, 42], [-48, 80, 39, 43],
+    [-13, 77, 42, 44], [17, 78, 42, 44], [43, 82, 38, 45], [61, 83, 31, 40],
+    [76, 84, 22, 30], [81, 84, 0, 0],
+  ], 18);
+  s.loft(false, neck, ginger, [[35, 91, 29, 34, 0, neck, 0], [60, 92, 33, 35, 0, neck, 0.44],
+    [80, 95, 25, 30], [100, 103, 18, 19], [108, 104, 0, 0]]);
+  s.loft(false, head, (i, t) => t > 0.6 ? mane : ginger, [[86, 103, 0, 0], [97, 103, 19, 23],
+    [108, 100, 20, 23], [117, 93, 16, 20], [128, 83, 12, 14], [136, 78, 10, 9], [139, 77, 0, 0]]);
+  s.oval(jaw, brown, 0, 71, 126, 10, 5, 14);
+  s.oval(head, 0x6a483d, 0, 77, 136, 12, 7, 7);
+  for (let i = -4; i <= 4; i++) {
+    const x = i * 3.8;
+    s.loft(true, head, i % 2 ? mane : 0x984620, [[95 + 6 * sin(i * 5), 121 - Math.abs(i), 0, 0, x - 3.1 * cos(i * 4)],
+      [108, 119 - Math.abs(i), 3.7, 4, x + 1], [121, 112 - Math.abs(i), 5, 8, x], [128 - Math.abs(i), 104, 2, 4, x]], 6);
+  }
+  for (const d of sides) {
+    s.eye(head, d, 17.45, 99, 113, 1.86);
+    s.oval(head, black, d * 6.4, 78.4, 141.3, 2.45, 1.9, 1.32);
+    const ear = s.joint('ear' + d, d * 14, 108, 97, head);
+    s.oval(ear, ginger, d * 23, 106, 96, 12, 5.3, 4.5);
+    s.oval(ear, 0x69331e, d * 25, 106, 99, 8, 3.3, 2);
+    // Rings along the sweep, then a vertical taper.
+    s.loft(true, head, (i) => i <= 1 ? 0xad8a62 : i < 6 ? ivory : 0x493a2d, [
+      [111, 100, 6, 6, d * 12], [116, 100, 10, 5.3, d * 19], [119, 101, 10, 4.8, d * 31],
+      [122, 103, 9, 4, d * 42], [126, 106, 5, 3.1, d * 50], [133, 111, 2.8, 2.6, d * 55],
+      [141, 118, 1.6, 1.5, d * 57], [148, 125, 0, 0, d * 56],
+    ], 10);
+    for (let i = 0; i < 17; i++) {
+      const z = i * 8.5 - 70, x = d * (36 - 0.00175 * z ** 2 + sin(i * 4.1));
+      s.loft(true, 0, ginger, [[(lying ? 38 : 34) + 5 * sin(i * 7.7), z - 4, 0, 0, x * 0.77],
+        [54, z + 2, 6, 11, x * 0.94], [75 + 7 * cos(i * 2), z, 4, 9, x], [95, z, 0, 0, x * 0.87]], 5);
+    }
+    for (const rear of [false, true]) {
+      const z = rear ? -57 : 51, x = d * 23;
+      if (lying) {
+        s.oval(0, ginger, x, 47, z, 15, 15, 29);
+        s.oval(0, brown, x, 38, z + 24, 6, 6, 11);
+        continue;
+      }
+      const id = (rear ? 'hind' : 'fore') + d;
+      const hip = s.joint(id, x, 75, z);
+      const knee = s.joint('knee' + id, x, 33, z, hip);
+      s.loft(true, hip, (i) => i < 3 ? brown : ginger, [[4, z, 5, 6, x, knee], [14, z - 2, 5, 6, x, knee],
+        [32, z - (rear ? 6 : 0), 7, 8, x, knee, 0.5], [42, z, 10, 12, x], [63, z, 14, 20, x], [88, z, 10, 14, x, hip, 0]]);
+      for (const k of sides) s.oval(knee, black, x + k * 3, 4, z + 2, 3.2, 4, 8);
+    }
+  }
+  const end = lying ? 46 : 24;
+  s.loft(true, tail, (i) => i < 3 ? brown : ginger, [[end, -95, 0, 0], [end + 10, -95, 5, 6],
+    [end + 20, -94, 2, 3], [83, -90, 2.8, 3], [112, -77, 5, 5]], 7);
+}
+
 export function anatomy(kind) {
   const skin = new Skin(kind);
   skin.joint('body', 0, 0, 0);
   if (kind === 'deer' || kind === 'fawn') roeDeer(skin, kind === 'fawn');
   else if (kind === 'rabbit') rabbit(skin);
+  else if (kind === 'cow' || kind === 'restingCow') highland(skin, kind === 'restingCow');
   else pheasant(skin);
   const g = skin.geometry();
   const joints = skin.joints;
@@ -268,7 +331,7 @@ export function anatomy(kind) {
       });
       mesh.add(bones[0]);
       mesh.bind(new THREE.Skeleton(bones));
-      mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), { deer: 167, fawn: 167, rabbit: 51, pheasant: 81 }[kind]);
+      mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), { deer: 167, fawn: 167, rabbit: 51, pheasant: 81, cow: 225, restingCow: 225 }[kind]);
       mesh.castShadow = mesh.receiveShadow = true;
       return { mesh, rig };
     },

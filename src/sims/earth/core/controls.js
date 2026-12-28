@@ -561,7 +561,7 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
     for (const [code, move] of Object.entries(MOVES)) {
       if (!held.has(code)) continue;
       const arrow = code.startsWith('Arrow');
-      if (arrow && (mode === 'walk' ? move[0] : run)) {
+      if (arrow && (mode === 'fly' || move[0])) {
         dh += move[0];
         dp += mode === 'walk' ? 0 : move[1];
       } else {
@@ -704,10 +704,11 @@ export function createControls(ctx, { reducedMotion = () => false, onMode, onInp
   }
   function driveFrame(dt) {
     // Consume drags while the accelerator is held, including their inertia.
-    if (pedals.has('KeyW')) recenter();
     const down = (key, arrow) => Number(held.has(key) || held.has(arrow) || pedals.has(key));
+    const forward = down('KeyW', 'ArrowUp');
+    if (forward) recenter();
     drive.update(dt, {
-      throttle: down('KeyW', 'ArrowUp') - down('KeyS', 'ArrowDown'),
+      throttle: forward - down('KeyS', 'ArrowDown'),
       steer: down('KeyD', 'ArrowRight') - down('KeyA', 'ArrowLeft'),
       brake: held.has('Space'),
     }, glance, pitch);

@@ -72,6 +72,8 @@ export async function create(ctx) {
   for (let i = 0; i < meta.count; i++) {
     const kind = kindName(i);
     const [x, z] = [data.x[i], data.z[i]];
+    if (danish && (kind === 'statue' || kind === 'picnic_table') && Math.hypot(x - 342, z - 1356) < 5) continue;
+    if (danish && kind === 'bench' && Math.hypot(x + 685.14, z + 5693.5) < 1) continue;
     if (danish && kind === 'statue' && variantName(kind, data.variant[i]) === 'cannon' &&
         (Math.hypot(x - 110.5, z + 5015.5) < 1 || Math.hypot(x - 131.1, z + 4955.7) < 1)) continue;
     if (danish && kind === 'gate' && Math.hypot(x - 1201.95, z - 2130.33) < 1) continue;
@@ -151,6 +153,7 @@ export async function create(ctx) {
     const surveyed = meta.lineKinds[data.lKind[l]];
     const first = data.lFirst[l];
     const n = data.lCount[l];
+    if (danish && surveyed === 'fence_metal' && Math.hypot(data.lx[first] - 339.36, data.lz[first] - 1355.25) < 0.5) continue;
     if (surveyed === 'power_line') {
       wires.push({ variant: variantName(surveyed, data.lVariant[l]), points: Array.from({ length: n }, (_, k) => [data.lx[first + k], data.ly[first + k], data.lz[first + k]]) });
       continue;
@@ -165,10 +168,13 @@ export async function create(ctx) {
       for (let p = 0; p < parts; p++) {
         const a = p / parts;
         const b = (p + 1) / parts;
-        // The mapped barrier here is the row of posts on the sea wall.
         const mid = (a + b) / 2;
-        if (danish && (kind === 'hedge' || kind === 'fence_wire') &&
-            Math.hypot(x0 + (x1 - x0) * mid + 782.55, z0 + (z1 - z0) * mid + 3390.47) < 3.75) continue;
+        // The golf gate and its signed timber fence replace this stretch of hedge.
+        if (danish && (kind === 'hedge' || kind === 'fence_wire')) {
+          const dx = x0 + (x1 - x0) * mid + 782.55, dz = z0 + (z1 - z0) * mid + 3390.47;
+          if (Math.hypot(dx, dz) < 3.75 || (Math.abs(0.86 * dx - 0.51 * dz) < 1.9 && Math.abs(0.51 * dx + 0.86 * dz) < 10.3)) continue;
+        }
+        // The mapped barrier here is the row of posts on the sea wall.
         if (danish && kind === 'guard_rail' && Number.isFinite(quayWalkAt(x0 + (x1 - x0) * mid, z0 + (z1 - z0) * mid, 2.3))) continue;
         pieces.push({
           kind, variant, height, white, seed, run: run + length * a,

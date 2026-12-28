@@ -4,7 +4,7 @@
  * waves have changed noticeably.
  */
 import * as THREE from 'three/webgpu';
-import { Fn, floor, fract, length, max, renderGroup, texture, uniform, vec2, vec4 } from 'three/tsl';
+import { Fn, floor, fract, length, max, min, renderGroup, texture, uniform, vec2, vec4 } from 'three/tsl';
 
 /** the swell of the open North Sea that always arrives from the west-north-west, as a share of the local waves */
 const SWELL = { x: 0.95, z: 0.31, share: 0.45, least: 0.18 };
@@ -55,10 +55,11 @@ export function createShore(ctx) {
     get idle() { return failed || (!busy && !!last); },
     /** The field at a drawing-frame position. */
     at: (xz) => field.sample(uvOf(xz)).level(0),
-    /** Distance (m) beyond the edge of the field. */
-    outside: (xz) => {
+    /** Signed distance to the edge of the field in metres, negative inside. */
+    edgeDistance: (xz) => {
       const uv = uvOf(xz);
-      return length(max(max(uv.negate(), uv.sub(1)), 0).div(box.zw));
+      const d = max(uv.negate(), uv.sub(1)).div(box.zw).toVar();
+      return length(max(d, 0)).add(min(max(d.x, d.y), 0));
     },
     /** The same through a cubic B-spline (four taps): smooth lines of surf, also between the 16 m cells. */
     smooth: Fn(([xz]) => {

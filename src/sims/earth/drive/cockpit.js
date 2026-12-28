@@ -9,7 +9,7 @@ import { mirrors } from './mirrors.js';
 import { windshield } from './windshield.js';
 
 /** Left-hand drive Scénic III. Parts in millimetres relative to the driver's eye,
- * with the centre line 36 cm to the right. Only the interior is drawn. */
+ * with the centre line 36 cm to the right. The short bonnet falls away just beyond the scuttle. */
 export function createCabin(ctx, car) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(58, 1, 0.035, 5);
@@ -47,6 +47,11 @@ export function createCabin(ctx, car) {
     box(rubber, x, -328, -1214, 311, 12, 77);
     for (let i = -8; i <= 8; i++) box(shell, x + i * 18, -320, -1214, 6, 6, 65);
   }
+  p.surface(silver, 36, 12, (u, v) => {
+    const s = 2 * u - 1;
+    const ridge = Math.exp(-(((Math.abs(s) - 0.81) / 0.09) ** 2));
+    return [360 + s * (815 - 55 * v), -356 - 85 * v - 65 * v ** 3 + 15 * ridge - 24 * s ** 4, -1320 - v * (870 - 76 * s ** 4)];
+  }, 9);
   box(black, 360, -1080, 380, 1740, 160, 3180);
   box(liner, 360, 377, 770, 1630, 120, 2850, 55);
   box(rubber, 360, 345, -544, 1640, 64, 120, 30);
@@ -57,6 +62,11 @@ export function createCabin(ctx, car) {
     box(liner, x - side * 44, -17, -910, 81, 88, 1281, 37, -0.709, side * 0.128);
     box(rubber, x - side * 25, -6, -923, 116, 82, 1291, 34, -0.709, side * 0.128);
     box(black, x, -69, -758, 40, 526, 45, 14, 0.28);
+    // Continue the door belt under the fixed quarter light to the A-pillar.
+    const sill = p.at(x, 0, 0, 0, -side * Math.PI / 2);
+    sill.plate(shell, [[-736, -230], [-807, -229], [-1040, -270], [-1320, -300], [-1320, -364], [-736, -364]]
+      .map(([z, y]) => [z * side, y]), 20, 54, 95, 7);
+    pipe(rubber, 9, [[x - side * 27, -226, -740], [x - side * 27, -226, -810], [x - side * 32, -266, -1040], [x - side * 34, -295, -1300]]);
     box(shell, x - side * 32, -475, -986, 139, 304, 846, 50);
     box(shell, x - side * 70, -356, -1008, 173, 105, 664, 47);
     for (let i = -4; i <= 4; i++) {

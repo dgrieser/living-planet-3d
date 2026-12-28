@@ -68,6 +68,27 @@ async function chunk({ url, local, area, cx, cz }) {
     order = order.filter((i) => Math.hypot(x[i] - CHUNK + 782.55, z[i] - 4 * CHUNK + 3390.47) > 2.45);
     n = order.length;
   }
+  // Playground equipment can also register as crowns in the survey.
+  if (area === 'fanoe' && cx === -1 && cz === -5) {
+    order = order.filter((i) => {
+      const dx = x[i] - CHUNK + 906.9, dz = z[i] - 5 * CHUNK + 4376.73;
+      return Math.hypot(dx, dz) > 2.35 && !(dx > 1 && dx < 6 && Math.abs(dz - dx * 0.22) < 1.6);
+    });
+    n = order.length;
+  }
+  if (area === 'fanoe' && cx === 1 && cz === 2) {
+    order = order.filter((i) => height[i] > 2 || Math.abs(x[i] + CHUNK - 1274.5) > 1.4 || Math.abs(z[i] + 2 * CHUNK - 2137) > 4.5);
+    n = order.length;
+  }
+  // Signal mast mistaken for two willows, and the hand-modelled
+  // spreading roadside pine below the Kikkebjerg lookout.
+  if (area === 'fanoe' && cx === -1 && cz === -6) {
+    order = order.filter((i) => {
+      const u = x[i] - CHUNK, v = z[i] - 6 * CHUNK;
+      return Math.hypot(u + 683.5, v + 5687) > 2.4 && Math.hypot(u + 651.33, v + 5668.14) > 3.8;
+    });
+    n = order.length;
+  }
   const data = new Float32Array(n * 8);
   const used = new Set();
   let top = -Infinity;

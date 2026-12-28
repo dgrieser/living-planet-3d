@@ -22,6 +22,10 @@ import { deckAt, LANDING_HEIGHT, FERRYQUAY, ferryquay } from './landmarks/ferryq
 import { FORESHORE, foreshore, jettyAt } from './landmarks/foreshore.js';
 import { bunkers } from './landmarks/bunkers.js';
 import { createSeals } from './landmarks/seals.js';
+import { KIKKEBJERG, kikkebjerg, summitAt } from './landmarks/kikkebjerg.js';
+import { PAELEBJERG, paelebjerg, platformAt } from './landmarks/paelebjerg.js';
+import { pilotSheet } from './landmarks/lodshuset.js';
+import { HONEN, honen } from './landmarks/honen.js';
 import { createWildlife } from './landmarks/wildlife.js';
 import { createKites } from './landmarks/kites.js';
 import { DANIBO, danibo, forecourtAt } from './landmarks/danibo.js';
@@ -31,12 +35,15 @@ import { DATA_URL } from '../data/sources.js';
 const MILLS = new Set(['sonderho_mill', 'koenigsmuehle', 'struckhof']);
 /** models without a name on the map, seen from nearby only: the square and the quay of the ferry in Nordby, the house at the old quay */
 const HARBOUR = { id: 'harbour', model: 'harbour', x: 170, z: -5550, range: 1800 };
-const UNNAMED = [HARBOUR, FOREST, TEMPO, GOLF, RESORT, MARINA, ...SHOPS, ...FRONTS, { id: 'danibo', model: 'danibo', x: DANIBO.x, z: DANIBO.z, rot: -DANIBO.turn, range: 5000 }, QUAY, FERRYQUAY, FORESHORE]
+const UNNAMED = [HARBOUR, HONEN, KIKKEBJERG, PAELEBJERG, FOREST, TEMPO, GOLF, RESORT, MARINA, ...SHOPS, ...FRONTS, { id: 'danibo', model: 'danibo', x: DANIBO.x, z: DANIBO.z, rot: -DANIBO.turn, range: 5000 }, QUAY, FERRYQUAY, FORESHORE]
   .map((p) => ({ ...p, y: -(p.x ** 2 + p.z ** 2) / (2 * 6371000) })); // their heights are above the sea, and the sea falls away from the flat frame of the area
 /** model → { build, flood: floodlight at the foot (klux), sheet: painted picture on some of its faces, floor: (x, z) → what one stands on } */
 const MODELS = {
   andreas: { build: andreas, flood: 0.004 }, nordby: { build: nordby, flood: 0.001 }, sonderho: { build: sonderho, flood: 0.0015 }, wartturm: { build: wartturm, flood: 0 },
   harbour: { build: (m) => m.at([-HARBOUR.x, 0, -HARBOUR.z], 0, () => harbour(m)), flood: 0 },
+  kikkebjerg: { build: kikkebjerg, flood: 0, sheet: 'pilot', floor: summitAt },
+  paelebjerg: { build: paelebjerg, flood: 0, floor: platformAt },
+  honen: { build: honen, flood: 0 },
   tempo: { build: tempo, flood: 0 },
   golf: { build: golf, flood: 0, sheet: 'village' },
   marina: { build: marina, flood: 0, sheet: 'village', floor: marinaAt },
@@ -130,6 +137,7 @@ export async function create(ctx) {
       else paints[name] = { sheet, material: createLandmarkMaterial(ctx, sheet) };
     };
     if (name === 'village') return use(new THREE.CanvasTexture(villageSigns()), { anisotropy: ctx.quality.anisotropy });
+    if (name === 'pilot') return use(new THREE.CanvasTexture(pilotSheet()), { anisotropy: ctx.quality.anisotropy });
     if (name === 'shops') return use(new THREE.CanvasTexture(shopSigns()), { anisotropy: ctx.quality.anisotropy });
     const { size, blank } = SHEETS[name];
     const load = async () => {

@@ -2,9 +2,9 @@ import { KIND } from './kit.js';
 import { retail } from '../houses/retail.js';
 
 // One mipmapped sheet shared by both towns, the resort and recreation sites.
-const names = [...retail.map(([name]) => name), 'Pirat Golf', 'Pirat Minigolf', 'Feriecenter Vesterhavet', 'P', 'Fanø Bad  →', 'Sønderho  ↑'];
+const names = [...retail.map(([name]) => name), 'Pirat Golf', 'Pirat Minigolf', 'Feriecenter Vesterhavet', 'P', 'Sønderho  ↑', 'PIRAT MINIGOLF  ►', 'Billetter', 'Minigolf'];
 const styles = {
-  'Pirat Golf': ['#dec49c', '#24180f', 'bold 84px Georgia'],
+  'Pirat Golf': ['#977859', '#151820', 'bold 91px Georgia'],
   'Pirat Minigolf': ['#c5a680', '#24180f', 'bold 62px Georgia'],
   'P': ['#165098', '#fff', 'bold 89px sans-serif'],
   'SALT': ['#fffefa', '#1d1b1a', '46px Georgia'],
@@ -36,8 +36,29 @@ export function villageSigns() {
     c.fillRect(x, y, 512, 96);
     c.fillStyle = ink;
     c.font = font;
-    c.fillText(name, x + 256, y + 51, name === 'P' ? 71 : 460);
+    c.fillText(name, x + 256, y + 51, name === 'P' ? 71 : name === 'Pirat Golf' ? 341 : 460);
+    if (name === 'Pirat Golf') {
+      c.save();
+      c.strokeStyle = ink;
+      c.lineWidth = 5;
+      for (const dx of [47, 465]) for (const d of [-1, 1]) {
+        c.beginPath();
+        c.moveTo(x + dx - d * 25, y + 15);
+        c.quadraticCurveTo(x + dx - d * 10, y + 58, x + dx + d * 27, y + 78);
+        c.moveTo(x + dx - d * 29, y + 36);
+        c.lineTo(x + dx - d * 6, y + 19);
+        c.stroke();
+      }
+      c.restore();
+    }
   });
+  // Numbered pin flags below the sign rows.
+  for (let i = 0; i < 18; i++) {
+    const x = 1024 + i % 8 * 128, y = 1728 + Math.floor(i / 8) * 96;
+    c.fillStyle = '#be1544'; c.fillRect(x, y, 128, 96);
+    c.fillStyle = '#fff6db'; c.beginPath(); c.arc(x + 64, y + 48, 34, 0, 2 * Math.PI); c.fill();
+    c.font = 'bold 44px sans-serif'; c.fillStyle = '#b60e34'; c.fillText(String(i + 1), x + 64, y + 51);
+  }
   return canvas;
 }
 

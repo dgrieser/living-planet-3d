@@ -62,7 +62,7 @@ function dice(seed) {
 }
 
 /** Boulder: uneven outline, widest a little above the ground, a crown that leans; facets with softened edges; 1 m across. */
-function boulder(m, material, rnd) {
+export function boulder(m, material, rnd) {
   const sides = 6;
   const [dir, lean] = [rnd() * 6.3, 0.1 + rnd() * 0.22];
   const long = 0.78 + rnd() * 0.44;

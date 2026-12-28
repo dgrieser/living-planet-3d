@@ -168,7 +168,7 @@ dialog with the full list and licence links. See
 |---|---|---|
 | Globe orbit | drag rotates the globe, wheel/pinch zooms toward the cursor | `GlobeControls` from 3d-tiles-renderer; zoom speed scales with height above the ground |
 | Local orbit | drag orbits a ground pivot, right-drag/2-finger pans, wheel zooms | `EnvironmentControls`; switches in automatically below ~20 km |
-| Fly | WASD + mouse look, Q/E down/up, shift = fast | speed ∝ altitude |
+| Fly | WASD to move, arrows or mouse to look, Q/E down/up, shift = fast | speed ∝ altitude |
 | Walk | WASD at 1.7 m eye height, terrain and building collision, jump, run | first-person street view; touch: left stick + look drag |
 | Cinematic | spline flights between the camera presets | the camera button cycles these |
 
@@ -212,11 +212,13 @@ The registry entry follows the existing pattern:
 ```js
 {
   id: 'earth',
-  titleKey: 'sims.earth.title',            // "Living Earth" / "Lebendige Erde"
+  preview: './previews/earth.webp',
+  wide: './previews/earth-wide.webp',
+  titleKey: 'sims.earth.title',            // "Earth Explorer" / "Erde entdecken"
+  nameKey: 'app.names.earth',
   descriptionKey: 'sims.earth.description',
   icon: '🛰️',
   load: () => import('./earth/index.js'),
-  hidden: true, // work in progress – only listed when the header toggle is on
 }
 ```
 

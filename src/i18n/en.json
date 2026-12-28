@@ -24,7 +24,7 @@
       "moonTides": "Moon & tides",
       "axialTilt": "Axial tilt & seasons",
       "magnetosphere": "Magnetosphere",
-      "earth": "Living Earth"
+      "earth": "Earth Explorer"
     },
     "hints": {
       "galacticZone": "Drag to rotate · Pinch to zoom · Drag the Sun to another orbit",
@@ -1152,22 +1152,21 @@
       }
     },
     "earth": {
-      "title": "Living Earth",
-      "description": "The real Earth, from space down to a doorstep: walk through the old town of Lübbecke and along the beach of the Danish island of Fanø, at any hour of any day, in the light, the weather and the tide of that moment.",
+      "title": "Earth Explorer",
+      "description": "Fly from orbit down to street level. Explore towns and landscapes on foot or by car, and see how daylight, weather and tides change the world around you.",
       "areas": {
         "luebbecke": {
-          "name": "Lübbecke",
-          "position": "Westphalia, Germany · {lat}° N, {lon}° E"
+          "name": "Lübbecke"
         },
         "space": {
           "name": "From space"
         },
         "fanoe": {
-          "name": "Fanø",
-          "position": "Danish Wadden Sea · {lat}° N, {lon}° E"
+          "name": "Fanø"
         }
       },
       "loading": {
+        "tagline": "From orbit to your doorstep",
         "label": "Loading",
         "start": "Packing the bags …",
         "engine": "Letting in the light …",
@@ -1216,7 +1215,7 @@
         "sonderho": "Sønderho",
         "mill": "Mill",
         "harbour": "Nordby harbour",
-        "paelebjerg": "Pælebjerg",
+        "paelebjerg": "Pælebjerg viewing platform",
         "kikkebjerg": "Kikkebjerg",
         "nyform": "Ny Form",
         "vesterhavet": "Feriecenter Vesterhavet",
@@ -1227,12 +1226,11 @@
         "skovlegeplads": "Forest playground",
         "spar": "SPAR",
         "superbrugsen": "SuperBrugsen",
-        "lookout": "Lookout tower",
         "southTip": "South tip",
         "islandView": "The whole island"
       },
       "placeTexts": {
-        "space": "Lübbecke and Fanø are marked: tap a name to fly down.",
+        "space": "Tap a marked place to fly down.",
         "oldTown": "The town at the foot of the Wiehen Hills, where the North German Plain begins.",
         "market": "The heart of the town, with the old town hall and St Andrew’s Church.",
         "reineberg": "A castle once stood here. Below lie the town and the wide plain.",
@@ -1255,7 +1253,6 @@
         "stoppestedet": "The restaurant with the white terrace wall at Kirkevejen 75 in Rindby Strand.",
         "letkob": "Rindby Supermarked at Kirkevejen 32.",
         "superbrugsen": "The forecourt of the supermarket on Hovedgaden in Nordby.",
-        "lookout": "Eight metres above the sand, looking back towards the dunes.",
         "southTip": "Beyond the last dunes, the island dissolves into sandbanks and channels.",
         "islandView": "Sixteen kilometres of island: the North Sea on one side, the tidal flats on the other."
       },
@@ -1410,7 +1407,7 @@
         "jump": "Jump (Space)",
         "sound": "Movement sounds",
         "stick": "Push to walk or swim. Hold at the edge to run or swim faster.",
-        "canvas": "Landscape. Move with the arrow keys or W, A, S, D, climb and sink with E and Q, zoom with plus and minus, hold Shift to run and press Space to jump. Swim automatically in deep water."
+        "canvas": "Landscape. Fly with WASD, look around with the arrow keys, climb and sink with E and Q, zoom with plus and minus, hold Shift to run and press Space to jump. Swim automatically in deep water."
       },
       "readout": {
         "localTime": "Local time",
@@ -1462,7 +1459,7 @@
         "body": [
           "Lübbecke lies where the last hills end and the North German Plain begins; Fanø lies where the land ends altogether and the sea takes over for a few hours, twice a day. Nearly 350 kilometres separate them, and both are places one can know by heart. That is why they were chosen: not because they are famous, but because every lane, every hedge and every dune can be told apart.",
           "What makes a place is not only its shape, but its moments. The Sun never stands in the same spot for long, the beeches turn green within a week, a cold night fills the valley with fog, and a storm moves the beach. So you can not only walk around here, but also turn the clock: to a morning in May, to the storm surge of December 2013, or simply to now.",
-          "On foot, use WASD, hold Shift to run and press Space to jump. Deep water switches to swimming. In the car, steer with A and D, accelerate with W and hold S to brake and reverse. Space brakes without reversing. Drag to look around and press R or double-tap to face forward.",
+          "In flight, move with WASD and look around with the arrow keys. On foot, use WASD, hold Shift to run and press Space to jump. Deep water switches to swimming. In the car, steer with A and D, accelerate with W and hold S to brake and reverse. Space brakes without reversing. Drag to look around. Accelerate, press R or double-tap to face forward.",
           "Leave time running at ten minutes per second and watch the shadows wander across the market square, or the tide run into the channels off Sønderho. The best things here are slow."
         ]
       },

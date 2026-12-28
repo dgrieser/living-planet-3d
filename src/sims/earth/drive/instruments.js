@@ -41,10 +41,18 @@ export function instruments({ terrain, env, modules, i18n }, car) {
     g.fillText(text, x, y);
   }
   let tripSeconds = 0;
+  // Keep the full trip including stops. Refresh this figure at five-second
+  // intervals independently of the instantaneous speed and rev counter.
+  let nextAverage = 5;
+  let kmh;
   let previous;
   const two = (n) => String(Math.floor(n)).padStart(2, '0');
   function update(dt) {
     if (car.travel > 0) tripSeconds += dt;
+    if (tripSeconds >= nextAverage) {
+      kmh = 3.6 * car.travel / tripSeconds;
+      nextAverage += 5;
+    }
     const moving = Math.abs(car.speed) > 0.1;
     if (row || !sampled || Math.hypot(car.x - x, car.z - z) > 36) refresh();
     age += dt;
@@ -52,7 +60,7 @@ export function instruments({ terrain, env, modules, i18n }, car) {
     age = 0;
     const minute = Math.floor(env.localMinutes.value);
     const temp = Math.round(modules.weather?.values.temperature);
-    const average = tripSeconds ? i18n.formatNumber(3.6 * car.travel / tripSeconds, { minimumFractionDigits: 1 }) : '–';
+    const average = kmh == null ? '–' : i18n.formatNumber(kmh, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     const title = i18n.t('sims.earth.tools.averageSpeed');
     const key = [minute, temp, Math.round(car.rpm / 10), average, title].join('/');
     if (!moving && previous === key) return;

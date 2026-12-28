@@ -59,6 +59,7 @@ const KNOWN = {
     [181, -5566, HUT], [198, -5577, MODEL],
     [177, -5618.1, SHED], [164.6, -5621.6, SHED], [175.8, -5612.4, SHED], [163.2, -5615.8, SHED], [174.4, -5606.7, SHED], [162, -5610.1, SHED],
     [173.2, -5600.9, BARE], [160.5, -5604.3, BARE], [171.6, -5595.3, BARE], [159, -5598.7, BARE], [168.1, -5590.1, BARE], [157.4, -5592.9, BARE],
+    [-685.38, -5699.84, MODEL], // open pilot hut at Kikkebjerg
     // Postvejen, across from Svenskeren and the sailing club.
     [61.6, -5011.8, { ...CREAM, roof: [68, 66, 63] }], [49.9, -5030.4, WHITE],
     [64, -4947.2, { ...WHITE, roof: [100, 103, 105] }], [46.6, -4969.8, YELLOW],

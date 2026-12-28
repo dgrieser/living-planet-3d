@@ -5,7 +5,11 @@ import { createFrame } from '../src/sims/earth/core/frame.js';
 import { triangleHeight } from '../src/sims/earth/world/terrain.js';
 import { Model } from '../src/sims/earth/world/landmarks/kit.js';
 import { QUAY, quay, quayWalkAt } from '../src/sims/earth/world/landmarks/quay.js';
+import { beachPath, fitRoads } from '../src/sims/earth/data/fanoePaths.js';
+import { markings, nordbyPaint } from '../src/sims/earth/world/nordbyPaint.js';
 import { createPopulation } from '../src/sims/earth/model/wildlife.js';
+import { PAELEBJERG, paelebjerg, platformAt } from '../src/sims/earth/world/landmarks/paelebjerg.js';
+import { KIKKEBJERG, kikkebjerg, summitAt } from '../src/sims/earth/world/landmarks/kikkebjerg.js';
 import { GOLF, golf } from '../src/sims/earth/world/landmarks/golf.js';
 import { createWildlife } from '../src/sims/earth/world/landmarks/wildlife.js';
 import { MARINA, marinaAt, marina } from '../src/sims/earth/world/landmarks/marina.js';
@@ -188,7 +192,35 @@ const gable = nordby.find((b) => Math.hypot(b.x - 108.54, b.z - 599.25) < 0.1);
 assert.ok(gable.soffits.length > 0);
 assert.ok(gable.soffits.every((f) => f.points.every((p) => p[1] <= gable.ridge + 0.03)));
 assert.ok(gable.soffits.some((f) => f.points.some(([x, y, z]) => Math.hypot(x + 7.96, y - 5.46, z + 1.24) < 0.03)));
-assert.equal(PLACES.fanoe.find((p) => p.id === 'lookout').agl, 8);
+const platform = PLACES.fanoe.find((p) => p.id === 'paelebjerg');
+const [px, , pz] = frame.fromLonLat(platform.lon, platform.lat, 0);
+assert.ok(Number.isFinite(platformAt(px, pz)));
+checkView(PAELEBJERG, paelebjerg, platform, platformAt(px, pz), (ctx) => {
+  // Descend both flights over a lower terrain surface. The actual
+  // treads must support the walker continuously, including at the bends.
+  ctx.terrain.heightAt = () => 10;
+  for (const route of [
+    [[344.5, 1353.4], [345.75, 1350.95], [346.65, 1349.2], [341.2, 1341.3]],
+    [[346.6, 1358.7], [349.6, 1361.8], [353.2, 1363.3], [359.7, 1366]],
+  ]) {
+    let feet = platformAt(px, pz);
+    for (let i = 1; i < route.length; i++) {
+      const [x, z] = route[i - 1], [u, v] = route[i];
+      for (let k = 0; k < 100; k++) {
+        const next = contact(ctx, x + (u - x) * k / 100, z + (v - z) * k / 100, 0.29, feet);
+        assert.equal(next.hit, null, 'Pælebjerg steps are clear');
+        assert.ok(Math.abs(next.floor - feet) < 0.2, 'Continuous treads');
+        feet = next.floor;
+      }
+    }
+  }
+})(342.86, 1356.94);
+checkView(KIKKEBJERG, kikkebjerg, PLACES.fanoe.find((p) => p.id === 'kikkebjerg'), 17.49, (ctx) => {
+  for (let v = -3.5; v < 0; v += 0.1) {
+    const x = KIKKEBJERG.x - v * 0.1, z = KIKKEBJERG.z + v;
+    assert.equal(contact(ctx, x, z, 0.29, summitAt(x, z)).hit, null, 'Open pilot hut');
+  }
+})(KIKKEBJERG.x, KIKKEBJERG.z);
 
 let reply;
 globalThis.self = { postMessage(message) { reply = message; } };
@@ -263,6 +295,39 @@ for (const [u, v, h] of [[0.25, 0.75, 0.25], [0.75, 0.5, 0.5], [1.25, 0.5, 0.5],
   assert.equal(triangleHeight(u, v, corner), h);
 }
 
+// Road corrections in the packed attributes stay local to their
+// Fanø chunks. The two disjoint paint regions share one stroke texture.
+const flags = new Uint8Array(2 * 12);
+const vertices = new Float32Array([4036 - 3072, 1, 6313 - 6144, 0, 0, 0, 4023 - 3072, 1, 6509 - 6144, 0, 0, 0]);
+flags[4] = 5;
+flags[16] = 13;
+fitRoads(3, 6, [], vertices, flags);
+assert.equal(flags[6], 255);
+assert.equal(flags[19], 255);
+assert.equal(beachPath(6750), null);
+assert.ok(Math.abs(beachPath(6480).x - 4023) < 0.3);
+const paint = nordbyPaint();
+const strokes = markings();
+assert.ok(strokes.every((s) => s.every(Number.isFinite) && s[4] > 0 && s[5] > 0));
+assert.ok(strokes.filter(([x]) => x < 0).length >= 60, 'SuperBrugsen bay dividers');
+const floats = paint.image.data;
+for (let i = 0; i < floats[0]; i++) assert.ok(floats[i * 4] + 2 * floats[i * 4 + 1] <= floats.length / 4);
+paint.dispose();
+
+// The same isolated deer should react well before it is underfoot.
+// Repeat with a slow frame to exercise the internal gait substeps.
+for (const [mode, range] of [['walk', 22], ['drive', 41]]) {
+  for (const fps of [10, 60]) {
+    const local = createPopulation(() => 6);
+    const start = { x: -1100, y: 7, z: -2080 };
+    const seen = local.update(start, 0);
+    const animal = seen.find((a) => a.kind === 'deer' && seen.filter((b) => b.group === a.group).length === 1);
+    const x = animal.x;
+    const eye = { x: x - range, z: animal.z, y: 7 };
+    for (let i = 0; i < fps * 2; i++) local.update(eye, 1 / fps, mode);
+    assert.ok(animal.alert && animal.x > x + 1 && animal.gait > 1, mode + ' flight at ' + fps + ' fps');
+  }
+}
 const visitor = { x: -1300, y: 7, z: -2080 };
 const sizes = { deer: new Set(), rabbit: new Set(), pheasant: new Set() };
 for (const x of [-1500, -1300, -1100]) {
@@ -340,6 +405,17 @@ assert.ok(bodies.every((m) => !m.visible));
 animals.update({ eye, dt: 0.05, time: 2 });
 assert.equal(bodies.length, count);
 assert.ok(bodies.every((m) => m.visible));
+animals.update({ eye: { x: 4023, y: 3.6, z: 6483 }, mode: 'walk', dt: 1 / 30, time: 3 });
+world.updateMatrixWorld();
+for (const name of ['cow', 'restingCow']) {
+  const mesh = bodies.find((body) => body.name === name && body.visible);
+  assert.ok(mesh);
+  const point = new Vector3();
+  for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+    mesh.getVertexPosition(i, point);
+    assert.ok(mesh.boundingSphere.containsPoint(point), name + ' skin lies within the culling sphere');
+  }
+}
 animals.dispose();
 assert.equal(world.children.length, 0);
 console.log('✔ Shopfronts, carved figures, resort pool, cannons, marina footing and animated wildlife');

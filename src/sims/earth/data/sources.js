@@ -59,8 +59,8 @@ export async function createSources(areaId) {
   const photoFiles = ortho?.files ?? ortho?.archives ?? ['ortho.pmtiles'];
   const hero = {
     height: { archives: (heights?.files ?? ['height.pmtiles']).map((f) => base + f), encoding: 'lp', box: area.tiles13 },
-    photo: { archives: photoFiles.map((f) => `${base}${typeof f === 'string' ? f : f.file ?? f.name}`) },
-    cover: { archives: [`${base}class.pmtiles`], box: area.tiles13 },
+    photo: { areaId, archives: photoFiles.map((f) => `${base}${typeof f === 'string' ? f : f.file ?? f.name}`) },
+    cover: { areaId, archives: [`${base}class.pmtiles`], box: area.tiles13 },
   };
   const hasPhoto = await exists(hero.photo.archives[0]);
   const world = global ? { archives: [absolute(`${DATA_URL}global/height.pmtiles`)], encoding: 'terrarium' } : null;
@@ -86,7 +86,7 @@ export async function createSources(areaId) {
     },
     photo(z, x, y) {
       if (survey && z >= 17 && z <= 19 && survey.ground.has(`${x >> (z - 17)}_${y >> (z - 17)}`)) {
-        return { url: `${survey.base}ground/{z}_{x}_{y}.webp`, fallback: hero.photo };
+        return { areaId, url: `${survey.base}ground/{z}_{x}_{y}.webp`, fallback: hero.photo };
       }
       if (hasPhoto && inArea(area, z, x, y)) return hero.photo;
       return z <= 14 ? SENTINEL : null;

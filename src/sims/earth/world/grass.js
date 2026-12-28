@@ -52,14 +52,14 @@ export async function create(ctx) {
   ctx.scene.add(group);
   const RINGS = [
     { name: 'blades', cell: 2, per: 340, rows: 4, most: 260, range: [4, 9] },
-    { name: 'near', cell: 4, per: 28, rows: 3, most: 320, range: [-1, 0, 17, 24], least: 0, wide: 1, salt: 21 },
-    { name: 'middle', cell: 8, per: 9, rows: 1, most: 640, range: [15, 24, 58, 80], least: 0.1, wide: 1.7, salt: 43 },
-    { name: 'far', cell: 16, per: 1.7, rows: 1, most: 900, range: [58, 80, 190, 230], least: smallest, wide: 2.6, salt: 67 },
+    { name: 'near', cell: 4, per: 25, rows: 2, most: 320, range: [-1, 0, 17, 24], least: 0, wide: 1, salt: 21 },
+    { name: 'middle', cell: 8, per: 7, rows: 1, most: 640, range: [15, 24, 58, 80], least: 0.1, wide: 1.38, salt: 43 },
+    { name: 'far', cell: 16, per: 1.7, rows: 1, most: 900, range: [58, 80, 190, 230], least: smallest, wide: 1.95, salt: 67 },
   ];
   const rings = RINGS.map((ring) => {
     const count = Math.round(ring.per * ring.cell * ring.cell);
     const blades = ring.name === 'blades';
-    const geometry = blades ? bladeGeometry(count, ring.rows) : cardGeometry(count, ring.rows);
+    const geometry = blades ? bladeGeometry(count, ring.rows) : cardGeometry(count, ring.rows, ring.name !== 'far');
     const cells = new THREE.InstancedBufferAttribute(new Float32Array(ring.most * 4), 4);
     cells.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('iCell', cells);

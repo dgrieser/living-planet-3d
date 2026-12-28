@@ -3,9 +3,8 @@
  * of wind, streams and ditches with a running surface, in a hard winter under thin ice.
  */
 import * as THREE from 'three/webgpu';
-import { Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, float, fract, int, length, luminance, mat4, max, min, mix, normalize, positionLocal, saturate, smoothstep, step, uniformArray, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, attribute, cameraPosition, cameraViewMatrix, clamp, dFdx, dFdy, float, fract, int, length, luminance, mat4, max, min, mix, normalize, positionLocal, saturate, smoothstep, sqrt, step, uniformArray, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { loadBundle } from '../../core/bundle.js';
-import { CASCADES } from './waves.js';
 
 /**
  * By kind (order of the bake): wind = how freely it blows over the water, ice = how readily it freezes, body = albedo of deep
@@ -56,7 +55,26 @@ export async function createInland(ctx, { waves, foam, optics }) {
     positions.set([px[i], py[i], pz[i]], i * 3);
     packed.set([wKind[i], wFlow[i * 2], wFlow[i * 2 + 1], Math.min(127, wDepth[i])], i * 4);
   }
-  const attributes = { position: new THREE.BufferAttribute(positions, 3), water: new THREE.BufferAttribute(packed, 4, true) };
+  // Each reach in water.py has three vertices across and four triangles
+  // per interval. Mark only its outer ends, before cutting into cells.
+  // Opposite signs also give a short, single-interval reach a full middle.
+  const ends = new Float32Array(count);
+  for (let t = 0; t < index.length;) {
+    const v = index[t];
+    if (wKind[v] !== 3 && wKind[v] !== 4) {
+      t += 3;
+      continue;
+    }
+    ends.fill(-1, v, v + 3);
+    while (t + 12 < index.length && index[t + 12] === index[t] + 3) t += 12;
+    const last = index[t] + 3;
+    ends.fill(1, last, last + 3);
+    t += 12;
+  }
+  const attributes = {
+    position: new THREE.BufferAttribute(positions, 3), water: new THREE.BufferAttribute(packed, 4, true),
+    reachEnd: new THREE.BufferAttribute(ends, 1),
+  };
   const cells = split(positions, index, wKind);
 
   // The mesh is cut into cells. Usually the next step stays in the same
@@ -119,30 +137,32 @@ export async function createInland(ctx, { waves, foam, optics }) {
     const up = vec3(0, 1, 0);
     const ax = length(dFdx(xz)).toVar();
     const ay = length(dFdy(xz)).toVar();
-    const footprint = max(min(ax, ay), max(ax, ay).div(quality.anisotropy)).toVar();
+    const footprint = sqrt(max(min(ax, ay), max(ax, ay).div(quality.anisotropy)).mul(max(ax, ay))).toVar();
+    const wavesAt = waves.coordinates(xz).toVar();
 
     // --- surface: puffs of wind run over it, between them it is a mirror
     const puffs = kit.noiseAt(p.sub(env.windOffset.mul(0.5)), 256).toVar();
     const breath = smoothstep(0.3, 0.75, puffs.r.mul(0.65).add(puffs.b.mul(0.35))).mul(0.9).add(0.1).mul(trait.x).toVar();
-    const slope = waves.slope(2, xz).xy.mul(breath.mul(0.4)).add(waves.slope(3, xz).xy.mul(breath.mul(0.75))).toVar();
-    const near = float(1).sub(smoothstep(0.012, 0.09, footprint)).toVar();
+    const near = float(1).sub(smoothstep(0.01, 0.065, footprint)).toVar();
+    const slope = vec2(0).toVar();
+    const variance = waves.microVariance.mul(0.4).mul(breath.mul(breath)).mul(near.mul(near).mul(0.7).oneMinus()).add(0.00003).toVar();
+    for (const i of [2, 3]) {
+      const w = breath.mul(i === 2 ? 0.4 : 0.75);
+      const visible = waves.visibility(i, footprint).toVar();
+      slope.addAssign(waves.slope(i, wavesAt).xy.mul(w).mul(visible));
+      variance.addAssign(waves.slopeVariance.element(i).mul(w).mul(w).mul(visible.mul(visible).oneMinus()));
+    }
     const speed = length(info.yz).toVar();
     // the running water carries its ripples along: two copies take turns, so that they never stretch
     const turn = fract(env.time.mul(0.4)).toVar();
     const other = fract(turn.add(0.5)).toVar();
     const flow = info.yz.mul(2.5).toVar();
-    const q = xz.mul(1.6).toVar();
+    const q = wavesAt.mul(1.6).toVar();
     const running = waves.detail(q.sub(flow.mul(turn))).mul(turn.sub(0.5).abs().mul(2).oneMinus())
       .add(waves.detail(q.add(vec2(3.7, 1.9)).sub(flow.mul(other))).mul(other.sub(0.5).abs().mul(2).oneMinus()));
     const lively = clamp(speed.mul(2.6), 0.12, 1.5).mul(smoothstep(0.02, 0.1, speed));
     slope.addAssign(running.mul(max(lively, breath.mul(0.9))).mul(near));
     slope.addAssign(kit.ripples(p).mul(saturate(env.rain.mul(0.4))).mul(saturate(float(1).sub(distance.div(30)))).mul(0.3));
-    const variance = waves.microVariance.mul(0.4).mul(breath.mul(breath)).mul(near.mul(0.7).oneMinus()).add(0.00003).toVar();
-    [2, 3].forEach((i) => {
-      const { lo, hi } = CASCADES[i];
-      const w = breath.mul(i === 2 ? 0.4 : 0.75);
-      variance.addAssign(waves.slopeVariance.element(i).mul(w).mul(w).mul(smoothstep(lo * 0.2, hi * 0.5, footprint)));
-    });
 
     // --- ice: from the banks inwards, dusted with snow, open where the water is deep
     const ice = float(0).toVar();
@@ -165,13 +185,25 @@ export async function createInland(ctx, { waves, foam, optics }) {
       light, position: place, eye, distance, up, normal, variance, depth: max(info.w, 0.04), extinction: extinctions.element(kind), body, foam: dusted,
       foamLight: mix(float(0.8), float(1.05), crack), bottomColor: vec3(0.07, 0.055, 0.035), measured: true, bed,
     });
-    return mat4(vec4(out.foam, mix(out.roughness, 0.42, ice)), vec4(normal, dusted), vec4(out.emission, 0), vec4(0));
+    // Blend natural banks into the wet bed. Use both the depth taper
+    // baked across a stream and the actual contact with the terrain.
+    const end = varying(attribute('reachEnd', 'float'), 'vReachEnd').abs().oneMinus();
+    const narrow = step(2.5, info.x).mul(step(info.x, 4.5));
+    const rim = min(info.w, end.mul(0.35));
+    const noise = kit.noiseAt(p, 4).r.sub(0.5).mul(0.035);
+    const bank = smoothstep(0, 0.088, rim.add(noise)).mul(smoothstep(0, 0.035, rim));
+    const contact = smoothstep(-0.02, 0.08, out.water.add(noise).add(narrow.mul(0.06)));
+    const soft = mix(contact, bank.mul(contact), narrow);
+    const opacity = mix(soft, float(1), max(step(5.5, info.x), step(1.5, info.x).mul(step(info.x, 2.5))));
+    return mat4(vec4(out.foam, mix(out.roughness, 0.42, ice)), vec4(normal, dusted), vec4(out.emission, opacity), vec4(0));
   })().toVar();
   material.colorNode = shade.element(0).xyz;
   material.roughnessNode = shade.element(0).w;
   material.normalNode = normalize(cameraViewMatrix.mul(vec4(shade.element(1).xyz, 0)).xyz);
   material.specularIntensityNode = shade.element(1).w.oneMinus();
   material.emissiveNode = shade.element(2).xyz;
+  material.opacityNode = shade.element(2).w;
+  material.alphaTest = 0.005;
 
   const group = new THREE.Group();
   group.name = 'inland water';

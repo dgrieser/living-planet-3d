@@ -24,7 +24,7 @@ const setts = { kind: KIND.paving, laying: LAYING.oblong, color: [0.235, 0.22, 0
 // A single small atlas for the lettering, independent of the house-name atlas.
 export function shopSigns() {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
+  canvas.width = 1536;
   canvas.height = 1024;
   const c = canvas.getContext('2d');
   c.textAlign = 'center';
@@ -50,12 +50,17 @@ export function shopSigns() {
   text('Brugsen', 768, 85, '78px serif');
   text('Fanø Brugsforening', 256, 169, '51px serif');
   text('siden 1869', 256, 221, '48px serif');
-  text('NY FORM', 754, 196, '96px sans-serif', 370);
-  c.fillStyle = '#f4792a';
-  c.fill(new Path2D('M952 167 L986 185 L949 192 Z'));
-  c.fill(new Path2D('M949 200 L982 198 L946 218 Z'));
+  c.save();
+  c.translate(737, 193);
+  c.transform(1, 0, -0.17, 1, 0, 0);
+  text('NY FOR', 0, 7, '102px sans-serif', 312);
+  c.fillStyle = '#ed633e';
+  c.fill(new Path2D('M158 36 V-30 L195 -9 L232 -30 V-6 L195 17 L180 9 V36 Z'));
+  c.fillStyle = 'white';
+  c.fill(new Path2D('M207 36 L232 13 V36 Z'));
+  c.restore();
   text('EMBALLAGE', 256, 325, '65px sans-serif');
-  text('Åbning', 768, 325, '78px monospace', 424, '#ff6a17');
+  text('Åbning  7–19', 768, 325, '78px monospace', 424, '#ff6a17');
   text('SPAR', 256, 453, '88px sans-serif');
   text('LET·KØB', 768, 453, '78px sans-serif');
   // Interior seen through glazing. Keep the contrast low behind reflected sky.
@@ -81,21 +86,51 @@ export function shopSigns() {
     c.fillStyle = '#1c2625';
     for (const x of [98, 450, 799]) c.fillRect(x, y + 23, 254, 4);
   }
+  // Separate column for the terrace, window posters, tickets and rack cards.
+  c.save();
+  c.translate(1024, 0);
+  text('LIGHTHOUSE', 239, 51, '88px sans-serif');
+  text('B U R G E R S', 239, 102, '36px sans-serif', 360, '#ffc780');
+  c.fillStyle = '#e93c22';
+  c.fill(new Path2D('M463 107 L473 41 H492 L503 107 Z M466 35 L482 19 L499 35 Z'));
+  c.fillStyle = '#fffce9';
+  c.fillRect(469, 59, 27, 11);
+  text('EN AF', 256, 169, '89px sans-serif');
+  text('DE LOKALE', 256, 227, '61px sans-serif');
+  text('PANT', 256, 320, '60px sans-serif', 250);
+  c.strokeStyle = '#fff'; c.lineWidth = 6;
+  c.stroke(new Path2D('M100 277 C25 257 30 380 100 362 M412 277 C487 257 482 380 412 362 M88 264 L104 279 L83 287 M424 349 L408 364 L429 372'));
+  for (const [j, title] of ['UGENS TILBUD', 'FRUGT & GRØNT', 'VELKOMMEN', '–30%', 'BURGER MENU'].entries()) {
+    const y = 384 + j * 128;
+    c.fillStyle = ['#b52e23', '#1d7854', '#eee9d9', '#fffafa', '#192d38'][j];
+    c.fillRect(3, y + 2, 506, 124);
+    text(title, 256, y + 34, '49px sans-serif', 465, j === 2 || j === 3 ? '#9a2519' : '#fff8ec');
+    if (j === 3) text('NY FORM', 256, y + 93, '40px sans-serif', 345, '#202739');
+    else if (j === 4) {
+      for (let k = 0; k < 4; k++) text(['CLASSIC', 'CHEESE', 'CHICKEN', 'VEGGIE'][k], 142 + k % 2 * 220, y + 74 + Math.floor(k / 2) * 31, '25px sans-serif', 200);
+    } else {
+      for (let k = 0; k < 9; k++) {
+        c.fillStyle = ['#f9ca63', '#c3452f', '#9dbe6f', '#fdfbf1'][(k * 7 + j) % 4];
+        c.beginPath(); c.ellipse(70 + k * 46, y + 88, 23, 24 + 6 * Math.cos(k), 0.3, 0, 2 * Math.PI); c.fill();
+      }
+    }
+  }
+  c.restore();
   restaurantSigns(c);
   return canvas;
 }
 
 function sign(m, slot, x, y, z, width, height) {
-  const u = (slot % 2) / 2, v = Math.floor(slot / 2) / 8;
+  const u = (slot < 8 ? slot % 2 : 2) / 3, v = (slot < 8 ? Math.floor(slot / 2) : slot - 8) / 8;
   const a = x - width / 2, b = x + width / 2;
   m.quad([a, y, z], [b, y, z], [b, y + height, z], [a, y + height, z],
-    { kind: KIND.rail, color: [0.48, 0, 0] }, { uv: [[u, v + 1 / 8], [u + 0.5, v + 1 / 8], [u + 0.5, v], [u, v]] });
+    { kind: KIND.rail, color: [0.48, 0, 0] }, { uv: [[u, v + 1 / 8], [u + 1 / 3, v + 1 / 8], [u + 1 / 3, v], [u, v]] });
 }
 
 function panes(m, a, b, z, height, count, frame, sill = 0.12) {
   const end = Math.min(0.996, (b - a) / 12);
   m.quad([a, sill, z], [b, sill, z], [b, height, z], [a, height, z],
-    { kind: KIND.sheet, color: [0, 0, 1] }, { uv: [[0.004, 0.746], [end, 0.746], [end, 0.505], [0.004, 0.505]] });
+    { kind: KIND.sheet, color: [0, 0, 1] }, { uv: [[0.004, 0.746], [end, 0.746], [end, 0.505], [0.004, 0.505]].map(([u, v]) => [u * 2 / 3, v]) });
   for (let i = 0; i <= count; i++) {
     const x = a + i * (b - a) / count;
     m.box([x - 0.034, sill, z], [x + 0.034, height, z + 0.062], frame);
@@ -141,6 +176,10 @@ function supermarket(m) {
     if (shade) {
       m.box([a, -0.23, z], [b, 3.37, z + 0.12], dark);
       panes(m, a + 0.09, b - 0.09, z + 0.16, 3.32, 7, zinc, 0.05);
+      if (i) {
+        m.box([x - 0.53, 4.93, front], [x + 0.53, 5.57, front + 0.048], trim);
+        for (let k = 0; k < 6; k++) m.box([x - 0.47, 4.99 + k * 0.091, front + 0.05], [x + 0.47, 5.05 + k * 0.091, front + 0.1], zinc);
+      }
       sign(m, i ? 2 : 1, x, 3.73, front + 0.04, i ? 4.1 : 5.2, 1.09);
       m.box([a, -0.25, 3.05], [a + 0.16, 3.38, 3.21], zinc);
       for (let k = 0; k < 3; k++) m.box([x - 2.6 + k * 2.6, 3.32, 1.3], [x - 2.05 + k * 2.6, 3.37, 1.46], trim, '');
@@ -149,7 +188,19 @@ function supermarket(m) {
   m.box([8.58, -0.24, 3.05], [8.75, 3.38, 3.21], zinc);
   m.box([-8.85, -0.22, 0.3], [8.88, 0.105, 5.8], setts);
   panes(m, -5.3, -1.46, 0.32, 2.63, 2, iron, 0.06);
-  for (let i = -3; i <= 3; i++) m.tube([[i * 3, -0.25, 5.68], [i * 3, 0.92, 5.68]], 0.084, iron, 8);
+  for (let i = -3; i <= 3; i++) m.at([i * 2.85, 0, 5.68], 0, () =>
+    m.turned([[0.128, -0.25], [0.105, 0.24], [0.065, 0.94], [0, 0.958]], iron, { sides: 10 }));
+  m.box([-5.41, 2.61, 0.3], [-1.34, 2.92, 0.5], iron, '');
+  sign(m, 13, -3.4, 2.63, 0.512, 1.18, 0.27);
+  for (const x of [-4.26, -2.43]) sign(m, 11, x, 1.32, 0.41, 0.68, 0.29);
+  for (const x of [-7.88, -7.21, -6.54]) trolleys(m, x, 1.33, 5);
+  for (const x of [0.34, 4.87, 6.56]) {
+    m.tube([[x, 0.8, 2.4], [x, 1.45, 2.4]], 0.022, zinc);
+    sign(m, 12, x, 1.2, 2.43, 0.67, 0.24);
+  }
+  easel(m, -1.35, 4.37, 13, -0.24);
+  easel(m, 7.59, 3.8, 11);
+  bicycle(m, 8.13, 1.5, 1.31, dark);
   crates(m, -1.27, 2.12, 4);
   crates(m, 1.98, 2.12, 7);
   for (let i = 0; i < 5; i++) {
@@ -175,9 +226,29 @@ function spar(m) {
   sign(m, 4, 0, 2.5, 0.91, 3.6, 0.46);
   panes(m, -1.82, 1.82, 0.32, 2.48, 3, iron, 0.01);
   m.box([-8.32, 0.22, 0.31], [-5.07, 2.69, 0.33], red);
-  sign(m, 6, -6.68, 0.97, 0.35, 3.2, 1.14);
+  sign(m, 9, -6.68, 0.51, 0.38, 3.08, 1.94);
+  m.box([-1.93, 0.04, 0.37], [-0.27, 2.48, 0.57], dark);
+  sign(m, 10, -1.1, 0.65, 0.59, 1.52, 1.52);
+  for (const x of [2.67, 3.67, 4.67, 5.67]) {
+    m.box([x - 0.48, 1.21, 0.22], [x + 0.48, 2.44, 0.27], trim);
+    for (let j = 0; j < 3; j++) sign(m, 11 + (Math.floor(x) + j) % 3, x, 1.24 + j * 0.39, 0.29, 0.87, 0.39);
+  }
+  sign(m, 11, 7.94, 1.36, 0.86, 0.98, 0.55);
+  trolleys(m, 7.88, 0.96, 2);
+  bicycle(m, 5.87, 2.29, -0.24, zinc);
+  easel(m, 12.98, 2.32, 11, -0.3);
+  m.at([13.57, 0, 1.24], 0, () => {
+    m.turned([[0.24, -0.11], [0.27, 0.84], [0.24, 0.89], [0, 0.89]], red);
+    m.turned([[0.18, 0.892], [0, 0.892]], iron);
+  });
+  m.at([14.58, 3.05, 0.07], Math.PI / 2, () => {
+    m.box([-1.3, -0.09, -0.14], [1.32, 0.69, 0.021], dark, '');
+    sign(m, 0, 0, 0, 0.04, 2.39, 0.56);
+  });
   m.box([14.48, -0.22, 0.2], [15.73, 2.33, 1.02], { color: [0.016, 0.073, 0.36] });
   for (let i = 0; i < 6; i++) m.box([14.51, 0.12 + i * 0.36, 1.02], [15.69, 0.14 + i * 0.36, 1.04], dark);
+  m.box([14.5, 1.91, 1.03], [15.7, 2.31, 1.08], { color: [0.92, 0.54, 0.02] });
+  m.box([14.87, 1.14, 1.04], [15.36, 1.63, 1.09], iron);
   for (const [a, b] of [[-14, -2.52], [5.24, 8.19], [12.42, 15.58]]) {
     m.tube([[a, -0.22, 1.78], [a, 0.91, 1.78], [b, 0.91, 1.78], [b, -0.22, 1.78]], 0.034, zinc);
     m.tube([[a, 0.29, 1.78], [b, 0.29, 1.78]], 0.024, zinc);
@@ -190,42 +261,112 @@ function nyform(m) {
   const thatch = { scan: 'thatch_grey', color: [0.126, 0.097, 0.069] };
   m.box([-9.27, -0.26, 0.03], [9.28, 2.83, 0.19], iron);
   panes(m, -9.1, 9.11, 0.25, 2.55, 16, dark);
-  for (const x of [-9.1, -6.02, -2.94, 0.15, 3.2, 6.17, 9.09]) {
-    const w = x === 0.15 ? 0.38 : 0.16;
-    m.box([x - w, -0.24, 2.09], [x + w, 2.79, 2.49], brick);
-    m.box([x - w - 0.016, -0.19, 2.07], [x + w + 0.016, 0.23, 2.51], iron);
+  for (let i = 0; i < 6; i++) {
+    const x = -9.1 + i * 1.54;
+    m.box([x - 0.079, -0.16, 2.19], [x + 0.079, 2.76, 2.36], trim);
   }
+  for (const x of [0.1, 9.1]) m.box([x - 0.2, -0.15, 2.11], [x + 0.2, 2.76, 2.52], brick);
+  for (const x of [3.16, 6.24]) m.at([x, 0, 2.34], 0, () => {
+    m.turned([[0.148, 0], [0.148, 2.66]], brick, { sides: 16 });
+    m.turned([[0.214, 0.1], [0.214, 0.21], [0.163, 0.234]], setts);
+  });
+  for (const x of [1.73, 4.7, 7.72]) {
+    m.log([x, 2.533, 1.67], [x, 2.58, 1.67], 0.081, { kind: KIND.lamp, color: [0.97, 0.74, 0.41] });
+    m.lamp([x, 2.46, 1.67], 0.063, [1, 0.72, 0.49]);
+  }
+  panes(m, 3.64, 5.76, 0.363, 2.53, 2, iron);
+  for (const x of [4.57, 4.83]) m.log([x, 0.94, 0.47], [x, 1.55, 0.47], 0.022, zinc);
   m.box([-9.32, 2.56, 0], [9.36, 2.79, 2.58], trim, '');
-  m.box([-9.3, -0.18, 0], [9.36, 0.116, 3.71], setts);
+  m.box([-9.3, -0.18, 0], [9.36, 0.116, 2.95], setts);
+  m.slab([[-9.3, -0.032, 4.56], [9.36, -0.032, 4.56], [9.36, 0.116, 2.95], [-9.3, 0.116, 2.95]], setts, 0.12);
   for (const [a, b, h] of [[-9.43, 0.15, 4.77], [0.15, 9.53, 4.27]]) {
     m.slab([[a, 2.98, 2.86], [b, 2.98, 2.86], [b, h, 0.06], [a, h, 0.06]], thatch, 0.26);
     m.slab([[a, h, 0.06], [b, h, 0.06], [b, 2.99, -2.64], [a, 2.99, -2.64]], thatch, 0.26);
     for (const x of [a, b]) m.face([[x, 2.7, 2.86], [x, 2.7, -2.64], [x, h - 0.17, 0.06]], brick, { flip: x === a });
   }
   const blue = { color: [0.021, 0.04, 0.074] };
-  m.box([3.19, 2.98, 1.03], [6.22, 3.68, 2.79], blue, '');
-  sign(m, 3, 4.7, 2.99, 2.81, 3, 0.68);
+  // Swept eyebrow over the recessed logo. Return each band into the thatch.
+  const arch = Array.from({ length: 17 }, (_, i) => {
+    const t = i * Math.PI / 16;
+    return [4.7 + 1.39 * Math.cos(t), 3.162 + 0.85 * Math.sin(t), 2.65];
+  });
+  m.face(arch, blue);
+  const back = ([x, y]) => [x, y + 0.052, 2.86 - (y - 2.94) / 0.46];
+  for (let i = 1; i < arch.length; i++) {
+    const a = arch[i - 1], b = arch[i];
+    m.quad(a, back(a), back(b), b, thatch);
+  }
+  m.tube(arch, 0.098, thatch, 9);
+  m.beam(arch[0], arch.at(-1), 0.15, 0.076, zinc);
+  sign(m, 3, 4.7, 3.262, 2.663, 2.14, 0.49);
+  for (const [a, b, y] of [[-9.4, 0.15, 4.77], [0.16, 9.47, 4.27]]) {
+    m.log([a, y, 0.06], [b, y, 0.06], 0.138, { scan: 'thatch_grey', color: [0.122, 0.12, 0.053] });
+  }
   // Rails of outdoor jackets. Flared hems, sleeves and a raised collar.
   const cloth = [blue, iron, { color: [0.14, 0.21, 0.24] }, { color: [0.32, 0.035, 0.016] }, { color: [0.12, 0.14, 0.089] }];
-  for (const [i, x] of [-7.65, -4.25, -1.48, 1.58, 4.5, 7.53].entries()) {
-    const z = i % 2 ? 1.38 : 2.68;
+  for (const [i, x] of [-8.26, -6.73, -5.23, -3.69, -2.05, -0.69, 1.66, 7.52].entries()) {
+    const z = i < 6 ? 1.18 + i % 2 * 0.56 : 2.18;
+    sign(m, 14, x, 1.81, z + 0.065, 0.29, 0.28);
+    for (const dx of [-0.71, 0.71]) for (const dz of [-0.24, 0.24]) m.oval([x + dx, 0.17, z + dz], [0.057, 0.058, 0.034], iron, 6);
     m.tube([[x - 0.79, 0.12, z], [x - 0.79, 1.81, z], [x + 0.79, 1.81, z], [x + 0.79, 0.12, z]], 0.023, zinc);
     for (const a of [x - 0.79, x + 0.79]) m.beam([a, 0.14, z - 0.28], [a, 0.14, z + 0.28], 0.048, 0.054, iron);
     for (let j = 0; j < 11; j++) {
       const px = x - 0.65 + j * 0.13, paint = cloth[(i + Math.floor(j / 5)) % cloth.length];
       const y = 0.66 + Math.sin(j * 7 + i) * 0.064;
-      m.box([px - 0.05, y, z - 0.21], [px + 0.05, 1.64, z + 0.21], paint, '');
-      m.beam([px, 1.62, z + 0.19], [px + 0.04, y + 0.16, z + 0.34], 0.105, 0.128, paint);
+      if (i === 6 || i === 1) {
+        const denim = j < 5 ? { color: [0.39, 0.144, 0.07] } : blue;
+        m.box([px - 0.054, 1.39, z - 0.21], [px + 0.054, 1.68, z + 0.21], denim, '');
+        for (const d of [-1, 1]) m.beam([px, 1.41, z + d * 0.1], [px + Math.sin(j) * 0.035, y - 0.11, z + d * 0.131], 0.103, 0.163, denim);
+      } else {
+        const coat = j % 4 === 3 ? { color: i % 2 ? [0.52, 0.18, 0.21] : [0.31, 0.443, 0.44] } : paint;
+        m.oval([px, 1.18, z], [0.081, 0.51, 0.261], coat, 6);
+        m.box([px - 0.06, y, z - 0.22], [px + 0.06, 1.38, z + 0.22], coat, '');
+        m.tube([[px, 1.51, z - 0.12], [px, 1.63, z], [px, 1.51, z + 0.19], [px + 0.02, y + 0.13, z + 0.335]], 0.077, coat);
+      }
       m.tube([[px, 1.64, z], [px, 1.81, z]], 0.012, zinc, 4);
     }
   }
   m.box([-0.38, 0.13, 3.02], [0.53, 1.44, 3.16], blue, '');
   sign(m, 3, 0.08, 0.83, 3.18, 0.88, 0.32);
+  for (const x of [1.14, 2.36]) m.at([x, 0, 3.44], 0, () => {
+    for (const d of [-1, 1]) {
+      for (let j = -4; j <= 4; j++) m.tube([[j * 0.108, 0.47, d * 0.3], [j * 0.108, 1.13, d * 0.3]], 0.009, zinc, 4);
+      for (const t of [-1, 1]) m.log([d * 0.44, 0.04, t * 0.3], [d * 0.44, 1.13, t * 0.3], 0.017, zinc, 6);
+    }
+    for (let j = 0; j < 7; j++) {
+      const h = 0.47 + j * 0.11;
+      m.tube([[-0.44, h, -0.3], [0.44, h, -0.3], [0.44, h, 0.3], [-0.44, h, 0.3], [-0.44, h, -0.3]], 0.009, zinc, 4);
+    }
+    for (let i = 0; i < 18; i++) {
+      const color = [[0.56, 0.68, 0.019], [0.015, 0.32, 0.62], [0.67, 0.21, 0.019], [0.71, 0.67, 0.61]][(i + Math.floor(i / 6)) % 4];
+      m.oval([i % 3 * 0.27 - 0.27, 0.59 + Math.floor(i / 6) * 0.26 + 0.03 * Math.sin(i), (i % 2 - 0.5) * 0.27], [0.14, 0.14, 0.14], { color });
+    }
+  });
+  // Projecting eastern return and bench beside the cycle stands.
+  m.box([9.27, -0.34, -1.89], [18.48, 2.72, 4.06], brick);
+  m.box([9.24, -0.37, -1.9], [18.5, 0.35, 4.08], iron);
+  m.face([[9.27, 2.72, -1.89], [9.27, 2.72, 4.06], [9.27, 4.67, 1.08]], trim);
+  for (const end of [4.42, -2.23]) {
+    const roof = [[9.08, 2.83, end], [18.64, 2.83, end], [18.64, 4.89, 1.08], [9.08, 4.89, 1.08]];
+    m.slab(end > 0 ? roof : roof.reverse(), thatch, 0.22);
+  }
+  m.at([9.25, 0, 2.93], -Math.PI / 2, () => {
+    panes(m, -0.75, 0.75, 0, 2.4, 4, trim, 0.67);
+    for (const y of [0.57, 0.68, 0.79, 0.9]) m.beam([-1, y, 0.18], [1, y, 0.18], 0.048, 0.097, trim);
+    for (const z of [0.24, 0.36, 0.48, 0.6]) m.beam([-1, 0.47, z], [1, 0.47, z], 0.108, 0.041, trim);
+    for (const x of [-0.91, 0.91]) for (const z of [0.18, 0.6]) m.log([x, -0.15, z], [x, z < 0.2 ? 0.95 : 0.62, z], 0.036, trim, 6);
+  });
+  for (const x of [10.81, 15.41, 17.31]) panes(m, x - 0.85, x + 0.85, 4.08, 2.37, 4, trim, 0.66);
+  m.box([12.58, 0, 4.068], [13.71, 2.42, 4.1], dark);
+  bicycle(m, 7.47, 3.66, -0.74, { color: [0.013, 0.21, 0.29] });
+  bicycle(m, 6.66, 3.82, -0.87, iron);
+  easel(m, 8.67, 4.56, 14, -0.49);
 }
 
 // Rindby Supermarked, Kirkevejen 32. The entrance stands proud
 // of the bakery bay. Front elevation after Discover Denmark's photo.
 function letkob(m) {
+  lighthouse(m);
   const cream = { scan: 'plaster_rough', color: [0.61, 0.52, 0.405] };
   const navy = { color: [0.042, 0.048, 0.17] };
   const a = -15.86, b = -6.94, ridge = (a + b) / 2;
@@ -256,4 +397,84 @@ function letkob(m) {
   }
   crates(m, 0.69, 1.75, 4);
   crates(m, -9.75, 4.85, 2);
+}
+
+// Outside displays. Narrow bent frames on feet, with a second poster
+// on the reverse so that they read from both directions on the street.
+function easel(m, x, z, slot, yaw = 0) {
+  m.at([x, 0, z], yaw, () => {
+    m.box([-0.37, 0.02, -0.24], [0.37, 0.14, 0.24], dark);
+    for (const turn of [0, Math.PI]) m.at([0, 0, 0], turn, () => {
+      m.box([-0.31, 0.14, 0], [0.31, 1.24, 0.054], zinc);
+      for (let k = 0; k < 3; k++) sign(m, [slot, 11, 12][k], 0, 0.21 + (2 - k) * 0.33, 0.06, 0.57, 0.33);
+    });
+  });
+}
+
+function bicycle(m, x, z, turn, paint) {
+  m.at([x, 0, z], turn, () => {
+    for (const dx of [-0.56, 0.56]) {
+      const rim = Array.from({ length: 19 }, (_, j) => [dx + 0.327 * Math.cos(j * Math.PI / 9), 0.36 + 0.327 * Math.sin(j * Math.PI / 9), 0]);
+      m.tube(rim, 0.029, iron);
+      for (let j = 0; j < 9; j++) m.tube([rim[j], rim[j + 9]], 0.004, zinc, 3);
+    }
+    m.tube([[-0.56, 0.36, 0], [-0.18, 0.83, 0], [0, 0.33, 0], [-0.56, 0.36, 0]], 0.022, paint);
+    m.tube([[0, 0.33, 0], [0.4, 0.84, 0], [-0.18, 0.71, 0]], 0.028, paint);
+    m.tube([[0.56, 0.36, 0], [0.34, 1.05, 0]], 0.027, iron);
+    m.tube([[0.28, 1.08, -0.28], [0.34, 1.05, 0], [0.28, 1.08, 0.28]], 0.023, zinc);
+    m.oval([-0.18, 0.87, 0], [0.14, 0.05, 0.09], iron);
+  });
+}
+
+function trolleys(m, x, z, n) {
+  for (let j = 0; j < n; j++) m.at([x, 0, z + j * 0.27], 0, () => {
+    for (const d of [-1, 1]) {
+      m.oval([d * 0.25, 0.14, 0.35], [0.033, 0.082, 0.082], iron);
+      m.tube([[d * 0.25, 0.21, 0.35], [d * 0.25, 0.2, -0.37], [d * 0.25, 0.5, 0.27], [d * 0.27, 1.09, 0.46]], 0.023, zinc);
+    }
+    for (const y of [0.49, 0.58, 0.67, 0.76, 0.85, 0.94]) {
+      m.tube([[-0.25, y, 0.34], [-0.19, y, -0.41], [0.19, y, -0.41], [0.25, y, 0.34], [-0.25, y, 0.34]], 0.011, zinc, 4);
+    }
+    m.tube([[-0.28, 1.09, 0.46], [0.28, 1.09, 0.46]], 0.028, red);
+  });
+}
+
+function lighthouse(m) {
+  // The kiosk faces across the car park. The terrace runs up to the
+  // brown service building at the back of the supermarket.
+  const teal = { scan: 'wood_planks', color: [0.18, 0.434, 0.483] };
+  m.at([-18.16, 0, -5.12], -Math.PI / 2, () => {
+    m.box([-3.44, -0.25, -2.71], [3.44, 3.2, 0.24], dark);
+    panes(m, -3.2, 0.64, 0.261, 2.43, 3, iron, 0.96);
+    panes(m, 1.96, 3.15, 0.261, 2.46, 1, iron);
+    m.box([-3.26, 0.89, 0.22], [0.73, 1.01, 0.62], teal, '');
+    m.box([-3.45, 2.49, 0.15], [3.45, 3.31, 0.39], iron, '');
+    sign(m, 8, 0, 2.51, 0.42, 4.12, 0.78);
+    for (let i = 0; i < 3; i++) sign(m, [8, 15, 15][i], 1.31, 1.91 - i * 0.39, 0.26, 1.07, 0.38);
+    m.box([-3.51, -0.3, 0], [3.55, 0.048, 6.9], setts);
+    for (const x of [-3.35, 3.35]) {
+      for (const z of [0.5, 3.52, 6.43]) m.box([x - 0.066, 0, z - 0.066], [x + 0.066, 2.94 - z * 0.065, z + 0.066], iron);
+      m.beam([x, 2.92, 0], [x, 2.47, 6.7], 0.144, 0.16, trim);
+      for (let j = 0; j < 5; j++) m.beam([x, 0.16 + j * 0.167, 1.35], [x, 0.16 + j * 0.167, 6.44], 0.096, 0.145, trim);
+    }
+    for (let j = -6; j <= 6; j++) m.beam([j * 0.56, 2.98, 0], [j * 0.56, 2.53, 6.74], 0.068, 0.116, zinc);
+    for (let i = 0; i < 6; i++) {
+      const z = i * 1.08 + 0.2;
+      m.beam([-3.39, 3.06 - z * 0.067, z], [3.39, 3.06 - z * 0.067, z], 1.07, 0.043, glass);
+    }
+    m.box([-3.49, 2.24, 6.63], [3.49, 2.89, 6.78], iron, '');
+    sign(m, 8, 0, 2.27, 6.798, 3.64, 0.59);
+    m.at([3.44, 2.39, 3.47], Math.PI / 2, () => {
+      m.box([-1.85, 0, -0.08], [1.85, 0.61, 0], iron, '');
+      sign(m, 8, 0, 0.024, 0.02, 3.5, 0.56);
+    });
+    for (const x of [-1.94, 1.94]) for (const z of [2.67, 5.1]) {
+      m.box([x - 0.47, 0.06, z - 0.41], [x + 0.47, 0.68, z + 0.41], teal);
+      for (const d of [-1, 1]) {
+        for (const h of [0.15, 0.32]) m.beam([x - 0.71, h, z + d * 0.77], [x + 0.71, h, z + d * 0.77], 0.39, 0.12, trim);
+        m.beam([x - 0.71, 0.432, z + d * 0.77], [x + 0.71, 0.432, z + d * 0.77], 0.43, 0.099, dark);
+      }
+    }
+    easel(m, 2.85, 7.07, 8, 0.4);
+  });
 }

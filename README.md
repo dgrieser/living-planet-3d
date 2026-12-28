@@ -33,7 +33,7 @@ npm run check:hz     # validate habitable-zone physics (Kopparapu flux limits, z
 npm run check:tides   # validate moon-tides physics (2GMR/r³, 1/r³ scaling, spring/neap, periods, tilt models)
 npm run check:mag     # validate magnetosphere physics (ram pressure, standoff, boundary fits, field-line deformation, Kp, aurora, air budget + climate + airless world)
 npm run check:galaxy  # validate galactic-zone model (Sun's orbit, zone edges, metallicity gradient, spiral geometry, point cloud statistics, "life on Earth" scalings, haze/dust/globular generators)
-npm run check:earth   # validate the Living Earth's pure-JS modules: geodesy against PROJ (≤ 1 mm), the local frames, Sun & Moon against JPL Horizons (≤ 1′, sunrise ±30 s), the clock, the tides against DMI, weather and seasons
+npm run check:earth   # validate Earth Explorer's pure-JS modules: geodesy against PROJ (≤ 1 mm), the local frames, Sun & Moon against JPL Horizons (≤ 1′, sunrise ±30 s), the clock, the tides against DMI, weather and seasons
 npm run check         # every check above in one go (what CI runs)
 ```
 
@@ -91,14 +91,14 @@ src/
                      scalings – pure JS), bake.js + volume.js (light and dust as a volume), starfield.js,
                      surroundings.js (neighbour galaxies), homesky.js (the measured sky from the Sun's place),
                      overlays.js, camera.js, cards.js, index.js
-  sims/earth/        Living Earth (work in progress, see below): index.js (state, panel, modules), core/ (engine loop,
+  sims/earth/        Earth Explorer (see below): index.js (state, panel, modules), core/ (engine loop,
                      coordinate frames, camera flights and controls, material sets, quality levels), data/ (sources with
                      licences, tile client and its worker, measured water levels), model/ (clock, Sun and Moon, geodesy,
                      tides, weather, seasons and crops – pure JS), sky/ (atmosphere, clouds, light and shadows, lamps,
                      weather, rain and snow, stars), world/ (terrain, ground, water, buildings, roads, street furniture,
                      landmarks, trees, ground cover), post/ (temporal antialiasing, tone mapping), ui/, shared/ (class,
                      species and area tables, also read by the pipeline)
-public/earth/        baked data of the Living Earth: global/ (globe, stars, Moon), materials/ (ground, facade and plant
+public/earth/        baked data for Earth Explorer: global/ (globe, stars, Moon), materials/ (ground, facade and plant
                      textures), luebbecke/ and fanoe/ (terrain, photos, land cover, buildings, trees, roads, water …);
                      formats in tools/earth-pipeline/PRODUCTS.md
 tools/earth-pipeline/ Python steps that bake public/earth/ from open geodata (not shipped)
@@ -116,10 +116,10 @@ scripts/
   check-magnetosphere.mjs validates the magnetosphere physics (npm run check:mag)
   check-galactic-zone.mjs validates the galactic-zone model (npm run check:galaxy)
   check-sky.mjs      validates the star catalogue and the orientation of the sky (npm run check:sky)
-  check-earth-geodesy.mjs validates the Living Earth geodesy against PROJ (npm run check:earth)
+  check-earth-geodesy.mjs validates Earth Explorer geodesy against PROJ (npm run check:earth)
   check-earth-frame.mjs checks the local frames of the hero areas and their tiles (npm run check:earth)
-  check-earth-ephemeris.mjs validates the Living Earth ephemeris against JPL Horizons (npm run check:earth)
-  check-earth-clock.mjs validates the Living Earth simulation clock (npm run check:earth)
+  check-earth-ephemeris.mjs validates Earth Explorer ephemeris against JPL Horizons (npm run check:earth)
+  check-earth-clock.mjs validates the Earth Explorer clock (npm run check:earth)
   check-earth-tides.mjs checks the tide model against DMI's predictions (npm run check:earth)
   check-earth-weather.mjs checks the weather and season models (npm run check:earth)
   fixtures/          DMI's high/low waters of Nov 2026 (check-earth-tides.mjs)
@@ -701,11 +701,11 @@ disposers.push(viewShift.dispose);
   a hotter interior; metal-poor the reverse. The text states that Earth's orbit, year, seasons and sunlight are
   set by the Sun and do not change. All rows inherit the schematic caveat and are checked at 13 / 27 / 33 kly by `check:galaxy`.
 
-## Living Earth (digital twin, work in progress)
+## Earth Explorer (digital twin)
 
 The real Earth from orbit down to the blade of grass, with two places modelled in full detail: **Lübbecke** (town, ridge,
-moor and canal) and **Fanø** (beach, dunes, heath, thatched villages, tidal flats). It is registered as `earth` and hidden
-behind the work-in-progress flask in the header (`#/sim/earth`). Plan and data sources live in
+moor and canal) and **Fanø** (beach, dunes, heath, thatched villages, tidal flats). Choose **Earth Explorer** from the overview or open
+`#/sim/earth` directly. The plan and data sources are in
 [`docs/earth-sim/`](docs/earth-sim/README.md), the architecture as built in
 [chapter 14](docs/earth-sim/14-architecture.md).
 
@@ -835,7 +835,7 @@ These things in the tree are **not** covered by that grant and keep their own te
     [`tools/texture-pipeline/planets/README.md`](tools/texture-pipeline/planets/README.md)
 - `src/sims/galactic-zone/magellanic-clouds.webp` – from the same Deep Star Maps 2020
 - `public/previews/` – pictures of the simulations that contain these maps; the same attributions apply
-- `public/earth/` – data derived for the Living Earth. Every file has a `*.meta.json` next to it that names its sources,
+- `public/earth/` – data derived for Earth Explorer. Every file has a `*.meta.json` next to it that names its sources,
   their licences and the attribution they ask for; the Data sources list inside the simulation shows the same.
   - `luebbecke/`: height, photos and buildings from © Geobasis NRW (**dl-de/zero-2.0**), forest data of Land NRW (Wald und
     Holz NRW, **dl-de/by-2.0**), modified Copernicus Sentinel-2 data 2023 processed by Geobasis NRW (**dl-de/by-2.0**).

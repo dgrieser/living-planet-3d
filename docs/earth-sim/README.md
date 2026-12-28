@@ -1,9 +1,9 @@
-# Living Earth – plan for a digital-twin Earth simulation
+# Earth Explorer – plan for a digital-twin Earth simulation
 
 *Status: researched October 2026. A first version (milestones M0–M6) was built on 31 Oct 2026 and replaced in December 2026 by a new engine,
 which this repository contains: [14 – Architecture](14-architecture.md) describes it as built. It bakes both hero areas from the open geodata of
 chapters 3 and 4 into static files and covers terrain, photos, land cover, buildings, trees, roads, street furniture, water with tides, ground
-cover, seasons, snow, clouds, weather and night. The `earth` simulation runs behind the work-in-progress flag (`#/sim/earth`). Outcomes of the
+cover, seasons, snow, clouds, weather and night. The `earth` simulation appears on the overview (`#/sim/earth`). Outcomes of the
 first version in chapter 12 describe code that no longer exists; its measurements and source checks still hold. Open: an own weather
 pipeline with regional models, Wadden Sea hydrodynamics, photographed facades, real ship tracks.*
 

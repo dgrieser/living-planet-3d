@@ -7,9 +7,10 @@
 import * as THREE from 'three/webgpu';
 import {
   Discard, Fn, If, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, dFdx, dFdy, dot, float, floor, fract, int, length, luminance,
-  mat4, max, min, mix, modelViewMatrix, normalize, positionLocal, positionWorld, renderGroup, saturate, select, sign, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4,
+  mat4, max, min, mix, modelViewMatrix, normalize, positionLocal, positionWorld, renderGroup, saturate, select, sign, smoothstep, step, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
-import { nordbyPaint, PAINT_AREA } from './nordbyPaint.js';
+import { nordbyPaint, PAINT_AREAS, paintAt } from './nordbyPaint.js';
+import { fitRoads } from '../data/fanoePaths.js';
 import { quayWalkAt } from './landmarks/quay.js';
 import { advanceFade } from './lod.js';
 
@@ -35,6 +36,7 @@ const LOOK = [
   { name: 'boardwalk', layer: 'dirt', laid: 1, porosity: 0.7, puddles: 0, snow: 0.9, relief: 0.4, soft: 0, photo: 0.2 },
   { name: 'grass track', layer: 'dirt', porosity: 0.8, puddles: 1, snow: 0.95, relief: 1, soft: 0.4, photo: 0.6 },
   { name: 'painted metal', layer: 'concrete', porosity: 0, puddles: 0, snow: 0.2, relief: 0, soft: 0, photo: 0 },
+  { name: 'compacted shell gravel', layer: 'gravel_fine', porosity: 0.74, puddles: 0.54, snow: 0.85, relief: 0.85, soft: 0.18, photo: 0.24, tone: 1.28 },
 ];
 /** Metres within which the meshes give way to the photo. */
 const RANGE = { low: [300, 450], medium: [420, 650], high: [900, 1300], ultra: [1300, 1800] };
@@ -92,11 +94,11 @@ export async function create(ctx) {
     })();
 
     /** Coverage of a painted line: how much of a pixel of size `f` lies within ± half of `x` = 0. */
-    const line = (x, half, f) => saturate(float(half).sub(abs(x)).div(f).add(0.5)).mul(min(1, float(half).mul(2).div(f)));
+    const line = (x, half, f) => min(saturate(float(half).sub(abs(x)).div(f).add(0.5)), float(half).mul(2).div(f));
     /** Coverage of dashes along v. */
     const dashes = (v, on, off, f) => {
       const period = on + off;
-      return line(fract(v.div(period)).sub(0.5).mul(period), on / 2, f);
+      return mix(line(fract(v.div(period)).sub(0.5).mul(period), on / 2, f), float(on / period), smoothstep(period * 0.42, period, f));
     };
     const beach = BEACH[ctx.areaId];
 
@@ -110,6 +112,7 @@ export async function create(ctx) {
       const edge = attribute('roadEdge', 'vec4').toVar();
       const mat = int(info.x.mul(255).add(0.5)).toVar();
       const mark = int(info.y.mul(255).add(0.5)).toVar();
+      if (danish) If(info.z.greaterThan(0.5), () => { mat.assign(15); });
       const u = strip.x;
       const v = strip.y;
       const w = strip.z;
@@ -129,8 +132,9 @@ export async function create(ctx) {
 
       const dpx = dFdx(p).toVar();
       const dpy = dFdy(p).toVar();
-      const dsx = dFdx(strip.xy).toVar();
-      const dsy = dFdy(strip.xy).toVar();
+      const dsx = dFdx(strip).toVar();
+      const dsy = dFdy(strip).toVar();
+      const centerWidth = max(length(vec2(dsx.x, dsy.x).sub(vec2(dsx.z, dsy.z).mul(0.5))), 0.002).toVar();
       const rise = vec2(dFdx(position.y), dFdy(position.y)).toVar();
       const fu = max(length(vec2(dsx.x, dsy.x)), 0.002).toVar();
       const fv = max(length(vec2(dsx.y, dsy.y)), 0.002).toVar();
@@ -148,12 +152,15 @@ export async function create(ctx) {
       const right = w.sub(u).toVar();
       const free = mix(float(1).sub(edge.x).mul(1.6), min(u.add(float(1).sub(edge.x).mul(5)), right.add(float(1).sub(edge.y).mul(5))), ribbon).toVar();
       const kerb = mix(float(5), min(u.add(float(1).sub(edge.z).mul(5)), right.add(float(1).sub(edge.w).mul(5))), ribbon).toVar();
-      const fray = n2.b.mul(0.55).add(n8.r.mul(0.45)).toVar();
+      const fray = n2.b.mul(0.43).add(n8.r.mul(0.38)).add(n64.g.mul(0.19)).toVar();
       const across = abs(u.sub(w.mul(0.5))).toVar();
       const keep = float(1).toVar();
-      If(b.y.greaterThan(0.001), () => {
-        const soft = max(b.y, footprint.mul(0.6));
-        keep.assign(saturate(free.div(soft).add(fray.sub(0.5).mul(2.2)).add(0.12)));
+      // Only open verges fray. Keep a clean join at kerbs and between
+      // adjoining paved strips. A broad scuff and finer grit break the edge.
+      const verge = max(b.y, select(mat.lessThanEqual(4).or(mat.equal(8)), 0.115, 0)).toVar();
+      If(verge.greaterThan(0.001), () => {
+        const soft = max(verge, min(footprint.mul(0.5), 0.55));
+        keep.assign(smoothstep(-0.2, 1, free.div(soft).add(fray.sub(0.5).mul(2.8))));
       });
       // tracks: two ruts, grass between them
       const track = ribbon.mul(step(2.2, w)).mul(step(w, 4.6));
@@ -167,9 +174,18 @@ export async function create(ctx) {
         const at = clamp(position.z.add(env.anchor.z).div(2000).add(3), 0, beach.length - 1.001).toVar();
         const line = beach.slice(1).reduce((sum, x, i) => sum.add(clamp(at.sub(i), 0, 1).mul(x - beach[i])), float(beach[0]));
         inland.assign(position.x.add(env.anchor.x).sub(line).mul(0.93));
+        // At Kirkevejen the general coastline runs behind the last dune.
+        // Measure from the actual asphalt end, along the beach access.
+        const delta = position.xz.add(env.anchor.xz).sub(vec2(-1761, -2255));
+        const local = smoothstep(36, 82, length(delta)).oneMinus();
+        inland.assign(mix(inland, dot(delta, vec2(0.787, -0.618)), local));
+        const sand = smoothstep(5, 10.5, inland.add(n8.r.sub(0.5).mul(6)).add(n2.g.sub(0.5).mul(2))).oneMinus();
+        const hard = mat.lessThan(5).or(mat.equal(7)).or(mat.equal(8));
+        If(hard, () => { keep.mulAssign(sand.mul(local).oneMinus()); });
       }
-      const onSand = smoothstep(25, -15, inland).mul(select(mat.equal(5).or(mat.equal(6)).or(mat.equal(13)), 1, 0)).toVar();
+      const onSand = smoothstep(-1, 15, inland).oneMinus().mul(select(mat.equal(5).or(mat.equal(6)).or(mat.equal(13)), 1, 0)).toVar();
       keep.assign(mix(keep, rut.mul(smoothstep(0.25, 0.6, n64.r.mul(0.6).add(n8.g.mul(0.4)))).mul(0.6), onSand));
+      if (danish) keep.mulAssign(info.w.oneMinus()); // worn footpath continues in the ground cover
       // the photo takes over
       const gone = max(fade.oneMinus(), smoothstep(range.x, range.y, distance));
       Discard(keep.lessThan(random.mul(0.98).add(0.01)).or(gone.greaterThan(random.oneMinus())));
@@ -180,8 +196,8 @@ export async function create(ctx) {
       const wall = abs(flat.y).lessThan(0.5);
       const level = normalize(vec2(flat.z.negate(), flat.x).add(vec2(1e-6, 0))).toVar();
       const q = select(wall, vec2(dot(p, level), position.y), select(laid, strip.xy, p)).toVar();
-      const dx = select(wall, vec2(dot(dpx, level), rise.x), select(laid, dsx, dpx)).toVar();
-      const dy = select(wall, vec2(dot(dpy, level), rise.y), select(laid, dsy, dpy)).toVar();
+      const dx = select(wall, vec2(dot(dpx, level), rise.x), select(laid, dsx.xy, dpx)).toVar();
+      const dy = select(wall, vec2(dot(dpy, level), rise.y), select(laid, dsy.xy, dpy)).toVar();
       // the photo's colour in the middle of the road: roofs and trees lean over its edges
       const middleOf = position.xz.add(eu.mul(w.mul(0.5).sub(u)).mul(ribbon));
       const photo = terrain.window.photo(middleOf, float(3)).toVar();
@@ -250,6 +266,8 @@ export async function create(ctx) {
 
       // --- grit, leaves and moss gather along the edges
       const rim = min(free, kerb).toVar();
+      const dust = smoothstep(0.33, 0, free.add(fray.sub(0.5).mul(0.32))).mul(step(0.001, verge));
+      color.assign(mix(color, vec3(0.19, 0.145, 0.092).mul(n2.r.add(0.44)), dust.mul(0.38)));
       // (in some places more, in others none: an even band would look like a cord)
       const swept = smoothstep(0.3, 0.7, n8.g.mul(0.5).add(n64.g.mul(0.5))).toVar();
       const dirt = float(1).sub(smoothstep(0.01, mix(float(0.12), float(0.5), swept), rim.add(fray.sub(0.5).mul(0.35)))).mul(step(int(mat).toFloat(), 4.5)).mul(swept.mul(0.7).add(0.3)).toVar();
@@ -305,13 +323,14 @@ export async function create(ctx) {
       // --- paint
       const mapped = float(0).toVar();
       if (harbour) {
-        const [x, z, width, depth] = PAINT_AREA;
         // p wraps every 8192 m. The surveyed markings need the actual area frame.
         const area = position.xz.add(env.anchor.xz);
-        const uv = area.sub(vec2(x, z)).div(vec2(width, depth));
-        const inside = min(uv.x, uv.y).greaterThan(0).and(max(uv.x, uv.y).lessThan(1));
+        const inside = PAINT_AREAS.map(([x, z, width, depth]) => {
+          const uv = area.sub(vec2(x, z)).div(vec2(width, depth));
+          return min(uv.x, uv.y).greaterThan(0).and(max(uv.x, uv.y).lessThan(1));
+        }).reduce((a, b) => a.or(b));
         If(inside.and(mat.lessThanEqual(3).or(mat.equal(8))), () => {
-          mapped.assign(texture(harbour, uv).grad(dpx.div(vec2(width, depth)), dpy.div(vec2(width, depth))).r);
+          mapped.assign(paintAt(harbour, area, dpx, dpy, footprint, line));
           // Supersede automatic markings only along the re-traced waterfront.
           const corridor = area.y.lessThan(-5415).select(122, area.y.lessThan(-5300).select(101, 79));
           If(area.x.greaterThan(corridor).and(area.y.greaterThan(-5573)), () => { mark.assign(0); });
@@ -320,25 +339,25 @@ export async function create(ctx) {
       If(mark.greaterThan(0).or(mapped.greaterThan(0)), () => {
         const paint = float(0).toVar();
         const center = u.sub(w.mul(0.5));
-        const f = fu.toVar();
-        If(mark.equal(1), () => { paint.assign(line(center, 0.06, f).mul(danish ? dashes(v, 2.5, 5, fv) : dashes(v, 3, 6, fv))); });
-        If(mark.equal(2), () => { paint.assign(line(center, 0.06, f)); });
+        const f = fu;
+        If(mark.equal(1), () => { paint.assign(line(center, 0.06, centerWidth).mul(danish ? dashes(v, 2.5, 5, fv) : dashes(v, 3, 6, fv))); });
+        If(mark.equal(2), () => { paint.assign(line(center, 0.06, centerWidth)); });
         If(mark.equal(3), () => {
-          const middleLine = line(center, 0.06, f).mul(danish ? dashes(v, 5, 10, fv) : dashes(v, 4, 8, fv));
+          const middleLine = line(center, 0.06, centerWidth).mul(danish ? dashes(v, 5, 10, fv) : dashes(v, 4, 8, fv));
           const sides = line(min(u, right).sub(0.24), danish ? 0.05 : 0.06, f).mul(step(5.2, w));
           paint.assign(max(middleLine, sides));
         });
-        If(mark.equal(4), () => { paint.assign(line(fract(u).sub(0.5), 0.25, f).mul(step(0.15, min(u, right)))); });
+        If(mark.equal(4), () => { paint.assign(dashes(u, 0.5, 0.5, f).mul(smoothstep(0.15, 0.19, min(u, right)))); });
         If(mark.equal(5), () => {
-          paint.assign(max(line(fract(v.div(2.5)).sub(0.5).mul(2.5), 0.05, fv).mul(smoothstep(5.05, 5, u)), line(u.sub(5), 0.05, f)));
+          paint.assign(max(dashes(v, 0.1, 2.4, fv).mul(smoothstep(5.05, 5, u)), line(u.sub(5), 0.05, f)));
         });
         If(mark.equal(6), () => { paint.assign(line(min(u, right).sub(0.1), 0.05, f)); });
         If(mark.equal(7), () => {
           const mine = step(select(w.greaterThan(4.4), w.mul(0.5).add(0.1), float(0.3)), u).mul(step(0.2, right));
           const teeth = fract(u.div(0.75)).sub(0.5).mul(0.75);
-          paint.assign((danish ? saturate(float(0.25).mul(float(1).sub(v.div(0.55))).sub(abs(teeth)).div(f).add(0.5)) : line(teeth, 0.25, f).mul(step(v, 0.5))).mul(mine));
+          paint.assign((danish ? saturate(float(0.25).mul(float(1).sub(v.div(0.55))).sub(abs(teeth)).div(f).add(0.5)) : line(teeth, 0.25, f).mul(saturate(float(0.5).sub(v).div(fv).add(0.5)))).mul(mine));
         });
-        If(mark.equal(8), () => { paint.assign(step(w.mul(0.5), u).mul(step(v, 0.5))); });
+        If(mark.equal(8), () => { paint.assign(step(w.mul(0.5), u).mul(saturate(float(0.5).sub(v).div(fv).add(0.5)))); });
         paint.assign(max(paint, mapped));
         // worn by the wheels, broken where the asphalt is rough
         const worn = saturate(n2.b.mul(0.8).add(n8.r.mul(0.5)).sub(height.mul(0.25)).add(0.42).sub(wheel.mul(0.22))).toVar();
@@ -380,6 +399,7 @@ export async function create(ctx) {
   }
 
   function build(chunk, { meta, index, floats, bytes, low, high }) {
+    if (ctx.areaId === 'fanoe') fitRoads(chunk.cx, chunk.cz, index, floats, bytes);
     // The road bake drapes a pavement over the retaining wall and stairs.
     // Cull just those slabs and kerbs, keeping the top/side draw ranges.
     if (ctx.areaId === 'fanoe' && chunk.cx === 0 && chunk.cz === -6) {

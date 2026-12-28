@@ -148,7 +148,7 @@ export function createOptics(ctx) {
       emission: mix(emission, lit, foam),
       foam: vec3(FOAM).mul(foamLight).mul(foam),
       roughness: mix(clamp(rough, 0.09, 0.62), float(0.9), foam),
-      reflection, fresnel,
+      reflection, fresnel, water,
     };
   }
 

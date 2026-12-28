@@ -174,6 +174,21 @@ export class Model {
     return this;
   }
 
+  /** Smooth rounded forms, scaled independently on the three local axes. */
+  oval(center, radii, material, sides = 8) {
+    return this.at(center, 0, () => this.turned([[0, -1], [0.71, -0.71], [1, 0], [0.71, 0.71], [0, 1]],
+      material, { sides, smooth: true, rounded: true }), radii);
+  }
+
+  /** Round timber with sawn ends (unlike open-ended rope and wire). */
+  log(a, b, radius, material, sides = 9) {
+    const axis = new THREE.Vector3(...sub(b, a));
+    const length = axis.length();
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.normalize());
+    return this.under(new THREE.Matrix4().makeRotationFromQuaternion(q).setPosition(...a), () =>
+      this.turned([[0, 0], [radius, 0], [radius, length], [0, length]], material, { sides, smooth: true }));
+  }
+
   /** Straight beam of a rectangular section between two points. */
   beam(a, b, width, height, material) {
     const dir = normalize(sub(b, a));

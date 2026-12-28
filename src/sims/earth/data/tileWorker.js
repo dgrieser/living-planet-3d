@@ -3,6 +3,7 @@
  * land-cover tiles into bytes. Encodings of the baked tiles: tools/earth-pipeline/lp/tiles.py.
  */
 import { PMTiles } from 'pmtiles';
+import { correctSurvey } from './fanoeSurvey.js';
 import { tileSize } from '../core/frame.js';
 
 const archives = new Map();
@@ -162,6 +163,7 @@ const JOBS = {
     ctx.filter = 'none';
     const levels = [];
     let previous = ctx.getImageData(0, 0, size, size).data;
+    if (source.areaId === 'fanoe') correctSurvey(previous, size, z, x, y, true);
     levels.push(new Uint8Array(previous.buffer));
     for (let s = size >> 1; s >= 1; s >>= 1) {
       const next = new Uint8Array(s * s * 4);
@@ -188,6 +190,7 @@ const JOBS = {
     // beach, flats and sea
     const wet = (id) => (id >= 44 && id <= 46) || id === 53;
     if (source.box) mendRim(512, 0, source.box, z, x, y, (to, from) => { if (wet(bytes[to * 4]) && wet(bytes[from * 4])) bytes.copyWithin(to * 4, from * 4, from * 4 + 4); });
+    if (source.areaId === 'fanoe') correctSurvey(bytes, 512, z, x, y, false);
     return { result: { bytes }, transfer: [bytes.buffer] };
   },
 };

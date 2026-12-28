@@ -1,8 +1,8 @@
 /**
- * The curtain: a dark horizon with the place's name while the first picture is being made, and the last picture of the old
+ * The curtain: a dark horizon with the simulation title while the first picture is being made, and the last picture of the old
  * area while the next one opens.
  */
-import { t, bindText, bindAttr, onLanguageChange, formatNumber } from '../../../lib/i18n.js';
+import { bindText, bindAttr } from '../../../lib/i18n.js';
 import { el } from '../../../lib/ui.js';
 
 const KEYS = 'sims.earth';
@@ -21,25 +21,16 @@ export function createCurtain(container) {
   root.append(still, sky, text);
   container.append(root);
 
-  let area = null;
+  bindText(name, `${KEYS}.title`);
+  bindText(region, `${KEYS}.loading.tagline`);
   let shown = 0;
   let timer = 0;
-  function renderRegion() {
-    if (!area) return;
-    const degrees = (v) => formatNumber(v, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    region.textContent = t(`${KEYS}.areas.${area.id}.position`, { lat: degrees(area.lat), lon: degrees(area.lon) });
-  }
-  const unsubscribe = onLanguageChange(renderRegion);
-
   return {
     el: root,
-    /** @param {{ id: string, lat: number, lon: number }} next @param {HTMLCanvasElement} [picture] shown instead of the dark horizon */
-    show(next, picture) {
+    /** @param {HTMLCanvasElement} [picture] shown instead of the dark horizon */
+    show(picture) {
       clearTimeout(timer);
-      area = next;
       shown = 0;
-      bindText(name, `${KEYS}.areas.${next.id}.name`);
-      renderRegion();
       root.classList.toggle('has-still', !!picture);
       if (picture) {
         still.width = picture.width;
@@ -70,7 +61,6 @@ export function createCurtain(container) {
     },
     dispose() {
       clearTimeout(timer);
-      unsubscribe();
       root.remove();
     },
   };

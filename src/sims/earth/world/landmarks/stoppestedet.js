@@ -90,7 +90,7 @@ export function restaurantSigns(c) {
 function picture(m, x, y, z, w, h, [l, t, r, b], window = false) {
   m.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z],
     { kind: window ? KIND.sheet : KIND.rail, color: [0.36, 0, 0] },
-    { uv: [[l, b], [r, b], [r, t], [l, t]].map(([u, v]) => [u / 1024, v / 1024]) });
+    { uv: [[l, b], [r, b], [r, t], [l, t]].map(([u, v]) => [u / 1536, v / 1024]) });
 }
 
 function windowFrame(m, x, y, z, width, height, door = false, dining = false) {

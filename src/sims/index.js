@@ -93,7 +93,6 @@ export const simulations = [
     descriptionKey: 'sims.earth.description',
     icon: '🛰️',
     load: () => import('./earth/index.js'),
-    hidden: true, // work in progress – only listed when the header toggle is on
   },
 ];
 

@@ -64,6 +64,7 @@ export async function createSession({ container, area, sources, quality, forceWe
         clock.setPlaying(false);
       }
       onBefore(tick);
+      tick.mode = controls.mode;
       clock.tick(tick.dt);
       date.setTime(clock.simTime);
       engine.state.date = tick.date = date;

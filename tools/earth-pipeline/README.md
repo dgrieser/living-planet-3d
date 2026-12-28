@@ -1,4 +1,4 @@
-# Living Earth – data pipeline
+# Earth Explorer – data pipeline
 
 Python steps that turn open geodata into the files of `public/earth/`, which the simulation (`src/sims/earth/`) loads as they are. The formats
 are in [PRODUCTS.md](PRODUCTS.md), the sources and their licences in [docs/earth-sim](../../docs/earth-sim/README.md) (chapters 2 to 5 and 12).

@@ -173,7 +173,7 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
 @keyframes lp-switch-in { from { opacity: 0; transform: translateY(-14px); } }
 .lp-switch__head { display: flex; align-items: center; justify-content: space-between; margin: -4px 0 10px 4px; }
 .lp-switch__title { margin: 0; font-size: 1rem; font-weight: 600; }
-.lp-switch__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.lp-switch__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 12px; }
 .lp-switch__item {
   position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: 12px;
   color: var(--lp-text); text-decoration: none; background: linear-gradient(150deg, #16213b, #080c18);
@@ -217,7 +217,7 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
   margin: 0 0 18px; font-size: clamp(2.4rem, 5.2vw, 4.4rem); font-weight: 600; line-height: 1.04; letter-spacing: -0.032em; text-wrap: balance;
 }
 .lp-home__intro { margin: 0; max-width: 46ch; color: #c9d3e6; font-size: clamp(1rem, 1.25vw, 1.16rem); line-height: 1.55; text-wrap: pretty; }
-.lp-grid { display: grid; gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lp-grid { display: grid; gap: 16px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .lp-card {
   position: relative; isolation: isolate; overflow: hidden;
   display: flex; flex-direction: column; min-width: 0;
@@ -258,21 +258,28 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
 }
 .lp-footer__credit { color: var(--lp-text-muted); text-decoration: none; }
 @media (hover: hover) { .lp-footer__credit:hover { color: var(--lp-accent); text-decoration: underline; } }
-@media (max-width: 1100px) { .lp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-/* phones: picture, claim and all four demos on the first screen */
-@media (max-width: 720px) and (min-height: 501px) {
+@media (max-width: 1100px) and ((min-height: 501px) or (orientation: portrait)) {
+  .lp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lp-card:last-child:nth-child(odd) { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+}
+/* phones: keep all five demos in view, with the last picture beside its title */
+@media (max-width: 720px) and ((min-height: 501px) or (orientation: portrait)) {
   .lp-stage { height: 54svh; }
   .lp-stage__img { object-position: 88% 50%; }
   .lp-stage::after { background: linear-gradient(to top, var(--lp-bg), rgba(4, 6, 13, .62) 30%, rgba(4, 6, 13, 0) 70%); }
   .lp-hero { min-height: 0; padding: 0 calc(12px + var(--sar)) 16px calc(12px + var(--sal)); }
-  .lp-hero__text { min-height: calc(54svh - 24px); margin: 0; padding: 0 6px 18px; display: flex; flex-direction: column; justify-content: flex-end; }
+  .lp-hero__text { min-height: max(256px, 54svh - 24px); margin: 0; padding: 0 6px 18px; display: flex; flex-direction: column; justify-content: flex-end; }
   .lp-home__heading { font-size: clamp(1.9rem, 8.6vw, 2.5rem); margin-bottom: 10px; }
   .lp-home__intro { font-size: 0.95rem; line-height: 1.45; }
-  .lp-grid { gap: 10px; }
-  .lp-card { aspect-ratio: 1 / 1; border-radius: 14px; backdrop-filter: none; -webkit-backdrop-filter: none; background: #080c18; }
+  .lp-grid { gap: 10px; grid-auto-rows: clamp(110px, calc((46svh - 12px) / 3), 34vw); }
+  .lp-card { border-radius: 14px; backdrop-filter: none; -webkit-backdrop-filter: none; background: #080c18; }
   .lp-card__art, .lp-card__icon { position: absolute; inset: 0; z-index: -1; aspect-ratio: auto; }
   .lp-card__icon { padding-bottom: 20%; }
   .lp-card__text { margin-top: auto; padding: 44px 12px 12px; background: linear-gradient(to top, rgba(4, 6, 13, .92) 20%, rgba(4, 6, 13, 0)); }
+  .lp-card__title { font-size: min(4.3vw, 1.02rem); }
+  .lp-card:last-child:nth-child(odd) .lp-card__art { background: black; }
+  .lp-card:last-child:nth-child(odd) img { object-fit: contain; object-position: right; }
+  .lp-card:last-child:nth-child(odd) .lp-card__text { margin: 0; padding: 12px; background: none; }
   .lp-card__desc { display: none; }
   .lp-brand__sub { display: none; }
 }
@@ -284,13 +291,13 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
   .lp-hero { justify-content: flex-start; padding-top: 0; min-height: 0; }
   .lp-hero__text { min-height: 54svh; margin: 0; padding: 0 0 26px; display: flex; flex-direction: column; justify-content: flex-end; }
 }
-/* a phone held sideways: claim and all four demos without scrolling */
+/* a phone held sideways: a single row where the titles fit */
 @media (orientation: landscape) and (max-height: 500px) {
   .lp-hero { padding-top: var(--lp-header-h); padding-bottom: calc(14px + var(--sab)); }
   .lp-hero__text { max-width: 54%; padding: 4px 0 14px; }
   .lp-home__heading { font-size: clamp(1.5rem, 8.2svh, 2.1rem); margin-bottom: 8px; }
   .lp-home__intro { font-size: 0.84rem; line-height: 1.45; }
-  .lp-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .lp-grid { gap: 10px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
   .lp-card { border-radius: 14px; backdrop-filter: none; -webkit-backdrop-filter: none; background: #080c18; }
   .lp-card__art, .lp-card__icon { aspect-ratio: 16 / 10; }
   .lp-card__text { position: absolute; inset: auto 0 0; padding: 30px 10px 9px; background: linear-gradient(to top, rgba(4, 6, 13, .92) 20%, rgba(4, 6, 13, 0)); }
@@ -665,7 +672,7 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
   .lp-toast.is-long { padding: 8px 16px; font-size: 0.8rem; line-height: 1.45; }
   .lp-toast.is-long .lp-toast__text > span { display: inline-block; } /* breaks between the hints, not inside one */
   .lp-toast.is-long .lp-toast__text > span:not(:last-child)::after { content: "\a0·"; margin-right: 0.35em; }
-  .lp-switch__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .lp-switch__grid { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
 }
 
 /* ---------- motion ---------- */
@@ -954,16 +961,18 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
   .lp-schematic-badge__text { display: none; }
 }
 
-/* ---------- living earth simulation ---------- */
+/* ---------- Earth Explorer ---------- */
 /* The landscape is the star: what lies on the picture is small, white, without boxes where it can be,
    and keeps clear of the panel. */
 .lp-earth { background: #04060d; --lp-earth-edge: 16px; --lp-earth-ink: rgba(255, 255, 255, 0.92); }
 .lp-earth canvas:focus-visible { outline: 2px solid var(--lp-focus); outline-offset: -2px; border-radius: 0; }
 .lp-earth canvas:active { cursor: grabbing; }
 
-/* the curtain: name and progress while a picture is being made */
+/* Keep the destination buttons out of the loading screen and tab order.
+   The curtain takes over from the generic loading preview (z 30). */
+.lp-earth:has(> .lp-earth-curtain:not(.is-gone)) > :is(.lp-panel, .lp-earth-tools, .lp-earth-credit, .lp-earth-labels) { visibility: hidden; }
 .lp-earth-curtain {
-  position: absolute; inset: 0; z-index: 9; overflow: hidden;
+  position: absolute; inset: 0; z-index: 31; overflow: hidden;
   display: grid; place-items: center; background: #04060d;
   opacity: 1; transition: opacity 1.6s ease;
 }
@@ -981,10 +990,10 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
 .lp-earth-curtain__still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: none; }
 .lp-earth-curtain.has-still .lp-earth-curtain__still { display: block; }
 .lp-earth-curtain.has-still .lp-earth-curtain__sky { display: none; }
-.lp-earth-curtain__text { position: relative; width: min(420px, 78vw); text-align: center; color: var(--lp-earth-ink); }
+.lp-earth-curtain__text { position: relative; width: min(680px, 90vw); text-align: center; color: var(--lp-earth-ink); }
 .lp-earth-curtain.has-still .lp-earth-curtain__text { text-shadow: 0 1px 18px rgba(0, 0, 0, 0.75), 0 0 3px rgba(0, 0, 0, 0.4); }
 .lp-earth-curtain__text p { margin: 0; }
-.lp-earth-curtain__name { font-size: clamp(2.4rem, 9vw, 4.2rem); font-weight: 200; letter-spacing: 0.04em; line-height: 1.1; }
+.lp-earth-curtain__name { font-size: clamp(1.75rem, 9vw, 4.2rem); font-weight: 200; letter-spacing: 0.04em; line-height: 1.1; }
 .lp-earth-curtain__region { margin-top: 10px !important; font-size: 0.82rem; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.66); }
 .lp-earth-curtain__bar { height: 1px; margin: 34px auto 14px; width: min(240px, 60vw); background: rgba(255, 255, 255, 0.18); overflow: hidden; }
 .lp-earth-curtain__bar::after {

@@ -30,8 +30,9 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
   function place(cell, part, salt) {
     const seed = uint(cell.w).mul(uint(4099)).add(uint(part).mul(uint(7))).add(uint(salt)).toVar();
     const turn = vec2(hash(uint(cell.w).add(uint(salt))), hash(uint(cell.w).add(uint(salt + 11)))).toVar();
-    // the first n places of the sequence are spread evenly for every n
-    const spot = fract(turn.add(vec2(0.7548776662, 0.5698402911).mul(part.add(1)))).toVar();
+    // Jitter the low-discrepancy sequence without moving plants as density changes.
+    const jitter = vec2(hash(seed), hash(seed.add(uint(5)))).mul(0.042);
+    const spot = fract(turn.add(vec2(0.7548776662, 0.5698402911).mul(part.add(1))).add(jitter)).toVar();
     const xz = cell.xy.add(spot.mul(cell.z)).toVar();
     const p = xz.add(env.anchorXZ).toVar();
     // the same soft edges as on the ground
@@ -55,6 +56,7 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
   const vMean = varyingProperty('vec4', 'vCoverMean'); // mean colour and stable coverage threshold
   const vNormal = varyingProperty('vec4', 'vCoverNormal'); // normal of the ground, height of the plant (m)
   const vFace = varyingProperty('vec3', 'vCoverFace');
+  const vAcross = varyingProperty('float', 'vCoverAcross');
   const vLow = varyingProperty('float', 'vCoverLow'); // 1 lawn … 0 knee-high
   const vKind = varyingProperty('vec2', 'vCoverKind'); // 1 dead bracken, 1 waxy leaves
 
@@ -105,7 +107,10 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
           const plantHeight = c1.y.mul(s0.y).mul(vary.mul(0.4).add(0.78)).mul(grown).mul(saturate(float(1).sub(env.snow.mul(0.8).div(s1.w)))).toVar();
           const low = float(1).sub(smoothstep(0.09, 0.3, s1.w)).toVar();
           const flat = low.mul(habit.y).toVar(); // the short tufts of a turf lie every way and cover the ground
-          const width = c1.x.mul(s0.z).mul(vary.mul(0.3).add(0.85)).mul(mix(float(ring.wide), float(1), inRow.mul(0.6))).mul(mix(float(1), float(0.62), flat));
+          const spread = c1.x.mul(s0.z).mul(vary.mul(0.3).add(0.85)).mul(mix(float(ring.wide), float(1), inRow.mul(0.6))).mul(mix(float(1), float(0.62), flat));
+          // Even the widest low turf should read as tufts, including during
+          // growth at the ends of the rings. Keep the crop rows intact.
+          const width = mix(spread.mul(grown), min(spread.mul(grown), plantHeight.mul(2.35)), low.mul(inRow.oneMinus())).toVar();
           vLow.assign(low.mul(habit.y.mul(0.6).add(0.4)));
           const turn = r.mul(37).add(vary.mul(11)).mul(TAU).toVar();
           const side = vec3(cos(turn), 0, sin(turn)).toVar();
@@ -120,11 +125,15 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
           const push = force.mul(gust.mul(0.75).add(0.08).add(flutter.mul(gust.add(0.3)))).mul(s1.z).mul(pow(y, 1.7)).mul(plantHeight).mul(0.75).toVar();
           const direction = env.wind.div(max(length(env.wind), 0.01));
           const bent = face.mul(lean.mul(mix(y.mul(y), y, flat)).mul(plantHeight)).add(vec3(direction.x, 0, direction.y).mul(push)).toVar();
-          const top = y.mul(plantHeight).sub(length(push).mul(0.35)).sub(0.012);
-          // on a slope the foot of the card follows the ground
-          const slope = dot(vec3(n.x, 0, n.z), side).div(max(n.y, 0.4)).negate();
-          const x = corner.x.mul(width);
-          out.assign(ground.add(side.mul(x)).add(vec3(0, top.add(x.mul(slope).mul(float(1).sub(y.mul(0.5)))), 0)).add(bent));
+          // Fan the blades from a narrower root, curving around the tuft.
+          // Fit the whole footprint to the hillside so neither side of the
+          // plant floats free of, or disappears into, the hill.
+          const wing = corner.x.mul(width).mul(y.mul(0.36).add(0.64)).toVar();
+          const offset = side.mul(wing).add(face.mul(wing.abs().mul(0.52))).add(bent).toVar();
+          const rise = dot(n, offset).negate().div(max(n.y, 0.4));
+          const profile = float(1.09).sub(corner.x.abs().mul(0.48)).add(corner.x.mul(lean).mul(0.26));
+          const top = y.mul(plantHeight).mul(profile).sub(push.mul(0.35)).sub(0.012);
+          out.assign(ground.add(offset).add(vec3(0, top.add(rise), 0)));
           const mirrored = select(vary.greaterThan(0.5), corner.x, corner.x.negate()).mul(0.985).add(0.5);
           vUv.assign(vec4(c0.x.add(mirrored.mul(c0.z)), c0.y.add(float(1).sub(y.mul(0.985)).sub(0.004).mul(c0.w)), c1.w, s0.w));
           const photo = terrain.window.photo(xz, float(2));
@@ -133,7 +142,8 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
           vMean.assign(vec4(c2.rgb, hash(o.seed.add(uint(6)))));
           vKind.assign(vec2(c2.w, habit.z));
           vNormal.assign(vec4(n, plantHeight));
-          vFace.assign(face);
+          vAcross.assign(corner.x);
+          vFace.assign(face.sub(side.mul(corner.x.mul(1.05))));
         });
       });
       return out;
@@ -151,7 +161,11 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
       // coarse mips neither fill in the gaps nor lose the entire spray.
       const threshold = vMean.w;
       const soft = saturate(level.sub(0.5).mul(0.4));
-      Discard(a.a.lessThan(mix(mix(float(0.42), float(0.56), threshold), threshold.mul(0.6).add(0.16), soft)));
+      // Fade the outer blades into the stand before the last mip can
+      // resolve a row of solid rectangular edges.
+      const fringe = smoothstep(0.26, 0.5, vAcross.abs()).mul(0.25).add(smoothstep(0.68, 1, vTint.w).mul(0.15));
+      const cutoff = mix(mix(float(0.42), float(0.56), threshold), threshold.mul(0.45).add(0.26), soft);
+      Discard(a.a.lessThan(cutoff.add(fringe.mul(soft.mul(0.8).add(0.2)))));
       // scanned leaves are fresher than a stand of them; petals keep their colour
       const green = saturate(a.g.sub(max(a.r, a.b)).mul(30));
       a.rgb.assign(mix(a.rgb, a.rgb.mul(vec3(1.14, 0.9, 1.15)).add(vec3(0.005, 0.003, 0.005)), green));
@@ -161,7 +175,7 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
       const ratio = a.rgb.div(max(vMean.rgb, vec3(0.01))).toVar();
       // plants of the ground's own colour keep the light and dark of their picture and part of its hues
       const light = max(luminance(ratio), 0.05).toVar();
-      const color = mix(vTint.rgb.mul(mix(vec3(light), ratio, 0.55)).mul(1.3), a.rgb, vUv.w).toVar();
+      const color = mix(vTint.rgb.mul(mix(vec3(light), ratio, 0.55)).mul(mix(float(1.3), float(0.94), vLow)), a.rgb, vUv.w).toVar();
       // scanned fronds and herbs are more colourful than a stand of them in the shade
       color.assign(mix(color, mix(vec3(luminance(color)), color, 0.78).mul(0.88), green.mul(vUv.w)));
       const y = vTint.w;
@@ -281,12 +295,15 @@ export function createCoverMaterials(ctx, { table, cards, set, tint }) {
   return { cardMaterial, bladeMaterial, pixel };
 }
 
-/** `count` quads of a card, `rows` high. */
-export function cardGeometry(count, rows) {
-  const corners = [];
-  for (let j = 0; j <= rows; j++) corners.push([-0.5, j / rows], [0.5, j / rows]);
-  const triangles = [];
-  for (let j = 0; j < rows; j++) triangles.push(j * 2, j * 2 + 1, j * 2 + 2, j * 2 + 2, j * 2 + 1, j * 2 + 3);
+/** A central fold gives a tuft volume. At long range use just its outline. */
+export function cardGeometry(count, rows, folded = true) {
+  const columns = folded ? 3 : 2;
+  const corners = [], triangles = [];
+  for (let j = 0; j <= rows; j++) for (let k = 0; k < columns; k++) {
+    const i = corners.length;
+    corners.push([k / (columns - 1) - 0.5, j / rows]);
+    if (j < rows && k < columns - 1) triangles.push(i, i + 1, i + columns, i + columns, i + 1, i + columns + 1);
+  }
   return repeated(count, corners, triangles);
 }
 

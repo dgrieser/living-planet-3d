@@ -120,7 +120,6 @@ export default function mount(container, meta) {
       session?.controls.setMode(state.mode === 'drive' ? 'fly' : 'drive');
     },
     onPedal(key, down) {
-      if (down && key === 'KeyW') session?.controls.recenter();
       if (down) session?.controls.pedals.add(key);
       else session?.controls.pedals.delete(key);
     },
@@ -258,7 +257,7 @@ export default function mount(container, meta) {
   /** Opens an area behind the curtain. @returns {Promise<number>} the number of the visit, 0 when it was given up */
   async function open(area, picture) {
     const mine = ++visit;
-    curtain.show({ id: area, ...AREAS[area].origin }, picture);
+    curtain.show(picture);
     session?.dispose();
     session = null;
     state.area = area;
