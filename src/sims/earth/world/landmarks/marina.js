@@ -1,5 +1,6 @@
 /** Nordby south of Langelinie. The land survey leaves the jetty and the
  * marina at seabed height. Use the same sections for decking and footing. */
+import { Matrix4 } from 'three/webgpu';
 import { alongLine, KIND, LAYING } from './kit.js';
 import { board } from './lettering.js';
 
@@ -66,28 +67,107 @@ function jetty(m, [a, b, w, h, end], index) {
   });
 }
 
-// Black 24-pounder on a stepped wooden naval carriage. See Fanø
-// Marineforening's photograph of the restored gun and plinth.
-function cannon(m) {
-  m.box([-0.94, -0.38, -1.46], [0.94, 0.18, 1.46], stone);
-  for (const x of [-0.46, 0.46]) {
-    for (let i = 0; i < 4; i++) {
-      m.box([x - 0.105, 0.39 + 0.164 * i, -1.08 + i * 0.284], [x + 0.105, 0.55 + 0.164 * i, 0.94 - i * 0.076], PILES, '');
-    }
-    for (const z of [-0.721, 0.724]) {
-      m.tube([[0, 0.42, z], [x * 1.7, 0.42, z]], 0.083, iron);
-      m.tube([[x * 1.23, 0.42, z], [x * 1.54, 0.42, z]], 0.243, iron, 14);
-      m.box([x * 1.59 - 0.041, 0.36, z - 0.057], [x * 1.59 + 0.041, 0.48, z + 0.057], grey);
+// The restored 24-pounder, after Fanø Marineforening's photograph.
+// The four solid trucks run on timber axles under stepped oak cheeks.
+function navalGun(m) {
+  const oak = { scan: 'wood_planks', turned: true, color: [0.043, 0.029, 0.022] };
+  const brass = { kind: KIND.metal, color: [0.624, 0.454, 0.185] };
+  const axle = { color: [0.041, 0.034, 0.031] };
+  m.box([-0.967, -0.37, -1.52], [0.967, 0.112, 1.16], axle);
+  m.box([-0.947, 0.112, -1.5], [0.947, 0.128, 1.14], stone);
+  // Breeching crosspiece and the wedge under the breech.
+  m.box([-0.413, 0.564, -0.885], [0.413, 0.711, -0.251], oak, '');
+  m.beam([0, 0.758, -0.97], [0, 0.754, -0.38], 0.395, 0.092, PILES);
+  for (const z of [-0.641, 0.613]) {
+    m.box([-0.612, 0.333, z - 0.088], [0.612, 0.526, z + 0.088], oak, '');
+    m.under(new Matrix4().makeRotationZ(-Math.PI / 2).setPosition(0, 0.415, z), () => {
+      m.turned([[0, -0.868], [0.077, -0.868], [0.077, 0.868], [0, 0.868]], axle, { sides: 14 });
+    });
+    for (const d of [-1, 1]) {
+      m.under(new Matrix4().makeRotationZ(-d * Math.PI / 2).setPosition(d * 0.597, 0.415, z), () => {
+        m.turned([[0.075, -0.081], [0.257, -0.081], [0.279, -0.068], [0.279, 0.078], [0.263, 0.089],
+          [0.122, 0.089], [0.11, 0.124], [0.074, 0.124]], oak, { sides: 20 });
+        for (const y of [-0.065, 0.041]) m.turned([[0.279, y], [0.286, y], [0.286, y + 0.022], [0.279, y + 0.022]], iron, { sides: 20 });
+        for (let i = 0; i < 6; i++) {
+          const a = i * Math.PI / 3;
+          m.at([0.191 * Math.sin(a), 0.087, 0.191 * Math.cos(a)], 0, () =>
+            m.turned([[0.019, 0], [0.017, 0.012], [0, 0.012]], iron, { sides: 6 }));
+        }
+      });
+      m.beam([d * 0.785, 0.294, z - 0.023], [d * 0.785, 0.534, z + 0.023], 0.025, 0.029, iron);
     }
   }
-  m.tube([[-0.62, 1.01, 0.21], [0.62, 1.01, 0.21]], 0.117, iron);
-  const p = (z) => [0, 1.075 + z * 0.091, z];
-  m.tube([p(-1.18), p(1.59)], 0.196, iron, 18);
-  m.tube([p(-1.07), p(-0.02)], 0.244, iron, 18);
-  for (const z of [-1.12, -0.68, -0.094, 1.47]) m.tube([p(z), p(z + 0.077)], z > 0 ? 0.23 : 0.26, iron, 18);
-  m.face(Array.from({ length: 20 }, (_, j) => [Math.cos(j * 0.31416) * 0.198, 1.22 + Math.sin(j * 0.31416) * 0.198, 1.592]), iron);
-  m.tube([p(1.52), p(1.62)], 0.107, { color: [0.004, 0.004, 0.004] }, 16);
-  m.box([-0.32, 0.44, -1.117], [0.32, 0.781, -1.079], { kind: KIND.metal, color: [0.415, 0.279, 0.097] });
+  for (const d of [-1, 1]) {
+    const plate = ([x0, y0, z0], [x1, y1, z1], paint, skip) =>
+      m.box([d < 0 ? -x1 : x0, y0, z0], [d < 0 ? -x0 : x1, y1, z1], paint, skip);
+    for (const [i, rear] of [-1.084, -0.73, -0.562, -0.389, -0.226].entries()) {
+      const floor = 0.493 + i * 0.136;
+      plate([0.286, floor, rear], [0.483, floor + 0.134, 0.858 - 0.042 * i], oak, '');
+    }
+    // Cap square, straps, ring bolt and maker's plate.
+    const band = Array.from({ length: 11 }, (_, i) =>
+      [d * 0.481, 1.18 + 0.121 * Math.sin(i * Math.PI / 10), 0.216 + 0.122 * Math.cos(i * Math.PI / 10)]);
+    m.tube(band, 0.022, iron);
+    for (const z of [0.094, 0.338]) plate([0.481, 0.734, z - 0.025], [0.502, 1.183, z + 0.025], iron);
+    plate([0.484, 0.923, -0.192], [0.497, 1.137, -0.034], brass);
+    for (let i = 0; i < 5; i++) plate([0.497, 0.964 + i * 0.028, -0.166], [0.499, 0.968 + i * 0.028, -0.064], PILES);
+    m.tube([[d * 0.487, 0.793, -0.34], [d * 0.548, 0.632, -0.392]], 0.023, iron);
+    m.tube(Array.from({ length: 13 }, (_, i) => [d * 0.548, 0.57 + 0.061 * Math.cos(i * Math.PI / 6),
+      -0.392 + 0.061 * Math.sin(i * Math.PI / 6)]), 0.013, iron);
+  }
+  barrel(m, 1.146, 0.523);
+  m.at([0, 0.128, -1.211], 0, () => roundShot(m));
+}
+
+// Both barrels point along local +Z. One continuous casting from the
+// cascabel at the breech to the flared muzzle and back into the bore.
+function barrel(m, h, reach) {
+  const black = { color: [0.007, 0.008, 0.009] };
+  const casting = { color: [0.034, 0.036, 0.04] };
+  m.under(new Matrix4().makeRotationX(Math.PI / 2 - 0.095).setPosition(0, h, 0), () => {
+    m.turned([[0, -1.285], [0.046, -1.274], [0.079, -1.23], [0.081, -1.18], [0.049, -1.14],
+      [0.051, -1.06], [0.103, -1.06], [0.121, -1.032], [0.128, -1.003], [0.259, -1.003],
+      [0.273, -0.982], [0.273, -0.93], [0.26, -0.917], [0.244, -0.02], [0.251, 0], [0.25, 0.025],
+      [0.233, 0.042], [0.187, 1.013], [0.198, 1.025], [0.198, 1.05], [0.183, 1.063],
+      [0.174, 1.39], [0.19, 1.47], [0.205, 1.48], [0.205, 1.53], [0.19, 1.547], [0.094, 1.547],
+      [0.086, 1.535]], casting, { sides: 28 });
+    m.turned([[0.086, 1.535], [0.086, 1.09], [0, 1.09]], black, { sides: 24 });
+    m.box([-0.025, -1.006, -0.29], [0.025, -0.78, -0.252], iron, '');
+    m.box([-0.017, 1.472, -0.223], [0.017, 1.525, -0.2], iron);
+    m.under(new Matrix4().makeRotationZ(-Math.PI / 2).setPosition(0, 0.215, 0), () =>
+      m.turned([[0, -reach], [0.086, -reach], [0.095, 0.013 - reach], [0.095, reach - 0.013], [0.086, reach], [0, reach]], casting, { sides: 16 }));
+  });
+}
+
+// The gun at the walking jetty sits on oak sleepers, with a separate
+// pyramid of round shot on a black tray to the right of the carriage.
+function fixedGun(m) {
+  const oak = { scan: 'wood_planks', turned: true, color: [0.35, 0.132, 0.045] };
+  const base = { color: [0.032, 0.03, 0.028] };
+  m.box([-0.424, -0.24, -1.012], [0.424, 0.095, 0.645], base);
+  m.box([-0.404, 0.095, -0.995], [0.404, 0.111, 0.629], base);
+  m.box([-0.352, 0.228, -0.929], [0.352, 0.361, 0.56], oak, '');
+  m.box([-0.15, 0.36, -0.864], [0.15, 0.446, -0.57], oak);
+  for (const d of [-1, 1]) {
+    const x = d * 0.277;
+    for (const [y, rear, front] of [[0.106, -0.93, 0.56], [0.362, -0.712, 0.553], [0.494, -0.527, 0.545], [0.626, -0.058, 0.537]]) {
+      m.box([x - 0.074, y, rear], [x + 0.074, y + 0.129, front], oak, '');
+    }
+    for (const z of [-0.437, 0.429]) m.box([x - 0.075, 0.25, z], [x + 0.075, 0.625, z + 0.006], PILES);
+  }
+  barrel(m, 0.702, 0.369);
+  m.at([-0.945, 0.086, 0.66], 0, () => roundShot(m));
+}
+
+function roundShot(m) {
+  m.box([-0.257, -0.093, -0.254], [0.257, 0.048, 0.254], iron);
+  for (let i = 0; i < 3; i++) {
+    const row = 3 - i;
+    for (let x = 0; x < row; x++) for (let z = 0; z < row; z++) {
+      m.at([(x - 1 + i * 0.5) * 0.146, 0.121 + 0.104 * i, (z - 1 + i * 0.5) * 0.146], 0, () =>
+        m.turned([[0, -0.073], [0.056, -0.047], [0.073, 0], [0.056, 0.047], [0, 0.073]], iron, { sides: 10, smooth: true, rounded: true }));
+    }
+  }
 }
 
 function post(m, x, z, y, tall) {
@@ -100,7 +180,8 @@ function post(m, x, z, y, tall) {
 
 export function marina(m) {
   decks.forEach((s, i) => jetty(m, s, i));
-  for (const [x, z, y] of [[110.5, -5015.5, 2.16], [131.1, -4955.7, 2.31]]) m.at(pos(x, y, z), 1.775, () => cannon(m));
+  m.at(pos(110.5, 2.06, -5015.5), 1.775, () => fixedGun(m));
+  m.at(pos(131.1, 2.31, -4955.7), 1.775, () => navalGun(m));
   // Timber baulks bound the parking apron and leave the two accesses free.
   for (const [x, z, u, v, n] of [[108, -4964, 130, -4962, 4], [132, -4961, 201, -4906, 12], [199, -4899, 112, -4889, 13],
     [104, -4947, 113, -4944, 2], [101, -4933, 92, -4895, 5], [116, -5009, 125, -4972, 5]]) {

@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
+import { Group, Vector3 } from 'three/webgpu';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createFrame } from '../src/sims/earth/core/frame.js';
 import { Model } from '../src/sims/earth/world/landmarks/kit.js';
 import { QUAY, quay, quayWalkAt } from '../src/sims/earth/world/landmarks/quay.js';
 import { createPopulation } from '../src/sims/earth/model/wildlife.js';
 import { GOLF, golf } from '../src/sims/earth/world/landmarks/golf.js';
-import { marinaAt, marina } from '../src/sims/earth/world/landmarks/marina.js';
+import { createWildlife } from '../src/sims/earth/world/landmarks/wildlife.js';
+import { MARINA, marinaAt, marina } from '../src/sims/earth/world/landmarks/marina.js';
 import { RESORT, resort } from '../src/sims/earth/world/landmarks/resort.js';
 import { FRONTS, frontage } from '../src/sims/earth/world/landmarks/frontages.js';
 import { FOREST, playground, TEMPO, tempo } from '../src/sims/earth/world/landmarks/playground.js';
@@ -111,7 +113,12 @@ const level = quayWalkAt(qx, qz);
 assert.ok(level > 1.4 && level < 1.55, 'Seal view stands on the lower promenade');
 assert.equal(quayWalkAt(154, qz), -Infinity, 'Channel stays open');
 checkView(QUAY, quay, sealsView, level, checkStairs)(BANK.x, BANK.z);
-checkView(FOREST, playground, PLACES.fanoe.find((p) => p.id === FOREST.id), 8.02)(1283.17, 2123.19);
+checkView(FOREST, playground, PLACES.fanoe.find((p) => p.id === FOREST.id), 8.02, (ctx) => {
+  assert.equal(contact(ctx, 1194, 2144.4, 0.29, 7.94).hit, 'wall', 'Owl by the parking area');
+  assert.equal(contact(ctx, 1191, 2146, 0.29, 7.95).hit, null, 'Clear view of the owl');
+  assert.equal(contact(ctx, 1201.95, 2130.33, 0.29, 7.86).hit, 'wall', 'Red gate');
+  assert.equal(contact(ctx, 1294.1, 2102.5, 0.29, 8.2).hit, 'wall', 'Crocodile bench');
+})(1283.17, 2123.19);
 for (const [site, build, y, x, z] of [[TEMPO, tempo, 6.69, -918.4, -4361], [GOLF, golf, 4.65, -782.55, -3390.47], [RESORT, resort, 7.68, RESORT.x, RESORT.z]]) {
   checkView(site, build, PLACES.fanoe.find((p) => p.id === site.id), y)(x, z);
 }
@@ -122,7 +129,18 @@ assert.equal(marinaAt(112, -4900), -Infinity);
 for (const site of [null, ...FRONTS]) {
   const m = new Model(() => 0);
   if (site) frontage(m, site);
-  else marina(m);
+  else {
+    marina(m);
+    const geometry = m.geometry();
+    const root = { visible: true, children: [{ geometry }] };
+    const y = -(MARINA.x ** 2 + MARINA.z ** 2) / 12742000;
+    const obstacleAt = landmarkContact([{ ...MARINA, y, root }]);
+    for (const [x, z, h] of [[110.5, -5015.5, 2.06], [131.1, -4955.7, 2.31]]) {
+      const ctx = { terrain: { heightAt: () => h }, modules: { landmarks: { obstacleAt } } };
+      assert.equal(contact(ctx, x, z, 0.29, h).hit, 'wall', 'Cannon at ' + z);
+    }
+    geometry.dispose();
+  }
   assert.ok(m.index.length > 0 && m.position.every(Number.isFinite) && m.uv.every(Number.isFinite));
 }
 assert.equal(new Set(FRONTS.map((s) => s.id)).size, FRONTS.length);
@@ -245,10 +263,42 @@ const animal = herd[0];
 const origin = { x: animal.x, z: animal.z };
 visitor.x = animal.x - 3;
 visitor.z = animal.z;
-for (let i = 0; i < 75; i++) population.update(visitor, 1 / 60);
+for (let i = 0; i < 12; i++) population.update(visitor, 1 / 60);
+assert.ok(animal.alert && animal.attention > 0.7 && animal.speed < 0.05, 'Look up before fleeing');
+for (let i = 12; i < 75; i++) population.update(visitor, 1 / 60);
 assert.ok(animal.alert && animal.x > origin.x && animal.stride > 0);
 for (let i = 0; i < 350; i++) {
   for (const a of population.update(visitor, 0.08)) assert.ok(a.x < -1230 && a.y === 6);
 }
 assert.equal(population.update({ ...visitor, y: 700 }, 1).length, 0);
-console.log('✔ Shopfronts, playgrounds, resort pool, marina footing and wildlife flight response');
+// Exercise skinning, slope alignment and the pool through an altitude change.
+const world = new Group();
+const animals = createWildlife({
+  world, modules: {}, env: { seaLevel: { value: 0 } },
+  terrain: { heightAt: (x) => 6 + (x + 1300) * 0.02, coverAt: () => 10 },
+});
+const eye = { x: -1300, y: 7, z: -2080 };
+animals.update({ eye, dt: 1 / 60, time: 0 });
+const bodies = world.getObjectByName('Fanø wildlife').children;
+assert.deepEqual(new Set(bodies.map((m) => m.name)), new Set(['deer', 'rabbit', 'pheasant']));
+const count = bodies.length;
+world.updateMatrixWorld();
+const shapes = new Map();
+for (const mesh of bodies) {
+  const { geometry, name } = mesh;
+  if (shapes.has(name)) assert.equal(shapes.get(name), geometry);
+  else shapes.set(name, geometry);
+  const point = new Vector3();
+  for (let i = 0; i < geometry.attributes.position.count; i++) {
+    mesh.getVertexPosition(i, point);
+    assert.ok(mesh.boundingSphere.containsPoint(point), name + ' skin lies within the culling sphere');
+  }
+}
+animals.update({ eye: { ...eye, y: 700 }, dt: 0.05, time: 1 });
+assert.ok(bodies.every((m) => !m.visible));
+animals.update({ eye, dt: 0.05, time: 2 });
+assert.equal(bodies.length, count);
+assert.ok(bodies.every((m) => m.visible));
+animals.dispose();
+assert.equal(world.children.length, 0);
+console.log('✔ Shopfronts, carved figures, resort pool, cannons, marina footing and animated wildlife');

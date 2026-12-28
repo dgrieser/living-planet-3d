@@ -70,6 +70,17 @@ export function createLandmarkMaterial(ctx, sheet = null) {
       height.assign(s.height);
       bump.assign(s.normal);
       porosity.assign(0.6);
+    }).ElseIf(kind.equal(KIND.carved), () => {
+      // Continuous grain through a carved log, including the cut faces.
+      // UV is measured across and along the fibres in metres.
+      const grain = surfaces.noiseAt(uv.mul(vec2(12, 0.83)), 2.45).toVar();
+      const pores = surfaces.noiseAt(uv.mul(vec2(3.2, 1)), 0.48).toVar();
+      const split = smoothstep(0.69, 0.86, grain.r).mul(0.57);
+      color.mulAssign(grain.b.mul(0.84).add(pores.b.mul(0.58)).add(stains.r.mul(0.43)).add(0.083).sub(split).max(0.16));
+      height.assign(grain.b);
+      rough.assign(0.8);
+      bump.assign(normalize(vec3(grain.rg.sub(0.5).mul(0.37).add(pores.rg.sub(0.5).mul(0.3)), 1)));
+      porosity.assign(0.64);
     }).ElseIf(kind.equal(KIND.paint), () => {
       color.mulAssign(stains.r.mul(0.14).add(streaks.b.mul(0.1)).add(0.88));
       rough.assign(stains.b.mul(0.2).add(0.45));

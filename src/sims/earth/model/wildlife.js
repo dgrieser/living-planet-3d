@@ -36,7 +36,7 @@ export function createPopulation(ground) {
         const y = ground(hx, hz, kind);
         if (!Number.isFinite(y)) continue;
         const yaw = rnd() * 2 * PI;
-        cells.set(k, { hx, hz, x: hx, z: hz, y, yaw, goal: yaw, kind, rnd, speed: 0, stride: 0, wait: rnd() * 3, panic: 0, scale: 0.86 + rnd() * 0.19, phase: rnd() * 13 });
+        cells.set(k, { hx, hz, x: hx, z: hz, y, yaw, goal: yaw, kind, rnd, speed: 0, stride: 0, wait: rnd() * 3, panic: 0, attention: 0, glance: 0, scale: 0.86 + rnd() * 0.19, phase: rnd() * 13 });
         break;
       }
     }
@@ -64,9 +64,18 @@ export function createPopulation(ground) {
       a.wait -= dt;
       a.panic = Math.max(0, a.panic - dt);
       if (distance < shy && a.panic < 1) {
-        a.panic = 2.4 + a.rnd();
-        a.wait = 0;
+        // Freeze briefly and look up on first noticing a visitor. Once
+        // running, keep going if pursued instead of pausing on every turn.
+        a.wait = a.panic || distance < 1 ? 0 : 0.36 + a.phase * 0.022;
+        a.rest = a.wait > 0;
+        a.goal = a.yaw;
+        a.panic = 2.4 + a.rnd() + a.wait;
       }
+      a.alert = a.panic > 0 || distance < shy * 1.65;
+      a.attention += ((a.alert ? 1 : 0) - a.attention) * Math.min(1, dt * (a.alert ? 9 : 2));
+      const look = atan2(-dx, -dz) - a.yaw;
+      const glance = a.alert && (!a.panic || a.rest) ? Math.max(-1, Math.min(1, atan2(sin(look), cos(look)))) : 0;
+      a.glance += (glance - a.glance) * Math.min(1, dt * 7);
       if (a.wait <= 0) {
         const home = hypot(a.hx - a.x, a.hz - a.z);
         a.goal = a.panic ? atan2(dx, dz) + (a.rnd() - 0.5) * 0.78 :
@@ -93,7 +102,6 @@ export function createPopulation(ground) {
           a.wait = 0.72;
         }
       }
-      a.alert = a.panic > 0 || distance < shy * 1.65;
       active.push(a);
     }
     return active;

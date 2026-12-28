@@ -74,6 +74,7 @@ export async function create(ctx) {
     const [x, z] = [data.x[i], data.z[i]];
     if (danish && kind === 'statue' && variantName(kind, data.variant[i]) === 'cannon' &&
         (Math.hypot(x - 110.5, z + 5015.5) < 1 || Math.hypot(x - 131.1, z + 4955.7) < 1)) continue;
+    if (danish && kind === 'gate' && Math.hypot(x - 1201.95, z - 2130.33) < 1) continue;
     // The log and rope courses at Skovlegeplads have their own meshes and collision.
     if (danish && kind === 'playground' && (Math.hypot(x - 1285, z - 2096) < 88 || Math.hypot(x + 924, z + 4358) < 32)) continue;
     // The quay mesh includes the surveyed waterside posts, down to the

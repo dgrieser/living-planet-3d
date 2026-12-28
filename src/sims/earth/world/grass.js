@@ -108,6 +108,7 @@ export async function create(ctx) {
     if (ctx.areaId === 'fanoe') {
       const x = (ix + 0.5) * ring.cell, z = (iz + 0.5) * ring.cell;
       if ((x > 1273 && x < 1307 && z > 2095 && z < 2130) ||
+          (x > 1193 && x < 1203 && z > 2140 && z < 2147) ||
           (x > 1230 && x < 1256 && z > 2092 && z < 2122) ||
           (x > 1238 && x < 1273 && z > 2138 && z < 2166) ||
           (x > 1296 && x < 1336 && z > 2019 && z < 2065) ||
@@ -115,6 +116,7 @@ export async function create(ctx) {
           (x > -825 && x < -771 && z > -3404 && z < -3364) ||
           (x > -2590 && x < -2550 && z > -3831 && z < -3786) ||
           (x > 92 && x < 124 && z > -5023 && z < -4962) ||
+          (Math.abs(x - 131.1) < 3.2 + ring.cell / 2 && Math.abs(z + 4955.7) < 2.8 + ring.cell / 2) ||
           (x > -1722 && x < -1696 && z > -2320 && z < -2298)) {
         memory.set(key, 0);
         return 0;

@@ -1,6 +1,9 @@
 /** Fanø Skovlegeplads. Positions from the 2025 Skråfoto and OSM,
  * construction and colours after fanoeskovlegeplads.dk/galleri.
  * The three sections tagged as ships form one long fishing-net course. */
+import { Matrix4 } from 'three/webgpu';
+import { owl, crocodile } from './carvings.js';
+
 export const FOREST = { id: 'skovlegeplads', model: 'playground', x: 1285, z: 2096, range: 520 };
 const log = { scan: 'wood_planks', color: [0.26, 0.194, 0.126] };
 const grey = { scan: 'wood_planks', color: [0.28, 0.254, 0.207] };
@@ -48,27 +51,50 @@ function tunnel(m) {
   }
 }
 
-function crocodile(m) {
-  // A carved log with a broad open jaw and a row of teeth.
-  const carved = { scan: 'wood_planks', color: [0.162, 0.158, 0.122] };
-  for (const x of [-1.23, 1.06]) post(m, x, 0, 0.37, 0.26, bark);
-  m.tube([[-1.45, 0.54, 0], [1.01, 0.61, 0]], 0.45, carved, 10);
-  m.tube([[0.81, 0.55, 0], [2.26, 0.33, 0], [2.96, 0.31, 0.32]], 0.25, carved);
-  for (const z of [-1, 1]) {
-    for (const x of [-0.87, 0.88]) m.tube([[x, 0.58, z * 0.2], [x + 0.24, 0.35, z * 0.61], [x - 0.11, -0.17, z * 0.79]], 0.15, carved);
-    m.tube([[-1.49, 0.86, 0.27 * z], [-1.48, 1.03, 0.27 * z]], 0.128, grey);
-    m.box([-1.61, 0.94, 0.25 * z - 0.056], [-1.56, 1.03, 0.25 * z + 0.056], rubber);
-    for (let i = 0; i < 6; i++) {
-      const x = -2.63 + i * 0.195, y = 0.9 - i * 0.048;
-      m.face([[x, y, z * 0.29], [x + 0.071, y - 0.15, z * 0.29], [x + 0.14, y - 0.03, z * 0.29]], grey, { flip: z < 0 });
+const red = { color: [0.464, 0.041, 0.025] };
+function gate(m) {
+  for (const x of [-1.62, 1.62]) m.box([x - 0.076, -0.29, -0.08], [x + 0.076, 1.19, 0.08], red);
+  m.beam([-1.58, 0.935, 0], [1.58, 0.935, 0], 0.101, 0.13, red);
+  m.beam([-1.58, 0.218, 0], [0.25, 0.932, 0], 0.078, 0.103, red);
+  m.box([-1.51, 0.132, -0.044], [-1.387, 1.015, 0.044], red);
+}
+
+function cartWheel(m, x, y, z) {
+  m.under(new Matrix4().makeRotationX(Math.PI / 2).setPosition(x, y, z), () => {
+    m.turned([[0.068, -0.042], [0.126, -0.042], [0.144, -0.028], [0.144, 0.028], [0.126, 0.042], [0.068, 0.042]], rubber, { sides: 12 });
+    m.turned([[0, -0.051], [0.071, -0.051], [0.071, 0.051], [0, 0.051]], red, { sides: 12 });
+    m.turned([[0, -0.061], [0.019, -0.061], [0.019, 0.061], [0, 0.061]], chain, { sides: 8 });
+  });
+}
+
+function wagon(m) {
+  m.box([-0.53, 0.237, -0.273], [0.53, 0.275, 0.273], bark, '');
+  for (const s of [-1, 1]) {
+    const x = s * 0.392, z = s * 0.264;
+    m.box([-0.53, 0.26, z - 0.016], [0.53, 0.551, z + 0.016], bark, '');
+    m.box([s * 0.519 - 0.015, 0.26, -0.264], [s * 0.519 + 0.015, 0.622, 0.264], bark, '');
+    m.box([x - 0.057, 0.118, -0.307], [x + 0.057, 0.25, 0.307], chain);
+    for (const d of [-1, 1]) {
+      cartWheel(m, x, 0.141, d * 0.328);
+      m.box([x - 0.015, 0.25, d * 0.282 - 0.012], [x + 0.015, 0.56, d * 0.282 + 0.012], chain);
     }
+    m.tube([[0.423, 0.165, z * 0.69], [0.724, 0.238, 0], [1.441, 0.394, 0]], 0.018, chain);
   }
-  m.beam([-2.77, 0.29, 0], [-1.24, 0.42, 0], 0.64, 0.22, carved);
-  m.beam([-2.78, 0.99, 0], [-1.27, 0.76, 0], 0.69, 0.25, carved);
-  for (let i = 0; i < 11; i++) {
-    const x = i * 0.204 - 1.18;
-    m.beam([x, 1.01, -0.21], [x + 0.1, 1.016, 0.21], 0.127, 0.124, grey);
+  m.tube([[1.44, 0.395, -0.13], [1.44, 0.395, 0.13]], 0.026, rubber);
+}
+
+function barrow(m) {
+  const yellow = { color: [0.93, 0.557, 0.026] };
+  m.slab([[-0.41, 0.385, 0.18], [0.27, 0.385, 0.18], [0.27, 0.385, -0.18], [-0.41, 0.385, -0.18]], chain, 0.037);
+  for (const d of [-1, 1]) {
+    const z = d * 0.178;
+    m.beam([-0.439, 0.178, z * 1.55], [0.329, 0.296, z * 1.55], 0.031, 0.292, chain);
+    m.tube([[-0.648, 0.202, z * 0.54], [-0.32, 0.39, z], [-0.102, 0.392, z], [0.051, 0.701, z],
+      [0.19, 0.706, z], [0.29, 0.388, z], [1.01, 0.401, z * 1.29]], 0.021, yellow);
+    m.tube([[0.917, 0.403, z * 1.24], [1.067, 0.404, z * 1.32]], 0.025, rubber);
+    m.beam([-0.403, 0.359, z], [-0.403, 0.056, z * 1.55], 0.34, 0.03, chain);
   }
+  cartWheel(m, -0.648, 0.164, 0);
 }
 
 function traverse(m) {
@@ -95,7 +121,15 @@ function swing(m) {
 export function playground(m) {
   const at = (x, y, z, turn, build) => m.at([x - FOREST.x, y, z - FOREST.z], turn, () => build(m));
   at(1283.17, 8.06, 2123.19, -0.055, tunnel);
-  at(1294.1, 8.18, 2102.5, -0.25, crocodile);
+  at(1194, 7.95, 2144.4, -0.84, owl);
+  at(1201.95, 7.86, 2130.33, -0.78, gate);
+  at(1199.7, 7.72, 2143.6, 0, () => {
+    m.tube([[0, 0.18, -2.02], [0, 0.18, 2.45]], 0.206, grey, 10);
+    for (const z of [-1.52, -0.26, 1.08]) m.at([-1.53, 0.074, z], z * 0.12, () => wagon(m));
+    m.at([1.13, -0.02, 0], Math.PI, () => barrow(m));
+    m.at([1.13, -0.02, 1.19], Math.PI, () => barrow(m));
+  });
+  at(1294.1, 8.16, 2102.5, -0.25, crocodile);
   at(1246.3, 8.1, 2105, 1.07, traverse);
   at(1241, 8.12, 2113, 0.39, traverse);
   at(1288.11, 8.13, 2081.41, 0.53, swing);

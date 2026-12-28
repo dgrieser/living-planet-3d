@@ -10,7 +10,7 @@ const { ShapeUtils, Vector2 } = THREE;
  * What a face shows; `aLook.w`. sheet, rail = a place in a painted picture of the whole model, the second with see-through gaps;
  * picture = one of the photographed windows of the facade materials; paving = laid or cast ground (`laying`).
  */
-export const KIND = Object.freeze({ scan: 0, paint: 1, glass: 2, lamp: 3, metal: 4, sheet: 5, rail: 6, picture: 7, paving: 8 });
+export const KIND = Object.freeze({ scan: 0, paint: 1, glass: 2, lamp: 3, metal: 4, sheet: 5, rail: 6, picture: 7, paving: 8, carved: 9 });
 /** How paving looks: square slabs, oblong slabs with staggered joints, washed pebbles, asphalt, concrete in long sections, steel grating, broken rock */
 export const LAYING = Object.freeze({ square: 0, oblong: 1, pebbles: 2, asphalt: 3, cast: 4, grating: 5, rock: 6 });
 
