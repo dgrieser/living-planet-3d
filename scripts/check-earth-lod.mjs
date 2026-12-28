@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { keepSurvey, surface } from '../src/sims/earth/world/houses/parse.js';
 import { createSurvey } from '../src/sims/earth/world/houses/survey.js';
 import { createTileClient } from '../src/sims/earth/data/tileClient.js';
+import { fitRoads } from '../src/sims/earth/data/fanoePaths.js';
 import { advanceFade } from '../src/sims/earth/world/lod.js';
 
 function fadeAt(fps, seconds) {
@@ -107,4 +108,18 @@ assert.equal(bytes.length, meta.vertices * 12);
 assert.ok(index.every((i) => i < meta.vertices));
 assert.ok(floats.every(Number.isFinite));
 assert.ok(low < high && floats.every((v, i) => i % 6 !== 1 || (v >= low && v <= high)));
+const before = bytes.slice();
+fitRoads(0, -6, index, floats, bytes);
+let north = false, south = false;
+for (let i = 0; i < meta.vertices; i++) {
+  const offset = i * 12 + 4;
+  if (bytes[offset] === before[offset]) continue;
+  const x = floats[i * 6], z = floats[i * 6 + 2] - 6144;
+  assert.ok(Math.abs(x - 131) < 3 && Math.abs(z + 5397) < 13, 'Only the traffic island is repaved');
+  assert.equal(bytes[offset], 2);
+  assert.equal(before[offset + 1], 0, 'No lane markings on filled wedges');
+  if (z < -5398) north = true;
+  if (z > -5395) south = true;
+}
+assert.ok(north && south, 'Continuous paving at both gables of the ferry hut');
 console.log('✔ The road worker transfers a complete, bounded Nordby mesh');

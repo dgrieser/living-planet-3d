@@ -27,6 +27,15 @@ export function beachPath(z) {
 }
 
 export function fitRoads(cx, cz, index, floats, bytes) {
+  if (cx === 0 && cz === -6) {
+    // The two unmarked asphalt wedges abutting the hut's footprint
+    // are part of the paved island. Leave the actual road ribbons alone.
+    for (let i = 0; i < floats.length / 6; i++) {
+      if (bytes[i * 12 + 4] || bytes[i * 12 + 5] || floats[i * 6 + 5]) continue;
+      const x = floats[i * 6], z = floats[i * 6 + 2] - 6144;
+      if (x > 128.7 && x < 131.8 && z > -5401.7 && z < -5384.4) bytes[i * 12 + 4] = 2;
+    }
+  }
   if (cx === 0 && cz === -5) {
     // Remove the flat bridge across the zebra. The dike is already
     // paved in the land-cover tiles. Use that surface all the way up,

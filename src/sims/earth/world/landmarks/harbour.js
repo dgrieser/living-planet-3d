@@ -166,7 +166,54 @@ function dogs(m) {
   for (const d of [-1, 1]) m.at([d * 0.334, 3.249, 0], 0.23 - d * 0.14, () => spaniel(m));
 }
 
+// The black timber hut on the narrow island south of the ferry queue.
+// The road bake already cuts out its footprint, but the building tile
+// omits it. April 2025 Skråfoto, looking north, west and straight down.
+function islandHut(m) {
+  const boards = { ...BOARDS, turned: true };
+  const felt = { scan: 'plaster_rough', color: [0.09, 0.091, 0.089] };
+  const door = { scan: 'wood_planks', turned: true, color: [0.024, 0.085, 0.063] };
+  const window = (x) => ({
+    x, y: 1.07, w: 0.89, h: 0.86, depth: 0.08, frame: WHITE, reveal: WHITE,
+    mullions: 1, frameWidth: 0.085, fill: { kind: KIND.glass, color: [0.02, 0.031, 0.04] },
+  });
+  const w = 1.41, l = 1.8;
+  m.box([-w - 0.04, -0.29, -l - 0.04], [w + 0.04, 0.1, l + 0.04], STONE);
+  for (const d of [-1, 1]) {
+    m.at([0, 0, l * d], d > 0 ? 0 : Math.PI, () => {
+      m.wall([[-w, 0.1], [w, 0.1], [w, 2.26], [0, 2.86], [-w, 2.26]], boards, d > 0 ? [window(0)] : []);
+      for (const side of [-1, 1]) m.beam([0, 2.86, 0.123], [side * 1.55, 2.21, 0.123], 0.043, 0.09, WHITE);
+    });
+    m.at([w * d, 0, 0], d * Math.PI / 2, () => {
+      const entrance = { x: 1, y: 0.12, w: 0.88, h: 1.93, fill: door, depth: 0.075, frame: BOARDS };
+      m.wall([[-l, 0.1], [l, 0.1], [l, 2.28], [-l, 2.28]], boards, d > 0 ? [window(-0.88), entrance] : [window(0.94)]);
+      for (const side of [-1, 1]) m.box([side * l - 0.047, 0.085, -0.058], [side * l + 0.047, 2.23, 0.035], BOARDS);
+      if (d > 0) {
+        m.box([0.63, 1.04, -0.08], [0.77, 1.073, 0.014], ZINC);
+        m.box([0.46, 0, -0.03], [1.54, 0.12, 0.24], STONE);
+      }
+    });
+    // Felt strips run down each pitch. The white fascia follows both gables.
+    m.slab([[0, 2.953, 1.94 * d], [1.56 * d, 2.298, 1.94 * d],
+      [1.56 * d, 2.298, -1.94 * d], [0, 2.953, -1.94 * d]], felt, 0.095, BLACK);
+    for (let i = -2; i <= 2; i++) m.beam([0, 2.959, 0.73 * i], [d * 1.56, 2.304, 0.73 * i], 0.035, 0.012, BLACK);
+  }
+  m.beam([0, 2.96, -1.95], [0, 2.96, 1.95], 0.11, 0.053, felt);
+  // Freestanding notice facing traffic approaching from the south.
+  m.at([0.68, 0, 3.78], 0.19, () => {
+    for (const x of [-0.46, 0.46]) m.log([x, -0.2, 0], [x, 1.47, 0], 0.033, ZINC);
+    m.box([-0.56, 0.29, 0], [0.56, 1.51, 0.066], ZINC, '');
+    m.box([-0.53, 0.32, 0.066], [0.53, 1.48, 0.073], WHITE);
+    // Only the faint bands on the white notice resolve in the photographs.
+    for (const [y, w] of [[0.66, 0.28], [0.73, 0.32], [1.01, 0.24]]) {
+      m.quad([-w, y, 0.075], [w, y, 0.075], [w, y + 0.028, 0.075], [-w, y + 0.028, 0.075], TEXT);
+    }
+  });
+}
+
 export function harbour(m) {
+  // 2.15 m DVR90, plus the 13 cm fall of the harbour model's origin.
+  m.at([131.02, 2.28, -5397.08], -0.081, () => islandHut(m));
   m.at([150.84, 2.72, -5526.38], 1.03, () => dogs(m));
   for (const [x, z, h] of BENCHES) m.at([x, h, z], ALONG, () => m.box([-1.9, -0.15, -0.25], [1.9, 0.46, 0.25], STONE));
   for (const [x, z, h] of CUBES) m.at([x, h, z], ALONG - 0.2, () => m.box([-0.5, -0.15, -0.42], [0.5, 0.78, 0.42], PALE));

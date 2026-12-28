@@ -10,6 +10,7 @@ import { markings, nordbyPaint } from '../src/sims/earth/world/nordbyPaint.js';
 import { createPopulation } from '../src/sims/earth/model/wildlife.js';
 import { PAELEBJERG, paelebjerg, platformAt } from '../src/sims/earth/world/landmarks/paelebjerg.js';
 import { KIKKEBJERG, kikkebjerg, summitAt } from '../src/sims/earth/world/landmarks/kikkebjerg.js';
+import { harbour } from '../src/sims/earth/world/landmarks/harbour.js';
 import { GOLF, golf } from '../src/sims/earth/world/landmarks/golf.js';
 import { createWildlife } from '../src/sims/earth/world/landmarks/wildlife.js';
 import { MARINA, marinaAt, marina } from '../src/sims/earth/world/landmarks/marina.js';
@@ -194,6 +195,18 @@ const replaced = rindby.filter((b) => {
   return Math.hypot(x - restaurant.x, z - restaurant.z) < 30 && known('fanoe', x, z)?.hidden;
 });
 assert.deepEqual(replaced.map((b) => b.use).sort(), [323, 333]);
+
+// The road tile leaves a hole for the black hut, but the building
+// inventory omits it. Check the custom mesh and both flanking lanes.
+const island = new Model(() => 0);
+harbour(island);
+const hutGeometry = island.geometry();
+const hutRoot = { visible: true, children: [{ geometry: hutGeometry }] };
+const hutContact = landmarkContact([{ x: 0, y: -(170 ** 2 + 5550 ** 2) / 12742000, z: 0, root: hutRoot }]);
+const islandCtx = { terrain: { heightAt: () => 2.15 }, modules: { landmarks: { obstacleAt: hutContact } } };
+assert.equal(contact(islandCtx, 130.9, -5395.22, 0.29, 2.15).hit, 'wall', 'Hut faces the approach');
+for (const x of [126, 135]) assert.equal(contact(islandCtx, x, -5397, 0.29, 2.15).hit, null, 'Lanes clear of hut');
+hutGeometry.dispose();
 
 // Both ends of the green gable trim by Nordby harbour must terminate
 // on the surveyed roof. The uncorrected strip overshoots it by 2.12 m.
