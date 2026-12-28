@@ -3,13 +3,19 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createFrame } from '../src/sims/earth/core/frame.js';
 import { Model } from '../src/sims/earth/world/landmarks/kit.js';
 import { QUAY, quay, quayWalkAt } from '../src/sims/earth/world/landmarks/quay.js';
-import { FOREST, playground } from '../src/sims/earth/world/landmarks/playground.js';
+import { createPopulation } from '../src/sims/earth/model/wildlife.js';
+import { GOLF, golf } from '../src/sims/earth/world/landmarks/golf.js';
+import { marinaAt, marina } from '../src/sims/earth/world/landmarks/marina.js';
+import { RESORT, resort } from '../src/sims/earth/world/landmarks/resort.js';
+import { FRONTS, frontage } from '../src/sims/earth/world/landmarks/frontages.js';
+import { FOREST, playground, TEMPO, tempo } from '../src/sims/earth/world/landmarks/playground.js';
 import { SHOPS } from '../src/sims/earth/world/landmarks/shops.js';
 import { landmarkContact } from '../src/sims/earth/world/landmarks/contact.js';
 import { contact, walk } from '../src/sims/earth/model/contact.js';
 import { loadBundle } from '../src/sims/earth/core/bundle.js';
 import { createRoute, FERRY } from '../src/sims/earth/world/landmarks/ferry.js';
-import { readBuildings } from '../src/sims/earth/world/houses/parse.js';
+import { retail } from '../src/sims/earth/world/houses/retail.js';
+import { createFootprints, readBuildings } from '../src/sims/earth/world/houses/parse.js';
 import { MOMENTS, PLACES } from '../src/sims/earth/model/moments.js';
 import { attendance, BANK, createColony, MAX_SEALS } from '../src/sims/earth/model/seals.js';
 import { CHUNK, DETAIL_CELL, FINISH, SIGN_ROWS, SIGNS } from '../src/sims/earth/world/houses/format.js';
@@ -106,6 +112,22 @@ assert.ok(level > 1.4 && level < 1.55, 'Seal view stands on the lower promenade'
 assert.equal(quayWalkAt(154, qz), -Infinity, 'Channel stays open');
 checkView(QUAY, quay, sealsView, level, checkStairs)(BANK.x, BANK.z);
 checkView(FOREST, playground, PLACES.fanoe.find((p) => p.id === FOREST.id), 8.02)(1283.17, 2123.19);
+for (const [site, build, y, x, z] of [[TEMPO, tempo, 6.69, -918.4, -4361], [GOLF, golf, 4.65, -782.55, -3390.47], [RESORT, resort, 7.68, RESORT.x, RESORT.z]]) {
+  checkView(site, build, PLACES.fanoe.find((p) => p.id === site.id), y)(x, z);
+}
+assert.ok(Math.abs(marinaAt(111, -5029.36) - 2.175) < 0.001);
+assert.equal(marinaAt(154, -4833), 1.41);
+assert.equal(marinaAt(154, -4826), -Infinity);
+assert.equal(marinaAt(112, -4900), -Infinity);
+for (const site of [null, ...FRONTS]) {
+  const m = new Model(() => 0);
+  if (site) frontage(m, site);
+  else marina(m);
+  assert.ok(m.index.length > 0 && m.position.every(Number.isFinite) && m.uv.every(Number.isFinite));
+}
+assert.equal(new Set(FRONTS.map((s) => s.id)).size, FRONTS.length);
+assert.ok(known('fanoe', 1304, 2052.6).open);
+assert.equal(known('luebbecke', 1304, 2052.6), null);
 for (const shop of SHOPS) {
   const pose = PLACES.fanoe.find((p) => p.id === shop.id);
   const build = (model) => model.at([0, shop.level, 0], 0, () => shop.build(model));
@@ -157,6 +179,7 @@ const labels = new Set();
 const expected = [];
 const placed = [];
 let finishes = 0;
+const outlets = new Set();
 assert.ok(signColumns('fanoe') * 256 <= 4096);
 assert.equal(names[houseSign(null, -982.9, -1249.4)], 'Ancor');
 for (const file of readdirSync(new URL('buildings/', base))) {
@@ -164,11 +187,25 @@ for (const file of readdirSync(new URL('buildings/', base))) {
   const key = file.split('.')[0];
   const [cx, cz] = key.split('_').map(Number);
   if (cz < -6) continue;
-  const { meta, data } = await loadBundle('buildings/' + file);
+  const bundle = await loadBundle('buildings/' + file);
+  const { meta, data } = bundle;
+  const fronts = FRONTS.filter(({ x, z }) => Math.floor(x / CHUNK) === cx && Math.floor(z / CHUNK) === cz);
+  if (fronts.length) {
+    const footprints = createFootprints(readBuildings(bundle));
+    for (const { id, x, z, rot } of fronts) {
+      const wall = footprints.at(x - cx * CHUNK - 0.9 * Math.sin(rot), z - cz * CHUNK + 0.9 * Math.cos(rot));
+      assert.ok(!wall, id + ' entrance faces a wall');
+    }
+  }
   const cells = new Set();
   for (let i = 0; i < meta.count; i++) {
     const x = data.bx[i], z = data.bz[i];
     const id = houseSign(meta.names[data.bName[i]], cx * CHUNK + x, cz * CHUNK + z);
+    if (known('fanoe', cx * CHUNK + x, cz * CHUNK + z)?.store) {
+      for (const [name, , , bx, bz] of retail) {
+        if (Math.abs(bx - cx * CHUNK - x) < 0.11 && Math.abs(bz - cz * CHUNK - z) < 0.11) outlets.add(name);
+      }
+    }
     if (cottageAt(cx * CHUNK + x, cz * CHUNK + z)?.paint) finishes++;
     if (id == null) continue;
     expected.push(id);
@@ -198,3 +235,20 @@ assert.deepEqual(labels, new Set(names.slice(SIGNS.fanoe.length)));
 assert.deepEqual(placed.sort(), expected.sort(), 'Include every occurrence of repeated names');
 assert.equal(finishes, 501);
 console.log(`✔ ${finishes} cottage finishes, ${placed.length} façades carry ${labels.size} distinct house names`);
+
+assert.deepEqual(outlets, new Set(FRONTS.map((s) => s.id)));
+const visitor = { x: -1300, y: 7, z: -2080 };
+const population = createPopulation((x) => x < -1230 ? 6 : NaN);
+const herd = population.update(visitor, 0.016);
+assert.deepEqual(new Set(herd.map((a) => a.kind)), new Set(['deer', 'rabbit', 'pheasant']));
+const animal = herd[0];
+const origin = { x: animal.x, z: animal.z };
+visitor.x = animal.x - 3;
+visitor.z = animal.z;
+for (let i = 0; i < 75; i++) population.update(visitor, 1 / 60);
+assert.ok(animal.alert && animal.x > origin.x && animal.stride > 0);
+for (let i = 0; i < 350; i++) {
+  for (const a of population.update(visitor, 0.08)) assert.ok(a.x < -1230 && a.y === 6);
+}
+assert.equal(population.update({ ...visitor, y: 700 }, 1).length, 0);
+console.log('✔ Shopfronts, playgrounds, resort pool, marina footing and wildlife flight response');

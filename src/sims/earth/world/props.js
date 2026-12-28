@@ -72,8 +72,10 @@ export async function create(ctx) {
   for (let i = 0; i < meta.count; i++) {
     const kind = kindName(i);
     const [x, z] = [data.x[i], data.z[i]];
+    if (danish && kind === 'statue' && variantName(kind, data.variant[i]) === 'cannon' &&
+        (Math.hypot(x - 110.5, z + 5015.5) < 1 || Math.hypot(x - 131.1, z + 4955.7) < 1)) continue;
     // The log and rope courses at Skovlegeplads have their own meshes and collision.
-    if (danish && kind === 'playground' && Math.hypot(x - 1285, z - 2096) < 70) continue;
+    if (danish && kind === 'playground' && (Math.hypot(x - 1285, z - 2096) < 88 || Math.hypot(x + 924, z + 4358) < 32)) continue;
     // The quay mesh includes the surveyed waterside posts, down to the
     // mooring irons. Don't leave a second, invisible obstacle in the walk.
     if (danish && kind === 'bollard' && Number.isFinite(quayWalkAt(x, z, 0.7))) continue;
@@ -164,6 +166,8 @@ export async function create(ctx) {
         const b = (p + 1) / parts;
         // The mapped barrier here is the row of posts on the sea wall.
         const mid = (a + b) / 2;
+        if (danish && (kind === 'hedge' || kind === 'fence_wire') &&
+            Math.hypot(x0 + (x1 - x0) * mid + 782.55, z0 + (z1 - z0) * mid + 3390.47) < 3.75) continue;
         if (danish && kind === 'guard_rail' && Number.isFinite(quayWalkAt(x0 + (x1 - x0) * mid, z0 + (z1 - z0) * mid, 2.3))) continue;
         pieces.push({
           kind, variant, height, white, seed, run: run + length * a,
@@ -247,6 +251,34 @@ export async function create(ctx) {
     return (day > 330 || day < 7 ? 1 : 0) + (day > 105 && day < 290 ? 2 : 0);
   }
   let seasonWas = season();
+
+  // Additional occupied berths visible in the spring aerial. Use the same
+  // boat meshes, tide displacement and distance tiers as the surveyed fleet.
+  if (danish) {
+    for (const [north, side, berths] of [
+      [true, -1, [144, 148, 157, 161, 168, 177, 182, 199, 205]],
+      [true, 1, [135, 147, 155, 162, 166, 171, 178, 184, 197, 204, 211, 217]],
+      [false, -1, [149, 169, 173, 180, 185, 197, 202, 207]],
+    ]) {
+      for (const x of berths) {
+        const seed = chance(x, side);
+        const size = 5.3 + seed * 2.96;
+        const z = (north ? -4831.5 : -4788.6) - 0.054 * (x - 126) + side * (size * 0.5 + 1.94);
+        const key = `${Math.floor(x / WIDE)},${Math.floor(z / WIDE)}`;
+        if (!wideCells.has(key)) wideCells.set(key, []);
+        wideCells.get(key).push({ x, z, seed, size, rot: side < 0 ? Math.PI - 0.054 : -0.054 });
+      }
+    }
+  }
+
+  function moored({ x, z, seed, size, rot }, ox, oz) {
+    const variant = seed > 0.71 ? 'sailing_yacht' : 'motor_boat';
+    for (const detail of [0, 1]) {
+      const found = models.get('boat', variant, size, seed, detail, blank(variant), '');
+      batch.add(found.template, { x: x - ox, y: -(x * x + z * z) / 12742000, z: z - oz, rot, scale: found.scale,
+        range: detail ? look.detail.value : WIDE_RANGE.boat, seed, tint: 1, sway: 0, tier: (detail ? TIER.all : TIER.beyond) + AFLOAT });
+    }
+  }
 
   const rangeOf = (kind) => WIDE_RANGE[kind] ?? RANGE[kind] * Math.max(0.6, share);
 
@@ -342,7 +374,7 @@ export async function create(ctx) {
     },
     * wide(cx, cz) {
       const [ox, oz] = [cx * WIDE, cz * WIDE];
-      for (const i of wideCells.get(`${cx},${cz}`) ?? []) yield placePoint(i, ox, oz, TIER.beyond);
+      for (const i of wideCells.get(`${cx},${cz}`) ?? []) yield typeof i === 'number' ? placePoint(i, ox, oz, TIER.beyond) : moored(i, ox, oz);
       return mesh(ox, oz, WIDE);
     },
   };

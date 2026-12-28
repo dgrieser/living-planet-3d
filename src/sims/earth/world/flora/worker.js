@@ -45,11 +45,11 @@ function crowding(n, x, z, height, radius) {
   return out;
 }
 
-async function chunk({ url, local, cx, cz }) {
+async function chunk({ url, local, area, cx, cz }) {
   const bundle = (local && await loadBundle(local).catch(() => null)) || await loadBundle(url);
   if (!bundle) return null;
   const { tx, tz, ty, tHeight, tRadius, tSpecies, tFlags, tTint } = bundle.data;
-  const n = tx.length;
+  let n = tx.length;
   const x = Float32Array.from(tx, (v) => v / 64);
   const z = Float32Array.from(tz, (v) => v / 64);
   const height = Float32Array.from(tHeight, (v) => Math.max(0.6, v * 0.2));
@@ -58,10 +58,16 @@ async function chunk({ url, local, cx, cz }) {
   const rng = randomOf((cx * 73856093) ^ (cz * 19349663));
   // any beginning of the list is spread over the whole chunk, large trees a little earlier: distant chunks draw only a part
   const random = Float32Array.from({ length: n }, rng);
-  const order = Uint32Array.from({ length: n }, (_, i) => i);
+  let order = Uint32Array.from({ length: n }, (_, i) => i);
   const priority = Float32Array.from({ length: n }, (_, i) => random[i] - height[i] * 0.02);
   order.sort((a, b) => priority[a] - priority[b]);
 
+  // Two canopy detections are the lintel of the pirate golf gate.
+  // Remove them from the inventory before rendering and collision share it.
+  if (area === 'fanoe' && cx === -1 && cz === -4) {
+    order = order.filter((i) => Math.hypot(x[i] - CHUNK + 782.55, z[i] - 4 * CHUNK + 3390.47) > 2.45);
+    n = order.length;
+  }
   const data = new Float32Array(n * 8);
   const used = new Set();
   let top = -Infinity;

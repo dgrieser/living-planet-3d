@@ -88,7 +88,7 @@ export function createLabels(container, { areas, onArea }) {
       const named = places.filter(({ model }) => model !== 'nordby' && model !== 'sonderho').map((place) => ({ place }));
       if (area === 'fanoe') {
         for (const { id, lat, lon } of PLACES.fanoe) {
-          if (['kikkebjerg', 'skovlegeplads', 'spar', 'stoppestedet', 'letkob', 'nyform', 'superbrugsen', 'lookout'].includes(id)) {
+          if (['kikkebjerg', 'temposkoven', 'vesterhavet', 'piratgolf', 'skovlegeplads', 'spar', 'stoppestedet', 'letkob', 'nyform', 'superbrugsen', 'lookout'].includes(id)) {
             named.push({ lat, lon, key: `sims.earth.places.${id}` });
           }
         }

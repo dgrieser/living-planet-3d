@@ -68,6 +68,7 @@ async function planChunk({ key, base, area, skip, local, pageOffset }) {
   for (const b of buildings) {
     const own = known(area, b.x + cx * CHUNK, b.z + cz * CHUNK);
     b.hidden = own?.hidden || ((b.flags & 16) !== 0 && skip.includes(b.name));
+    if (own?.open) b.open = true;
     if (b.hidden) continue;
     const rnd = randomOf(b.seed * 977 + b.id);
     if (own) b.style = own.style ?? b.style;

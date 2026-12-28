@@ -5,7 +5,12 @@
 import * as THREE from 'three/webgpu';
 import { landmarkContact } from './landmarks/contact.js';
 import { Model } from './landmarks/kit.js';
-import { FOREST, playground } from './landmarks/playground.js';
+import { FRONTS, frontage } from './landmarks/frontages.js';
+import { villageSigns } from './landmarks/lettering.js';
+import { MARINA, marina, marinaAt } from './landmarks/marina.js';
+import { RESORT, resort } from './landmarks/resort.js';
+import { GOLF, golf } from './landmarks/golf.js';
+import { FOREST, playground, TEMPO, tempo } from './landmarks/playground.js';
 import { SHOPS, shopSigns } from './landmarks/shops.js';
 import { QUAY, quay, quayWalkAt } from './landmarks/quay.js';
 import { andreas, nordby, sonderho } from './landmarks/churches.js';
@@ -17,6 +22,7 @@ import { deckAt, LANDING_HEIGHT, FERRYQUAY, ferryquay } from './landmarks/ferryq
 import { FORESHORE, foreshore, jettyAt } from './landmarks/foreshore.js';
 import { bunkers } from './landmarks/bunkers.js';
 import { createSeals } from './landmarks/seals.js';
+import { createWildlife } from './landmarks/wildlife.js';
 import { createKites } from './landmarks/kites.js';
 import { DANIBO, danibo, forecourtAt } from './landmarks/danibo.js';
 import { createLandmarkMaterial } from './landmarks/material.js';
@@ -25,12 +31,17 @@ import { DATA_URL } from '../data/sources.js';
 const MILLS = new Set(['sonderho_mill', 'koenigsmuehle', 'struckhof']);
 /** models without a name on the map, seen from nearby only: the square and the quay of the ferry in Nordby, the house at the old quay */
 const HARBOUR = { id: 'harbour', model: 'harbour', x: 170, z: -5550, range: 1800 };
-const UNNAMED = [HARBOUR, FOREST, ...SHOPS, { id: 'danibo', model: 'danibo', x: DANIBO.x, z: DANIBO.z, rot: -DANIBO.turn, range: 5000 }, QUAY, FERRYQUAY, FORESHORE]
+const UNNAMED = [HARBOUR, FOREST, TEMPO, GOLF, RESORT, MARINA, ...SHOPS, ...FRONTS, { id: 'danibo', model: 'danibo', x: DANIBO.x, z: DANIBO.z, rot: -DANIBO.turn, range: 5000 }, QUAY, FERRYQUAY, FORESHORE]
   .map((p) => ({ ...p, y: -(p.x ** 2 + p.z ** 2) / (2 * 6371000) })); // their heights are above the sea, and the sea falls away from the flat frame of the area
 /** model → { build, flood: floodlight at the foot (klux), sheet: painted picture on some of its faces, floor: (x, z) → what one stands on } */
 const MODELS = {
   andreas: { build: andreas, flood: 0.004 }, nordby: { build: nordby, flood: 0.001 }, sonderho: { build: sonderho, flood: 0.0015 }, wartturm: { build: wartturm, flood: 0 },
   harbour: { build: (m) => m.at([-HARBOUR.x, 0, -HARBOUR.z], 0, () => harbour(m)), flood: 0 },
+  tempo: { build: tempo, flood: 0 },
+  golf: { build: golf, flood: 0, sheet: 'village' },
+  marina: { build: marina, flood: 0, sheet: 'village', floor: marinaAt },
+  resort: { build: resort, flood: 0, sheet: 'village' },
+  front: { build: frontage, flood: 0, sheet: 'village' },
   playground: { build: playground, flood: 0 },
   shop: { build: (m, p) => m.at([0, p.level, 0], 0, () => p.build(m)), flood: 0, sheet: 'shops' },
   quay: { build: quay, flood: 0, floor: quayWalkAt },
@@ -90,6 +101,7 @@ export async function create(ctx) {
   ctx.world.add(group);
   const models = new Set(places.map((p) => p.model));
   const seals = ctx.areaId === 'fanoe' ? createSeals(ctx) : null;
+  const wildlife = ctx.areaId === 'fanoe' ? createWildlife(ctx) : null;
   const kites = ctx.areaId === 'fanoe' ? createKites(ctx) : null;
   const lamps = [];
   const floors = places.map((p) => MODELS[p.model]?.floor).filter(Boolean);
@@ -116,6 +128,7 @@ export async function create(ctx) {
       Object.assign(sheet, { name, flipY: false, colorSpace: THREE.SRGBColorSpace, needsUpdate: true, ...options });
       paints[name] = { sheet, material: createLandmarkMaterial(ctx, sheet) };
     };
+    if (name === 'village') return use(new THREE.CanvasTexture(villageSigns()), { anisotropy: ctx.quality.anisotropy });
     if (name === 'shops') return use(new THREE.CanvasTexture(shopSigns()), { anisotropy: ctx.quality.anisotropy });
     const { size, blank } = SHEETS[name];
     const load = async () => {
@@ -227,7 +240,7 @@ export async function create(ctx) {
     obstacleAt: landmarkContact(places),
     footing(x, z) {
       if (ctx.areaId !== 'fanoe') return;
-      if (Number.isFinite(jettyAt(x, z))) return 'wood';
+      if (Number.isFinite(jettyAt(x, z)) || Number.isFinite(marinaAt(x, z))) return 'wood';
       if (Number.isFinite(quayWalkAt(x, z)) || Number.isFinite(deckAt(x, z))) return 'paving';
     },
     ships, seals, decks, sail: course ? sail : null,
@@ -241,6 +254,7 @@ export async function create(ctx) {
       const { dt, eye, date, cut } = tick;
       seals?.update(tick);
       kites?.update(tick);
+      wildlife?.update(tick);
       let budget = ctx.state.fast ? Infinity : 1;
       const wind = env.wind.value;
       const speed = wind.length();
@@ -265,6 +279,7 @@ export async function create(ctx) {
       ctx.lamps.set('landmarks', []);
       seals?.dispose();
       kites?.dispose();
+      wildlife?.dispose();
       for (const f of floors) ctx.terrain.floors.delete(f);
       group.removeFromParent();
       group.traverse((o) => o.geometry?.dispose());

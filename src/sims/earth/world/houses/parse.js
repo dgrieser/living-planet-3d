@@ -323,8 +323,8 @@ export function createFootprints(buildings) {
       const bounds = [];
       const first = [0];
       const all = [];
-      edges.forEach((e) => {
-        if (!e) return;
+      edges.forEach((e, id) => {
+        if (!e || buildings[id].open) return;
         bounds.push(...e.bounds);
         for (const v of e.list) all.push(v);
         first.push(all.length / 4);

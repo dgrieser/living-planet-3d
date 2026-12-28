@@ -7,8 +7,9 @@
 import * as THREE from 'three/webgpu';
 import {
   Discard, Fn, If, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, dFdx, dFdy, dot, float, floor, fract, int, length, luminance,
-  mat4, max, min, mix, modelViewMatrix, normalize, positionLocal, positionWorld, renderGroup, saturate, select, sign, smoothstep, step, uniform, uniformArray, vec2, vec3, vec4,
+  mat4, max, min, mix, modelViewMatrix, normalize, positionLocal, positionWorld, renderGroup, saturate, select, sign, smoothstep, step, texture, uniform, uniformArray, vec2, vec3, vec4,
 } from 'three/tsl';
+import { nordbyPaint, PAINT_AREA } from './nordbyPaint.js';
 import { quayWalkAt } from './landmarks/quay.js';
 import { advanceFade } from './lod.js';
 
@@ -51,6 +52,7 @@ export async function create(ctx) {
   const available = new Set(index.chunks);
   const range = uniform(new THREE.Vector2(...(RANGE[ctx.quality.id] ?? RANGE.high))).setGroup(renderGroup);
   const fade = uniform(1).onObjectUpdate(({ object }) => object.userData.fade ?? 1);
+  const harbour = ctx.areaId === 'fanoe' ? nordbyPaint() : null;
   const material = createMaterial();
   const chunks = new Map();
   const arrivals = [];
@@ -301,7 +303,21 @@ export async function create(ctx) {
       });
 
       // --- paint
-      If(mark.greaterThan(0), () => {
+      const mapped = float(0).toVar();
+      if (harbour) {
+        const [x, z, width, depth] = PAINT_AREA;
+        // p wraps every 8192 m. The surveyed markings need the actual area frame.
+        const area = position.xz.add(env.anchor.xz);
+        const uv = area.sub(vec2(x, z)).div(vec2(width, depth));
+        const inside = min(uv.x, uv.y).greaterThan(0).and(max(uv.x, uv.y).lessThan(1));
+        If(inside.and(mat.lessThanEqual(3).or(mat.equal(8))), () => {
+          mapped.assign(texture(harbour, uv).grad(dpx.div(vec2(width, depth)), dpy.div(vec2(width, depth))).r);
+          // Supersede automatic markings only along the re-traced waterfront.
+          const corridor = area.y.lessThan(-5415).select(122, area.y.lessThan(-5300).select(101, 79));
+          If(area.x.greaterThan(corridor).and(area.y.greaterThan(-5573)), () => { mark.assign(0); });
+        });
+      }
+      If(mark.greaterThan(0).or(mapped.greaterThan(0)), () => {
         const paint = float(0).toVar();
         const center = u.sub(w.mul(0.5));
         const f = fu.toVar();
@@ -323,6 +339,7 @@ export async function create(ctx) {
           paint.assign((danish ? saturate(float(0.25).mul(float(1).sub(v.div(0.55))).sub(abs(teeth)).div(f).add(0.5)) : line(teeth, 0.25, f).mul(step(v, 0.5))).mul(mine));
         });
         If(mark.equal(8), () => { paint.assign(step(w.mul(0.5), u).mul(step(v, 0.5))); });
+        paint.assign(max(paint, mapped));
         // worn by the wheels, broken where the asphalt is rough
         const worn = saturate(n2.b.mul(0.8).add(n8.r.mul(0.5)).sub(height.mul(0.25)).add(0.42).sub(wheel.mul(0.22))).toVar();
         paint.mulAssign(mix(float(0.78), smoothstep(0.3, 0.62, worn).mul(0.92), float(1).sub(smoothstep(20, 90, distance))));
@@ -472,6 +489,7 @@ export async function create(ctx) {
     dispose() {
       for (const chunk of [...chunks.values()]) drop(chunk);
       worker.terminate();
+      harbour?.dispose();
       material.dispose();
     },
   };

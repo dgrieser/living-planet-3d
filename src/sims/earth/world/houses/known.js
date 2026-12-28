@@ -1,3 +1,4 @@
+import { retail } from './retail.js';
 import { cottageAt } from './cottages.js';
 import { photographed } from './captains.js';
 import { FACE_FLAG } from './format.js';
@@ -40,8 +41,14 @@ const SCHOOL = { style: STYLE.oldTown, shops: false, roof: [64, 66, 72], layer: 
 /** Fanø Bryghus in the old power station */
 const BREWERY = { style: STYLE.oldTown, shops: false, roof: [158, 84, 56], layer: 'brick_red', tint: [122, 64, 47], door: 2, window: { sashes: 2, top: true, muntins: 0, frame: 2, width: 1.5, height: 2.3, sill: 0.5, storey: 4, bay: 3 } };
 
+const resort = { ...BRICK, closed: true, chimney: false, store: true, roof: [62, 64, 67] };
 const KNOWN = {
   fanoe: [
+    // Open shelters have walkable interiors. The landmarks supply collision.
+    [1304, 2052.6, { hidden: true, open: true }],
+    [-808.2, -3387.5, { hidden: true, open: true }], [-788.1, -3392.4, { hidden: true, open: true }],
+    [-2603.4, -3785.4, resort], [-2592.6, -3832.8, resort], [-2543.5, -3759, resort],
+    [-2548.6, -3812.6, { ...BRICK, store: true }],
     // The arcade and shopfronts are modelled separately in landmarks/shops.
     [-2506.87, -3718.24, { store: true }], [-1200.82, -4305.9, { store: true }],
     [-1426.04, -2477.55, { store: true }],
@@ -52,6 +59,10 @@ const KNOWN = {
     [181, -5566, HUT], [198, -5577, MODEL],
     [177, -5618.1, SHED], [164.6, -5621.6, SHED], [175.8, -5612.4, SHED], [163.2, -5615.8, SHED], [174.4, -5606.7, SHED], [162, -5610.1, SHED],
     [173.2, -5600.9, BARE], [160.5, -5604.3, BARE], [171.6, -5595.3, BARE], [159, -5598.7, BARE], [168.1, -5590.1, BARE], [157.4, -5592.9, BARE],
+    // Postvejen, across from Svenskeren and the sailing club.
+    [61.6, -5011.8, { ...CREAM, roof: [68, 66, 63] }], [49.9, -5030.4, WHITE],
+    [64, -4947.2, { ...WHITE, roof: [100, 103, 105] }], [46.6, -4969.8, YELLOW],
+    [70, -4806.4, { ...HUT, tint: [164, 60, 49] }], [54, -4789.4, { ...HUT, tint: [163, 63, 49] }],
     // along the quay of Nordby, from the ferry to the south
     [117, -5508, WHITE], [117, -5489, RED], [111, -5471, BRICK], [112, -5432, WHITE], [97, -5437, RED], [98, -5411, MODEL], [83, -5395, WHITE],
     [63, -5438, CREAM], [102, -5388, WHITE], [74, -5348, YELLOW], [69, -5335, YELLOW], [68, -5319, YELLOW],
@@ -65,6 +76,9 @@ const KNOWN = {
 /** @returns the entry of the building whose middle is at (x, z), if it is one of them */
 export function known(area, x, z) {
   const own = KNOWN[area]?.find(([kx, kz]) => Math.abs(kx - x) < 2.5 && Math.abs(kz - z) < 2.5)?.[2];
+  if (area === 'fanoe' && !own?.hidden && retail.some(([, , , bx, bz]) => Math.abs(x - bx) < 0.11 && Math.abs(z - bz) < 0.11)) {
+    return { ...own, store: true };
+  }
   if (own || area !== 'fanoe') return own ?? null;
   const captain = photographed(x, z);
   if (captain) return { style: STYLE.skipper, captain };

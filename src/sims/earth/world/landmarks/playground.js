@@ -100,19 +100,29 @@ export function playground(m) {
   at(1241, 8.12, 2113, 0.39, traverse);
   at(1288.11, 8.13, 2081.41, 0.53, swing);
   at(1331.17, 8.39, 2053.88, 1.53, swing);
-  at(1321.75, 8.2, 2054.66, 0.16, () => {
-    for (let i = 0; i < 6; i++) m.at([0, 0, 0], i * Math.PI / 3, () => {
-      m.beam([-1.24, 0.14, 2.09], [1.24, 0.14, 2.09], 0.24, 0.31, grey);
-    });
+  at(1321.75, 8.29, 2054.66, 0.16, sandpit);
+  at(1314.95, 8.29, 2036.61, -0.34, seesaw);
+  at(1304, 8.28, 2052.6, 1.392, grillHouse);
+  at(1314.3, 8.4, 2027.2, 0, fireCircle);
+  at(1318, 8.36, 2024, 0.23, () => picnic(m, 2));
+  at(1310.2, 8.36, 2030, 0.78, () => picnic(m, 2));
+  at(1293, 8.14, 2118, 0.47, teamLift);
+  at(1293, 8.14, 2109, 0.59, teamLift);
+  at(1281.3, 8.06, 2120, -0.3, () => {
+    for (let i = 0; i < 8; i++) post(m, -3.1 + i * 0.82, -0.19 * (i % 2), 0.18 + i * 0.06, 0.15);
   });
-  at(1314.95, 8.23, 2036.61, -0.34, () => {
-    post(m, 0, 0, 0.61, 0.24, bark);
-    m.beam([-2, 0.33, 0], [2, 0.93, 0], 0.27, 0.15, log);
-    for (const d of [-1, 1]) {
-      const x = 1.36 * d, y = 0.63 + 0.15 * x;
-      m.tube([[x, y, -0.11], [x, y + 0.34, -0.11], [x, y + 0.34, 0.11], [x, y, 0.11]], 0.028, chain);
-    }
+  // Southern loop beside the sandy footpath. The trail changes direction
+  // twice before the final low beam leads back towards the car park.
+  at(1265, 8.02, 2146, -0.45, steppingStones);
+  at(1261.6, 7.98, 2153.1, 0.93, traverse);
+  at(1254.3, 7.83, 2159.3, 0.33, ropeBridge);
+  at(1245.5, 7.82, 2157.6, -0.66, steppingStones);
+  at(1256, 7.96, 2151.1, 1.12, () => {
+    for (const x of [-2, 2]) post(m, x, 0, 0.42);
+    m.tube([[-2.25, 0.5, 0], [2.25, 0.5, 0]], 0.13, log);
   });
+  at(1319, 8.19, 2158, 0.4, () => leanTo(m));
+  at(1229, 8, 2112, 0.4, () => leanTo(m));
   // Balance stumps around the western clearing.
   at(1245, 8.07, 2098, -0.22, () => {
     for (let i = 0; i < 13; i++) {
@@ -142,5 +152,159 @@ export function playground(m) {
         post(m, r, r, 0.23, 0.11, bark);
       });
     }
+  });
+}
+
+const sand = { scan: 'plaster_rough', color: [0.56, 0.453, 0.29] };
+const iron = { color: [0.046, 0.043, 0.042] };
+
+function sandpit(m) {
+  const rim = [];
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3;
+    rim.push([2.42 * Math.cos(a), 0.225, -2.42 * Math.sin(a)]);
+    m.at([0, 0, 0], a, () => {
+      m.beam([-1.24, 0.14, 2.09], [1.24, 0.14, 2.09], 0.24, 0.35, grey);
+      if (i % 2) m.box([-1.19, 0.317, 1.89], [1.19, 0.375, 2.26], log, '');
+    });
+  }
+  m.slab(rim, sand, 0.36);
+  for (const d of [-1, 1]) {
+    const x = 1.1 * d;
+    m.at([x, 0.22, 0.43 * d], 0, () => m.turned([[0.44, 0], [0.27, 0.13], [0.15, 0.18], [0, 0.185]], sand));
+  }
+}
+
+function seesaw(m) {
+  for (const k of [-1, 1]) {
+    post(m, 0, k * 0.23, 0.71, 0.093, bark);
+    post(m, 1.85 * k, 0, 0.173, 0.22, rubber);
+  }
+  m.tube([[0, 0.62, -0.36], [0, 0.62, 0.36]], 0.062, chain);
+  m.beam([-2.14, 0.32, 0], [2.14, 0.92, 0], 0.24, 0.19, log);
+  for (const d of [-1, 1]) {
+    const x = 1.36 * d, y = 0.62 + 0.14 * x;
+    m.tube([[x, y, -0.11], [x, y + 0.4, -0.11], [x, y + 0.4, 0.11], [x, y, 0.11]], 0.028, chain);
+    m.beam([1.54 * d, 0.74 + 0.216 * d, 0], [2.09 * d, 0.74 + 0.293 * d, 0], 0.35, 0.07, bark);
+  }
+}
+
+function picnic(m, length) {
+  const r = length / 2;
+  for (const x of [0.24 - r, r - 0.24]) {
+    m.beam([x, 0.36, -0.9], [x, 0.36, 0.9], 0.115, 0.13, bark);
+    for (const s of [-1, 1]) m.beam([x, -0.17, 0.59 * s], [x, 0.71, 0.21 * s], 0.12, 0.12, log);
+  }
+  for (let i = -1; i <= 1; i++) {
+    const z = i * 0.239;
+    m.box([-r, 0.7, z - 0.114], [r, 0.76, z + 0.114], grey, '');
+  }
+  for (const z of [-0.73, 0.73]) m.box([-r, 0.42, z - 0.145], [r, 0.487, z + 0.145], grey, '');
+}
+
+function fireCircle(m) {
+  m.turned([[0.81, -0.14], [0.75, 0.45], [0.6, 0.45], [0.57, 0.32], [0, 0.32]], grey, { sides: 12 });
+  m.turned([[0.56, 0.314], [0, 0.341]], iron);
+  for (let i = -4; i <= 4; i++) {
+    const dz = Math.sqrt(0.35 - (i * 0.13) ** 2);
+    m.tube([[i * 0.13, 0.46, -dz], [i * 0.13, 0.46, dz]], 0.013, iron, 4);
+  }
+  for (const d of [-1, 1]) m.beam([-0.59, 0.45, d * 0.57], [0.59, 0.45, d * 0.57], 0.036, 0.032, iron);
+}
+
+function grillHouse(m) {
+  // Open ends and cross-braced sides. A raised second roof vents the two grills.
+  for (const d of [-1, 1]) {
+    for (const x of [-4.16, -2.1, 0, 2.1, 4.16]) {
+      post(m, x, 3.42 * d, 2.38, 0.124, bark);
+      post(m, x, 0.76 * d, 3.63, 0.12, log);
+      m.beam([x, 3.41, d * 0.28], [x, 2.01, d * 4], 0.16, 0.16, bark);
+    }
+    for (const x of [-1, 1]) m.beam([4.16 * x, 2.16, 3.42 * d], [0, 0.12, 3.42 * d], 0.11, 0.13, bark);
+    for (const z of [0.76, 3.42]) {
+      const y = z < 1 ? 3.59 : 2.26;
+      m.box([-4.72, y - 0.1, d * z - 0.085], [4.72, y + 0.1, d * z + 0.085], bark, '');
+    }
+    for (const [a, b, y, h] of [[0.35, 4.24, 3.56, 2.11], [0, 1.31, 4.37, 3.89]]) {
+      const roof = [[-4.8, h, b * d], [4.8, h, b * d], [4.8, y, a * d], [-4.8, y, a * d]];
+      m.slab(d > 0 ? roof : roof.reverse(), grey, 0.138, bark);
+      for (let i = -19; i <= 19; i++) m.beam([i * 0.246, y, a * d], [i * 0.246, h, b * d], 0.043, 0.044, log);
+    }
+    m.at([0, 0, 2.17 * d], 0, () => picnic(m, 7.53));
+    m.at([2.74 * d, 0, 0], 0, () => fireCircle(m), 0.76);
+  }
+}
+
+function leanTo(m) {
+  for (const x of [-1.76, 1.76]) {
+    post(m, x, 1.32, 2, 0.118, bark);
+    m.box([x - 0.09, 0.12, -1.51], [x + 0.09, 1.47, 1.31], log);
+  }
+  m.box([-1.8, -0.14, -1.55], [1.8, 1.49, -1.41], bark);
+  m.box([-1.85, 0, -1.5], [1.85, 0.33, 1.52], grey);
+  m.slab([[-2, 2.23, 1.8], [2, 2.23, 1.8], [2, 1.55, -1.8], [-2, 1.55, -1.8]], bark);
+}
+
+function teamLift(m) {
+  // Four loose ropes meet at the lifting ring above the wooden block.
+  for (let i = 0; i < 4; i++) m.at([0, 0, 0], i * Math.PI / 2, () => {
+    post(m, 1.59, 1.59, 2.66);
+    m.tube([[-1.85, 2.56, 1.59], [1.85, 2.56, 1.59]], 0.107, grey);
+    post(m, 0.92, 0, 0.39, 0.18, bark);
+    m.tube([[0, 0.87, 0], [0, 2.49, 1.59], [0, 0.96, 2]], 0.013, rope);
+    m.tube([[-0.12, 0.96, 2], [0.12, 0.96, 2]], 0.033, log);
+    m.box([0.82, 0.41, -0.09], [1, 0.57, 0.09], log, '');
+  });
+  post(m, 0, 0, 0.33, 0.17, grey);
+  m.box([-0.117, 0.5, -0.117], [0.117, 0.76, 0.117], log, '');
+  m.tube([[-0.06, 0.75, 0], [0, 0.9, 0], [0.06, 0.75, 0]], 0.018, chain);
+}
+
+function steppingStones(m) {
+  for (let i = 0; i < 14; i++) {
+    const x = i * 0.58 - 3.78, z = (i % 2 - 0.5) * 0.52;
+    post(m, x, z, 0.44 + 0.19 * Math.sin(i * 1.3), 0.178, log);
+    if (i % 3 === 0) post(m, x, z * 3, 1.87 + i * 0.022, 0.14, bark);
+  }
+}
+
+function ropeBridge(m) {
+  for (const d of [-1, 1]) {
+    for (const x of [-3.6, 3.6]) post(m, x, d * 0.67, 1.87, 0.135, log);
+    for (const y of [0.65, 1.64]) m.tube([[-3.6, y, d * 0.67], [0, y - 0.22, d * 0.67], [3.6, y, d * 0.67]], 0.023, rope);
+  }
+  for (let i = -8; i <= 8; i++) {
+    const x = i * 0.42, y = 0.43 + Math.abs(x) * 0.061;
+    m.box([x - 0.17, y - 0.05, -0.7], [x + 0.17, y + 0.037, 0.7], log, '');
+    if (i % 2 === 0) for (const z of [-0.67, 0.67]) m.tube([[x, y, z], [x, y + 1, z]], 0.016, rope);
+  }
+}
+
+export const TEMPO = { id: 'temposkoven', model: 'tempo', x: -924, z: -4358, range: 390 };
+
+export function tempo(m) {
+  // Temposkoven, east of SPAR. The path runs between two obstacle lines.
+  m.at([-6.8, 6.69, -10], 1.49, () => traverse(m));
+  m.at([5.5, 6.55, -10], 1.52, () => ropeBridge(m));
+  m.at([-3.5, 6.68, 6.7], 0.04, () => steppingStones(m));
+  m.at([20, 6.49, -17], 0.12, () => swing(m));
+  m.at([-10, 6.8, -1], -0.34, () => picnic(m, 2.2));
+  m.at([5.6, 6.78, -3], -0.11, () => {
+    // Mound around a clear pipe, with timber steps up either side.
+    for (const d of [-1, 1]) {
+      m.beam([d * 3.5, 0, 0], [d * 1.05, 0.97, 0], 2.81, 0.75, sand);
+      for (let i = 0; i < 7; i++) {
+        const x = d * (3.4 - i * 0.36), y = 0.24 + i * 0.185;
+        m.box([x - 0.19, y - 0.25, -0.71], [x + 0.19, y, 0.71], log, '');
+        for (const z of [-0.76, 0.76]) if (i % 3 === 0) post(m, x, z, y + 0.99);
+      }
+      for (const z of [-0.76, 0.76]) {
+        m.beam([d * 3.4, 1.21, z], [d * 1.24, 2.32, z], 0.089, 0.093, log);
+        m.beam([d * 1.24, 2.32, z], [0, 2.32, z], 0.089, 0.093, log);
+      }
+      m.box([d * 0.83 - 0.23, -0.2, -1.5], [d * 0.83 + 0.23, 1.18, 1.5], bark);
+    }
+    m.box([-1.08, 1.11, -1.55], [1.08, 1.35, 1.55], log, '');
+    m.tube([[0, 0.53, -1.56], [0, 0.53, 1.56]], 0.58, rubber, 16);
   });
 }

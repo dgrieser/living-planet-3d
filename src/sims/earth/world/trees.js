@@ -157,7 +157,7 @@ export async function create(ctx) {
         chunks.set(key, chunk);
         const survey = ctx.sources.survey;
         const local = survey?.trees.has(key) ? `${survey.base}trees/${key}.bin.gz` : null;
-        chunk.job = pool.request({ kind: 'chunk', url: `${base}${key}.bin.gz`, local, cx: chunk.cx, cz: chunk.cz }, near(chunk), (result) => {
+        chunk.job = pool.request({ kind: 'chunk', area: ctx.areaId, url: `${base}${key}.bin.gz`, local, cx: chunk.cx, cz: chunk.cz }, near(chunk), (result) => {
           chunk.job = null;
           if (!result || chunk.state === 'gone') {
             chunk.state = result ? 'gone' : 'empty';
