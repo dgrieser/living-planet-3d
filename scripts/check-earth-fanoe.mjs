@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { Group, Vector3 } from 'three/webgpu';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createFrame } from '../src/sims/earth/core/frame.js';
-import { triangleHeight } from '../src/sims/earth/world/terrain.js';
+import { meshGrid, triangleHeight } from '../src/sims/earth/world/terrain.js';
 import { Model } from '../src/sims/earth/world/landmarks/kit.js';
 import { QUAY, quay, quayWalkAt } from '../src/sims/earth/world/landmarks/quay.js';
 import { beachPath, fitRoads } from '../src/sims/earth/data/fanoePaths.js';
@@ -312,6 +312,18 @@ assert.equal(finishes, 501);
 console.log(`✔ ${finishes} cottage finishes, ${placed.length} façades carry ${labels.size} distinct house names`);
 
 assert.deepEqual(outlets, new Set(FRONTS.map((s) => s.id)));
+// The same loaded z17 dune can span several mesh resolutions as the
+// camera zooms out. Old split flags must not override a selected parent.
+const parent = { z: 16 };
+const dune = { z: 17, parent, children: [true, false, false, true].map((split) => ({ split })) };
+assert.deepEqual(meshGrid(dune, 1), { zoom: 18, finer: 0b1001 });
+dune.children[0].split = false;
+assert.deepEqual(meshGrid(dune, 2), { zoom: 18, finer: 0b1000 });
+dune.selectedAt = 3;
+assert.deepEqual(meshGrid(dune, 3), { zoom: 17, finer: 0 });
+parent.selectedAt = 4;
+assert.deepEqual(meshGrid(dune, 4), { zoom: 16, finer: 0 });
+
 // Check both possible diagonals of the terrain grid with a single
 // raised corner. Bilinear samples would leave paws hanging in the air.
 const corner = (x, y) => x === 1 && y === 1 ? 1 : 0;

@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, float, int, ivec2, vec2, vec3, vec4, uniform, texture, attribute, varying, floor, fract, mix, normalize, cross, dot, max, sqrt, select, renderGroup, clamp, mod, step, positionWorld,
+  Fn, If, float, int, uint, ivec2, vec2, vec3, vec4, uniform, texture, attribute, varying, floor, fract, mix, normalize, cross, dot, max, min, sqrt, select, renderGroup, clamp, mod, step, positionWorld,
 } from 'three/tsl';
 import { createLayerPool } from '../core/layers.js';
 import { highDetail } from '../core/quality.js';
@@ -34,6 +34,19 @@ const WINDOW = 8;
 
 const key = (z, x, y) => `${z}/${x}/${y}`;
 const E2 = (WGS84.a ** 2 - WGS84.b ** 2) / WGS84.a ** 2;
+
+// Heights stop at z17. Inside a split z17 tile each z18 quadrant may
+// independently split once more, still using the same height layer.
+export function meshGrid(node, tick) {
+  for (let tile = node; tile; tile = tile.parent) {
+    if (tile.selectedAt === tick) return { zoom: tile.z, finer: 0 };
+  }
+  let finer = 0;
+  for (const [i, child] of node.children?.entries() ?? []) {
+    if (child.split) finer |= 1 << i;
+  }
+  return { zoom: node.z + 1, finer };
+}
 
 export function triangleHeight(u, v, at) {
   const i = Math.floor(u), j = Math.floor(v);
@@ -313,6 +326,7 @@ export function createTerrain(ctx, sources) {
 
   // --- selection --------------------------------------------------------------------------------------------------
   const selected = [];
+  let meshRevision = 0;
   const local = new THREE.Vector3();
   const south = new THREE.Vector3();
   function distanceTo(node, eye) {
@@ -352,6 +366,7 @@ export function createTerrain(ctx, sources) {
     const error = (node.size * view.focal) / (d * PHOTO * quality.tileError * coarser * pressure);
     // Keep the finer grid over a small return band instead of thrashing at the split.
     const wantsSplit = node.z < maxZoomOf(node.z, node.x, node.y) && error > (node.split ? 0.9 : 1);
+    if (wantsSplit !== node.split) meshRevision++;
     node.split = wantsSplit;
     node.detail = THREE.MathUtils.smoothstep(error, 0.9, 1.22);
     // A tile without data of its own shows its ancestor's, so splitting never has to wait. A few levels are loaded before
@@ -545,12 +560,28 @@ export function createTerrain(ctx, sources) {
       const variant = select(field, code.mod(16), c.g.mul(255).add(0.5).floor());
       return select(known, vec4(cls, variant, select(field, c.g, float(0)), 1), vec4(0, 0, 0, 0));
     }),
-    /** Terrain height (m) at a drawing-frame position, from the near window (−1000 outside). */
+    /** Height of the rendered triangle under a plant or splash (−1000 outside). */
     height: Fn(([xz]) => {
       const w = lookup(xz, 0);
       const e = w.load(1).toVar();
       const range = w.load(2).toVar();
-      return select(w.inside.and(e.x.greaterThanEqual(0)), sampleHeight(max(e.x, 0), uvOf(e, w.uv), range.xy), float(-1000));
+      const quadrant = floor(w.uv.mul(2)).toVar();
+      const finer = uint(range.w).shiftRight(uint(quadrant.x.add(quadrant.y.mul(2)))).bitAnd(uint(1));
+      // Grid cells per height layer. Each tile has an even number of
+      // segments, so the alternating diagonals line up across tiles.
+      const n = max(range.z.mul(float(finer).add(1)), 1).toVar();
+      const grid = uvOf(e, w.uv).mul(n).toVar();
+      const cell = floor(grid).toVar();
+      const f = fract(grid).toVar();
+      // Mirror odd cells in y, then interpolate the three vertices just
+      // as in triangleHeight. A raw height sample can float above a dune.
+      const flip = mod(cell.x.add(cell.y), 2).toVar();
+      const x = f.x, y = mix(f.y, f.y.oneMinus(), flip).toVar();
+      const at = (offset) => sampleHeight(max(e.x, 0), cell.add(offset).div(n), range.xy);
+      const a = at(vec2(0, flip)), b = at(vec2(1, flip.oneMinus()));
+      const c = at(select(x.greaterThan(y), vec2(1, flip), vec2(0, flip.oneMinus())));
+      const h = a.mul(max(x, y).oneMinus()).add(b.mul(min(x, y))).add(c.mul(x.sub(y).abs()));
+      return select(w.inside.and(e.x.greaterThanEqual(0)), h, float(-1000));
     }),
     /** Normal (drawing frame) xyz and vegetation height (m) w. */
     normal: Fn(([xz]) => {
@@ -609,7 +640,7 @@ export function createTerrain(ctx, sources) {
       w.center.value.set(tx - w.base[0], ty - w.base[1]);
       const cx = Math.floor(tx);
       const cy = Math.floor(ty);
-      const stateKey = `${cx},${cy},${revision}`;
+      const stateKey = `${cx},${cy},${revision},${l === 0 ? meshRevision : 0}`;
       if (!hero) continue;
       // keep the window's tiles loaded, nearest first
       for (let dy = -w.radius; dy <= w.radius; dy++) {
@@ -650,9 +681,14 @@ export function createTerrain(ctx, sources) {
           }
           w.members.push(node);
           inherit(node, 'cover', windowData, o);
-          const geo = inherit(node, 'height', windowData, o + 4);
+          // A coarser selected tile must ignore finer heights that have
+          // already arrived in the window but aren't drawn by the ground.
+          const grid = l === 0 ? meshGrid(node, tick) : null;
+          const geo = inherit(node, 'height', windowData, o + 4, null, grid?.zoom);
           windowData[o + 8] = geo?.height.scale ?? 0;
           windowData[o + 9] = geo?.height.min ?? 0;
+          windowData[o + 10] = grid && geo ? quality.tileSegments * 2 ** (grid.zoom - geo.z) : 0;
+          windowData[o + 11] = grid?.finer ?? 0;
           inherit(node, 'photo', windowData, o + 12);
         }
       }
