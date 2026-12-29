@@ -11,6 +11,7 @@ import {
   Fn, If, float, int, ivec2, vec2, vec3, vec4, uniform, texture, attribute, varying, floor, fract, mix, normalize, cross, dot, max, sqrt, select, renderGroup, clamp, mod, step, positionWorld,
 } from 'three/tsl';
 import { createLayerPool } from '../core/layers.js';
+import { highDetail } from '../core/quality.js';
 import { coverClass } from '../data/cover.js';
 import { createTileClient } from '../data/tileClient.js';
 import { lonLatToTile, tileToLonLat, tileSize } from '../core/frame.js';
@@ -84,7 +85,7 @@ function tileGeometry(segments) {
  */
 export function createTerrain(ctx, sources) {
   const { renderer, env, frame, quality } = ctx;
-  const small = quality.materialSize <= 512;
+  const small = !highDetail(quality);
   const client = createTileClient(small ? { workers: 2, parallel: 5 } : undefined);
   const photoSize = quality.photoSize ?? PHOTO;
   const pools = {

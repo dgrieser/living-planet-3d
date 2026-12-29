@@ -11,6 +11,7 @@ import {
   sqrt, texture, uniform, varyingProperty, vec2, vec3, vec4, uniformArray, step,
 } from 'three/tsl';
 import { createPass, createTarget } from '../../core/pass.js';
+import { impostorLayout } from '../../core/quality.js';
 import { shadowNoise, temporalNoise } from '../../core/noise.js';
 import { PlantMaterial, TAU, sprayState, sprayVertex, surface, woodVertex } from './nodes.js';
 import { sprayGeometry, woodGeometry } from './materials.js';
@@ -41,10 +42,7 @@ const halfHeight = (y) => y.add(sqrt(max(float(1).sub(y.mul(y)), 0)));
 
 export function createImpostors(ctx, tables, wind) {
   const { renderer, env, quality } = ctx;
-  const high = quality.trees >= 1;
-  const GRID = high ? 8 : 6;
-  const FRAME = high ? 128 : quality.id === 'eco' ? 64 : 96;
-  const LAYERS = high ? 24 : 16;
+  const { grid: GRID, frame: FRAME, layers: LAYERS } = impostorLayout(quality);
   const size = GRID * FRAME;
 
   // --- atlas ------------------------------------------------------------------------------------------------------------------
@@ -344,7 +342,7 @@ export function createImpostors(ctx, tables, wind) {
     const slope = dot(ray, f).toVar();
     const q = point.sub(ray.mul(dot(point, f).div(slope))).toVar();
     const l = int(layer.add(0.5));
-    const uv = (p) => index.add(vec2(dot(p, r), dot(p, v).div(extent).negate()).mul(0.5).add(0.5).clamp(0.004, 0.996)).div(GRID);
+    const uv = (p) => index.add(vec2(dot(p, r), dot(p, v).div(extent).negate()).mul(0.5).add(0.5).clamp(0.5 / FRAME, 1 - 0.5 / FRAME)).div(GRID);
     const first = texture(atlases[1].texture, uv(q)).depth(l).level(level).toVar();
     // the depth of the picture moves the lookup to where the ray meets the tree
     const depth = select(first.a.greaterThan(0.05), first.b.div(max(first.a, 0.05)).mul(2).sub(1).mul(DEPTH), float(0)).clamp(-0.9, 0.9);
@@ -388,7 +386,7 @@ export function createImpostors(ctx, tables, wind) {
       const v = cross(f, r);
       const q = point.xyz.sub(d.mul(dot(point.xyz, f).div(max(dot(d, f), 0.01))));
       const uv = vec2(dot(q, r), dot(q, v).div(halfHeight(f.y)).negate()).mul(0.5).add(0.5);
-      const at = index.add(uv.clamp(0.008, 0.992)).div(GRID);
+      const at = index.add(uv.clamp(1 / FRAME, 1 - 1 / FRAME)).div(GRID);
       const a = texture(atlases[0].texture, at).depth(int(point.w.add(0.5))).level(1).toVar();
       return a.a.mul(seeThrough(a.g.div(max(a.a, 0.02)))).greaterThan(shadowNoise().mul(0.5).add(0.2));
     })();

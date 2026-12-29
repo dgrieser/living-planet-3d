@@ -37,6 +37,8 @@ ground. The whole planet at globe scale, and **two places with every detail in t
 | 12 | [Roadmap, verification, licences](12-roadmap-verification-licences.md) | milestones M0–M9, check scripts, reference devices, risks, licence & attribution matrix (all checks done) |
 | 13 | [Data requests](13-data-requests.md) | accounts to create, and step-by-step requests with email templates for the Wadden Sea surveys and two licence confirmations |
 | 14 | [Architecture of the simulation](14-architecture.md) | the engine as built: frames, light units, terrain windows, modules, shader rules, budgets |
+| 15 | [Fanø model budgets](15-fanoe-models.md) | triangle counts by model and distance, texture caps and shared memory for both areas |
+| 16 | [Lübbecke model budgets](16-luebbecke-models.md) | local meshes, triangle counts and shared textures |
 
 ## The idea in one picture
 

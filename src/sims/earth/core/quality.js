@@ -24,9 +24,9 @@ export const QUALITY = Object.freeze({
   },
   high: {
     id: 'high', renderScale: 1, maxPixels: 2.3e6, tileError: 1.3, tileSegments: 48,
-    geoLayers: 224, orthoLayers: 160, classLayers: 64, anisotropy: 8,
+    geoLayers: 224, orthoLayers: 128, classLayers: 64, anisotropy: 8,
     cascades: 4, shadowSize: 2048, shadowTaps: 8, ao: true, aerialSteps: 10, cloudSteps: 72, cloudBlock: 3, cloudPanorama: [320, 112], skySize: [512, 256], cloudLightSteps: 6, cloudShadow: 512, reflections: true,
-    materialSize: 1024, reliefSteps: 4, grassDistance: 80, treeDistance: 3200, grass: 1, trees: 1, props: 1,
+    materialSize: 512, reliefSteps: 4, grassDistance: 80, treeDistance: 3200, grass: 1, trees: 1, props: 1,
   },
   ultra: {
     id: 'ultra', renderScale: 1, maxPixels: 8.3e6, tileError: 1, tileSegments: 64,
@@ -43,6 +43,24 @@ export const tierOf = (id) => Object.hasOwn(QUALITY, id) ? QUALITY[id] : QUALITY
 // Reuse the low-detail object tables for Eco unless a module has a
 // separate budget. Keep the public id distinct for preferences and URLs.
 export const detailTier = (quality) => quality.id === 'eco' ? 'low' : quality.id;
+
+// High shares the 512 px scans and 2K orbital maps with Medium. Keep its
+// finer shore grid, streaming concurrency and close-up paint independent.
+export const highDetail = ({ id }) => id === 'high' || id === 'ultra';
+export const globeWidth = ({ id }) => id === 'ultra' ? 4096 : 2048;
+
+/** Albedo and normal arrays have the same size and layer indices. */
+export function scanLayout(set, quality) {
+  const size = Math.min(set.size ?? 1024, quality.materialSize);
+  const names = set.layers.filter((name) => set.materials[name]);
+  return { size, names };
+}
+
+/** Two mipmapped arrays. Keep all 64 viewing angles and all 24 tree slots on High. */
+export function impostorLayout(quality) {
+  if (highDetail(quality)) return { grid: 8, frame: quality.id === 'high' ? 80 : 128, layers: 24 };
+  return { grid: 6, frame: quality.id === 'eco' ? 64 : 96, layers: 16 };
+}
 
 /** Use actual device hints when present. Safari doesn't report memory. */
 export function autoQuality({

@@ -31,7 +31,7 @@ const octal = (list) => uint(list.reduce((sum, v, i) => sum + v * 8 ** i, 0));
 const is = (type, id) => abs(type.sub(id)).lessThan(0.5);
 
 /** Shop and house lettering, white on transparent. */
-function signTexture(areaId) {
+export function signTexture(areaId) {
   const canvas = document.createElement('canvas');
   // Keep the entire Fanø atlas within 4096 px and under 3 MiB on the GPU.
   const scale = areaId === 'fanoe' ? 0.5 : 1;

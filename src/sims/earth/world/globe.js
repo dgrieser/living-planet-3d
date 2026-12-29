@@ -5,6 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, atan, dot, float, log2, max, mix, normalize, renderGroup, smoothstep, sqrt, texture, uniform, vec2 } from 'three/tsl';
 import { readRed } from '../data/redPlane.js';
+import { globeWidth } from '../core/quality.js';
 import { DATA_URL } from '../data/sources.js';
 
 const DAYS = [['jan', 15], ['apr', 105], ['jul', 196], ['oct', 288]];
@@ -13,7 +14,7 @@ const E2 = 0.00669438;
 
 export function createGlobe(ctx) {
   const { env } = ctx;
-  const width = ctx.quality.materialSize >= 1024 ? 4096 : 2048;
+  const width = globeWidth(ctx.quality);
   /** Placeholders, one per slot: nodes that start with the same texture would be merged into one binding for good. */
   const blanks = [0, 1, 2].map(() => {
     const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);

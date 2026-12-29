@@ -6,12 +6,12 @@ import * as THREE from 'three/webgpu';
 import { landmarkContact } from './landmarks/contact.js';
 import { Model } from './landmarks/kit.js';
 import { FRONTS, frontage } from './landmarks/frontages.js';
-import { villageSigns } from './landmarks/lettering.js';
+import { CANVASES, SHEETS, paintSize } from './landmarks/paint.js';
 import { MARINA, marina, marinaAt } from './landmarks/marina.js';
 import { RESORT, resort } from './landmarks/resort.js';
 import { GOLF, golf } from './landmarks/golf.js';
 import { FOREST, playground, TEMPO, tempo } from './landmarks/playground.js';
-import { SHOPS, shopSigns } from './landmarks/shops.js';
+import { SHOPS } from './landmarks/shops.js';
 import { QUAY, quay, quayWalkAt } from './landmarks/quay.js';
 import { andreas, nordby, sonderho } from './landmarks/churches.js';
 import { mill, wartturm } from './landmarks/mills.js';
@@ -24,7 +24,6 @@ import { bunkers } from './landmarks/bunkers.js';
 import { createSeals } from './landmarks/seals.js';
 import { KIKKEBJERG, kikkebjerg, summitAt } from './landmarks/kikkebjerg.js';
 import { PAELEBJERG, paelebjerg, platformAt } from './landmarks/paelebjerg.js';
-import { pilotSheet } from './landmarks/lodshuset.js';
 import { HONEN, honen } from './landmarks/honen.js';
 import { createWildlife } from './landmarks/wildlife.js';
 import { createKites } from './landmarks/kites.js';
@@ -56,8 +55,6 @@ const MODELS = {
   bunkers: { build: (m, place) => bunkers(m, place.bunkers), flood: 0 },
   danibo: { build: danibo, flood: 0, sheet: 'danibo', floor: forecourtAt },
 };
-/** painted sheets in models/: size, colour if the picture does not arrive (the ship is white all over then and has no railings) */
-const SHEETS = { coats: { size: [768, 768], blank: [194, 145, 105, 255] }, ferry: { size: [4096, 2048], blank: [214, 214, 206, 0] }, danibo: { size: [2048, 1024], blank: [190, 188, 180, 0] } };
 /** m – bunkers are drawn by squares of this size */
 const BUNKER_FIELD = 1500;
 /** m – top of the models above the ground, for their labels */
@@ -136,15 +133,13 @@ export async function create(ctx) {
       if (name === 'coats') wildlife = createWildlife(ctx, sheet);
       else paints[name] = { sheet, material: createLandmarkMaterial(ctx, sheet) };
     };
-    if (name === 'village') return use(new THREE.CanvasTexture(villageSigns()), { anisotropy: ctx.quality.anisotropy });
-    if (name === 'pilot') return use(new THREE.CanvasTexture(pilotSheet()), { anisotropy: ctx.quality.anisotropy });
-    if (name === 'shops') return use(new THREE.CanvasTexture(shopSigns()), { anisotropy: ctx.quality.anisotropy });
-    const { size, blank } = SHEETS[name];
+    if (CANVASES[name]) return use(new THREE.CanvasTexture(CANVASES[name]()), { anisotropy: ctx.quality.anisotropy });
+    const { blank } = SHEETS[name];
     const load = async () => {
       const res = await fetch(`${DATA_URL}models/${name}.webp`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const small = ctx.quality.materialSize < 1024 ? { resizeWidth: size[0] / 2, resizeHeight: size[1] / 2, resizeQuality: 'high' } : {};
-      const image = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...small });
+      const [resizeWidth, resizeHeight] = paintSize(name, ctx.quality);
+      const image = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth, resizeHeight, resizeQuality: 'high' });
       if (gone) { image.close(); return; }
       use(new THREE.Texture(image), { anisotropy: ctx.quality.anisotropy, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
     };

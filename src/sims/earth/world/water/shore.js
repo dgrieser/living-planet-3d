@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { Fn, floor, fract, length, max, min, renderGroup, texture, uniform, vec2, vec4 } from 'three/tsl';
+import { highDetail } from '../../core/quality.js';
 
 /** the swell of the open North Sea that always arrives from the west-north-west, as a share of the local waves */
 const SWELL = { x: 0.95, z: 0.31, share: 0.45, least: 0.18 };
@@ -47,7 +48,7 @@ export function createShore(ctx) {
       ready.value = 1;
     }
   };
-  worker.postMessage({ load: { url: sources.height(13, area.tiles13.x0, area.tiles13.y0)?.archives[0], origin: area.origin, tiles: area.tiles13, cell: quality.materialSize <= 512 ? 24 : 16 } });
+  worker.postMessage({ load: { url: sources.height(13, area.tiles13.x0, area.tiles13.y0)?.archives[0], origin: area.origin, tiles: area.tiles13, cell: highDetail(quality) ? 16 : 24 } });
 
   const uvOf = (xz) => xz.sub(box.xy).mul(box.zw);
   return {

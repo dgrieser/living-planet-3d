@@ -10,6 +10,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { Fn, abs, exp, float, max, mix, screenUV, smoothstep, texture, uniform, vec4 } from 'three/tsl';
+import { globeWidth } from '../core/quality.js';
 import { createPass } from '../core/pass.js';
 import { readRed } from '../data/redPlane.js';
 import { DATA_URL } from '../data/sources.js';
@@ -126,7 +127,7 @@ function blur(field, radius) {
 
 export function createGlobalClouds(ctx) {
   const { renderer, env, quality } = ctx;
-  const width = quality.materialSize <= 512 ? 2048 : 4096;
+  const width = globeWidth(quality);
   const target = new THREE.RenderTarget(width, width / 2, {
     type: THREE.UnsignedByteType, depthBuffer: false, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, wrapS: THREE.RepeatWrapping,
   });

@@ -16,7 +16,7 @@ import { createSurvey } from './houses/survey.js';
 import { advanceFade } from './lod.js';
 
 /** Ranges (m) of the shell and of the two levels of detail; shadow cascades that show these details; pages of the tables. */
-const DETAIL = {
+export const HOUSE_DETAIL = {
   low: { shell: 3000, middle: 150, near: 40, cascades: { middle: 0, near: 0 }, faces: 7, cells: 12 },
   medium: { shell: 4500, middle: 210, near: 50, cascades: { middle: 1, near: 0 }, faces: 11, cells: 18 },
   high: { shell: 11000, middle: 480, near: 115, cascades: { middle: 2, near: 1 }, faces: 22, cells: 32 },
@@ -33,7 +33,7 @@ export async function create(ctx) {
   const { world, renderer, area, env } = ctx;
   const scans = ctx.materials.get('facade');
   if (!scans) return null;
-  const detail = DETAIL[detailTier(ctx.quality)] ?? DETAIL.high;
+  const detail = HOUSE_DETAIL[detailTier(ctx.quality)] ?? HOUSE_DETAIL.high;
   const tables = createHouseTables(renderer, detail);
   const survey = createSurvey(ctx);
   const materials = createHouseMaterials(ctx, tables, survey);

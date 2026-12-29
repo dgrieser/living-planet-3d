@@ -5,6 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { texture, uniformArray, vec2, vec3, int, max, sqrt, dot, float } from 'three/tsl';
 import { createLayerPool } from './layers.js';
+import { highDetail, scanLayout } from './quality.js';
 import { DATA_URL } from '../data/sources.js';
 
 export async function createMaterials(ctx) {
@@ -25,7 +26,7 @@ export async function createMaterials(ctx) {
   let approach;
   const descending = new Promise((resolve) => { approach = resolve; });
   const queue = [];
-  let available = ctx.quality.materialSize <= 512 ? 4 : 8;
+  let available = highDetail(ctx.quality) ? 8 : 4;
   /** ends the requests when the visitor leaves while pictures are on their way */
   const leaving = new AbortController();
 
@@ -45,8 +46,7 @@ export async function createMaterials(ctx) {
     if (sets.has(name)) return sets.get(name);
     const set = library.sets[name];
     if (!set) return null;
-    const size = Math.min(set.size ?? 1024, ctx.quality.materialSize);
-    const names = set.layers.filter((n) => set.materials[n]);
+    const { size, names } = scanLayout(set, ctx.quality);
     const mips = Math.log2(size) + 1;
     const deferred = name !== 'ground';
     const options = { size, deferred, layers: names.length, mips, anisotropy: ctx.quality.anisotropy, wrap: THREE.RepeatWrapping };
