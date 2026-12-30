@@ -28,13 +28,14 @@ const FOLLOW = { tide: 0.35, set: 0.5, drained: 1.6 };
  * @param {(tick: object) => void} opts.onBefore  start of a frame, before the camera moves
  * @param {(tick: object) => void} opts.onFrame  the camera of the frame is set
  * @param {(error: Error) => void} opts.onError  the picture stopped for good
+ * @param {(source: string, error: Error) => void} opts.onDiagnostic  recoverable module and frame failures
  * @returns {Promise<object|null>} null when cancelled
  */
-export async function createSession({ container, area, sources, quality, forceWebGL, parts, clock, state, controls: controlOptions, cancelled, onProgress, onBefore, onFrame, onError }) {
+export async function createSession({ container, area, sources, quality, forceWebGL, parts, clock, state, controls: controlOptions, cancelled, onProgress, onBefore, onFrame, onError, onDiagnostic }) {
   onProgress(0.06, 'engine');
   // Fetch code concurrently with device setup, still installing modules in dependency order.
   const loading = parts.map(([, load]) => load().catch((error) => ({ error })));
-  const engine = await createEngine({ container, area, sources, quality, forceWebGL, onError });
+  const engine = await createEngine({ container, area, sources, quality, forceWebGL, onError, onDiagnostic });
   if (cancelled()) {
     engine.dispose();
     return null;
@@ -67,6 +68,7 @@ export async function createSession({ container, area, sources, quality, forceWe
       }
       onBefore(tick);
       tick.mode = controls.mode;
+      tick.flying = controls.flying;
       clock.tick(tick.dt);
       date.setTime(clock.simTime);
       engine.state.date = tick.date = date;
@@ -84,6 +86,7 @@ export async function createSession({ container, area, sources, quality, forceWe
       if (part.error) throw part.error;
       modules[name] = await engine.add(part.create);
     } catch (error) {
+      onDiagnostic?.(name, error);
       console.error(`earth module ${name}:`, error);
     }
     if (cancelled()) break;

@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, atan, dot, float, log2, max, mix, normalize, renderGroup, smoothstep, sqrt, texture, uniform, vec2 } from 'three/tsl';
 import { readRed } from '../data/redPlane.js';
-import { GLOBE_WIDTH } from '../core/quality.js';
+import { globeWidth } from '../core/quality.js';
 import { DATA_URL } from '../data/sources.js';
 
 const DAYS = [['jan', 15], ['apr', 105], ['jul', 196], ['oct', 288]];
@@ -14,7 +14,7 @@ const E2 = 0.00669438;
 
 export function createGlobe(ctx) {
   const { env } = ctx;
-  const width = GLOBE_WIDTH;
+  const width = globeWidth(ctx.quality);
   /** Placeholders, one per slot: nodes that start with the same texture would be merged into one binding for good. */
   const blanks = [0, 1, 2].map(() => {
     const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
@@ -58,8 +58,8 @@ export function createGlobe(ctx) {
     }
     return maps.get(name);
   }
-  const MASK_W = 2048;
-  const MASK_H = 1024;
+  const MASK_W = width;
+  const MASK_H = width / 2;
   async function loadMasks() {
     const out = new Uint8Array(MASK_W * MASK_H * 4);
     for (let i = 3; i < out.length; i += 4) out[i] = 255;
@@ -151,14 +151,16 @@ export function createGlobe(ctx) {
     /** 1 where it is night at a drawing-frame position */
     nightAt: (p) => smoothstep(0.06, -0.12, dot(normalize(p.sub(env.earthCenter)), env.sunDir)),
     get idle() { return !loading; },
-    update({ height, date, eye }) {
+    update({ height, date, eye, flying }) {
       // In the local survey the horizon is supplied by the terrain tiles.
       // Keep the globe through the approach, then release all three maps.
       // Wait for outstanding decodes so a late result cannot repopulate them.
       // Leave a margin inside the 40 km local frame as well as in altitude.
       const interior = !eye || Math.max(Math.abs(eye.x), Math.abs(eye.z)) < 35000;
       if (ctx.state.hero && interior && height < 2000) {
-        if (!loading && (maps.size || masks.value !== blanks[2])) {
+        // Avoid replacing the ground shader's maps during a flight or
+        // while the terrain streamer is still filling the local view.
+        if (!flying && ctx.terrain.idle && !loading && (maps.size || masks.value !== blanks[2])) {
           ready.value = 0;
           day0.value = blanks[0];
           day1.value = blanks[1];

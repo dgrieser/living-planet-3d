@@ -6,7 +6,7 @@ import { createEnv } from '../src/sims/earth/core/env.js';
 import { createMaterials } from '../src/sims/earth/core/materials.js';
 import { createGlobe } from '../src/sims/earth/world/globe.js';
 import { createFrame } from '../src/sims/earth/core/frame.js';
-import { detailTier, GLOBE_WIDTH, IMPOSTORS, QUALITY, scanLayout, TEXTURE_CAP } from '../src/sims/earth/core/quality.js';
+import { detailTier, globeWidth, impostorLayout, QUALITY, scanLayout, TEXTURE_CAP } from '../src/sims/earth/core/quality.js';
 import { instruments } from '../src/sims/earth/drive/instruments.js';
 import { mirrors } from '../src/sims/earth/drive/mirrors.js';
 import { finishes, parts } from '../src/sims/earth/drive/trim.js';
@@ -106,9 +106,6 @@ const cabin = check('Cockpit', 'hero', sum([
 ].map(storage)));
 
 const { sets } = JSON.parse(readFileSync('public/earth/materials/materials.json'));
-const width = GLOBE_WIDTH;
-// Two seasonal maps, cloud target, packed masks, live infrared, fallback and background.
-const orbit = bytes(width, width / 2, 3) + bytes(2048, 1024) + (width ** 2 / 2 + 4096 * 2048 + 1024 * 512 * 2);
 const sky = bytes(2048, 1024) + bytes(1024, 512) + bytes(1024, 1024, 2) + 2 * (128 ** 3 + 64 ** 3);
 const water = bytes(512, 512) + bytes(256, 256, 5, 8) + bytes(128, 128, 3, 8, false);
 // Allow for small lookup tables, surface noise, lighting, atmosphere and working space.
@@ -116,11 +113,14 @@ const reserve = 32 * MiB;
 const areas = JSON.parse(readFileSync('src/sims/earth/shared/areas.json'));
 assert.equal(TEXTURE_CAP, 500_000_000);
 for (const quality of Object.values(QUALITY)) {
+  // Two seasonal maps, cloud target, packed masks, live infrared, fallback and background.
+  const width = globeWidth(quality);
+  const orbit = bytes(width, width / 2, 4) + (width ** 2 / 2 + 4096 * 2048 + 1024 * 512 * 2);
   const scans = sum(Object.entries(sets).filter(([name]) => name !== 'litter').map(([name, set]) => {
     const { size, layers } = scanLayout(name, set, quality);
     return bytes(size, size, 2 * layers);
   }));
-  const { grid, frame, layers } = IMPOSTORS;
+  const { grid, frame, layers } = impostorLayout(quality);
   const models = plantLayout(quality);
   const trees = bytes(grid * frame, grid * frame, 2 * layers) + bytes(models.size, models.size, models.layers, 16, false);
   // Assume the larger of the GPU-compressed and fallback paths. Include
@@ -157,6 +157,7 @@ for (const quality of Object.values(QUALITY)) {
     const extra = survey ? storage(survey.texture) : 0;
     if (survey) survey.dispose();
     const total = shared + local;
+    if (quality.id === 'eco') assert.ok(total + extra < 280 * MiB, `${areaId} exceeds the Eco budget`);
     assert.ok(total + extra <= TEXTURE_CAP, `${areaId} ${quality.id} exceeds 500 MB: ${total + extra} bytes`);
     console.log(`✔ ${areaId} ${quality.id} textures including reserve: ${(total / MiB).toFixed(2)} MiB` +
       (extra ? `, ${((total + extra) / MiB).toFixed(2)} MiB with local survey` : ''));
@@ -211,6 +212,7 @@ console.log('✔ Ground promotions respect slot capacity, fades and disposal');
 
 // A return to orbit on the same day must restore the ice mask as well
 // as both seasonal maps, including after a descent during decoding.
+ctx.terrain = { idle: true };
 const globe = createGlobe(ctx);
 const date = new Date('2026-07-07');
 const rise = (height) => globe.update({ height, date });
@@ -236,6 +238,14 @@ for (const [height, hero] of [[100000, true], [3000, true], [100, false]]) {
   ctx.state.hero = true;
   globe.update({ height: 100, date, eye: { x: 38000, z: 0 } });
   assert.equal(globe.ready.value, 1, 'Keep the maps near the local boundary');
+  globe.update({ height: 100, date, flying: true });
+  assert.equal(globe.ready.value, 1, 'Keep the maps throughout descent');
+  ctx.terrain.idle = false;
+  descend();
+  assert.equal(globe.ready.value, 1, 'Keep the maps until local tiles are ready');
+  Object.values(globe.maps).forEach((slot, i) => assert.equal(slot.value, old[i]));
+  assert.equal(disposed.length, 0);
+  ctx.terrain.idle = true;
   descend();
   assert.equal(globe.ready.value, 0);
   assert.equal(new Set(disposed).size, 3);

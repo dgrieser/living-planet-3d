@@ -1387,6 +1387,20 @@
         "trees": "Bäume"
       },
       "qualityHelp": "Auto passt sich deinem Gerät an. Sparsam braucht weniger Speicher und zielt auf 30 Bilder pro Sekunde.",
+      "diagnostics": {
+        "title": "Diagnose",
+        "minimize": "Diagnose minimieren",
+        "expand": "Diagnose ausklappen",
+        "stop": "Diagnose beenden",
+        "log": "Letzte Ereignisse",
+        "loading": "Grafik startet…",
+        "stats": "{drawn} Kacheln · {pending} offen · {agl} m über Grund",
+        "export": "Log exportieren",
+        "copy": "Kopieren",
+        "copied": "Kopiert",
+        "useExport": "Export nutzen",
+        "clear": "Leeren"
+      },
       "quality": {
         "eco": "Sparsam",
         "auto": "Auto",

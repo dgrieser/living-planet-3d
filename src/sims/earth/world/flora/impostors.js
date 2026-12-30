@@ -11,7 +11,7 @@ import {
   sqrt, texture, uniform, varyingProperty, vec2, vec3, vec4, uniformArray, step,
 } from 'three/tsl';
 import { createPass, createTarget } from '../../core/pass.js';
-import { IMPOSTORS } from '../../core/quality.js';
+import { impostorLayout } from '../../core/quality.js';
 import { shadowNoise, temporalNoise } from '../../core/noise.js';
 import { PlantMaterial, TAU, sprayState, sprayVertex, surface, woodVertex } from './nodes.js';
 import { sprayGeometry, woodGeometry } from './materials.js';
@@ -42,7 +42,7 @@ const halfHeight = (y) => y.add(sqrt(max(float(1).sub(y.mul(y)), 0)));
 
 export function createImpostors(ctx, tables, wind) {
   const { renderer, env } = ctx;
-  const { grid: GRID, frame: FRAME, layers: LAYERS } = IMPOSTORS;
+  const { grid: GRID, frame: FRAME, layers: LAYERS } = impostorLayout(ctx.quality);
   const size = GRID * FRAME;
 
   // --- atlas ------------------------------------------------------------------------------------------------------------------

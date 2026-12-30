@@ -139,6 +139,9 @@ export async function create(ctx) {
     const material = new GroundMaterial({ metalness: 0 });
     material.name = 'ground';
     const vHeight = varying(tile.height, 'vGroundHeight');
+    // Eco can reuse the vertex sample for normals and occlusion. This
+    // keeps the fragment stage below the 16-texture limit on tablets.
+    const surfaceMap = quality.id === 'eco' ? varying(tile.surfaceVertex, 'vGroundSurface') : tile.surface();
     // from the vertices: the fragments have used up their 16 textures
     const vOpen = varying(ctx.enclosure.at(tile.base.add(tile.up.mul(tile.height)), vec3(0, 1, 0)), 'vGroundOpen');
     // Beyond the range of the single trees the forest is a raised, rough canopy.
@@ -158,7 +161,7 @@ export async function create(ctx) {
       const distance = length(view).toVar();
       const dx = dFdx(p).toVar();
       const dy = dFdy(p).toVar();
-      const surface = tile.surface().toVar();
+      const surface = surfaceMap.toVar();
       const base = tile.orient(tile.unpackNormal(surface), world).toVar();
       const inArea = world.xz.add(env.anchor.xz).toVar();
       const photo = tile.photo(tile.uv, satellite.softer(inArea, distance).mul(tile.hero)).rgb.toVar();

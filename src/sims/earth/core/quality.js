@@ -5,7 +5,7 @@
 export const QUALITY = Object.freeze({
   eco: {
     id: 'eco', renderScale: 0.8, maxPixels: 0.56e6, tileError: 2.45, tileSegments: 24,
-    geoLayers: 96, orthoLayers: 72, classLayers: 62, anisotropy: 2, photoSize: 256,
+    geoLayers: 96, orthoLayers: 72, classLayers: 62, anisotropy: 2, photoSize: 128,
     cascades: 3, shadowSize: 768, shadowTaps: 3, ao: false, aerialSteps: 5, cloudSteps: 28, cloudBlock: 4, cloudScale: 0.75,
     cloudPanorama: [160, 60], skySize: [192, 96], cloudLightSteps: 3, cloudShadow: 256, reflections: false,
     plantSize: 256, reliefSteps: 0, grassDistance: 17, treeDistance: 900, grass: 0.24, trees: 0.35, props: 0.4,
@@ -49,18 +49,21 @@ export const highDetail = ({ id }) => id === 'high' || id === 'ultra';
 // Asset textures, including mip chains, optional survey and the driving cabin.
 // Framebuffers, geometry and shadow maps have independent budgets.
 export const TEXTURE_CAP = 500_000_000;
-export const GLOBE_WIDTH = 2048;
+export const globeWidth = (quality) => quality.id === 'eco' ? 1024 : 2048;
 export const SURVEY_SIZE = 512;
 
 export function scanLayout(name, set, quality) {
-  const size = Math.min(set.size ?? 1024, name === 'plants' ? quality.plantSize : 256);
+  // Keep the ground and grass sharp at eye level. Distant buildings and
+  // trees can use smaller scans on the most constrained devices.
+  const limit = quality.id === 'eco' && name !== 'ground' ? 128 : 256;
+  const size = Math.min(set.size ?? 1024, name === 'plants' ? quality.plantSize : limit);
   const names = set.layers.filter((layer) => set.materials[layer]);
   // Each promoted 512² pair occupies four quadrants of the base arrays.
   const slots = name === 'ground' && highDetail(quality) ? 3 : 0;
   return { size, names, slots, layers: names.length + 4 * slots };
 }
 
-export const IMPOSTORS = Object.freeze({ grid: 6, frame: 64, layers: 16 });
+export const impostorLayout = (quality) => ({ grid: 6, frame: quality.id === 'eco' ? 32 : 64, layers: 16 });
 
 /** Use actual device hints when present. Safari doesn't report memory. */
 export function autoQuality({

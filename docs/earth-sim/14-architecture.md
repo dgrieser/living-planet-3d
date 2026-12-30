@@ -8,6 +8,19 @@ verified mathematics – geodesy, ephemeris, clock, tides (`src/sims/earth/model
 - **Engine**: `src/sims/earth/core/`, three.js r187 `WebGPURenderer` + TSL, WebGL2 through the same node materials.
 - **World**: one module per part, `src/sims/earth/{world,sky}/`; **UI** in `ui/`; ids shared with the pipeline in `shared/`.
 
+## Diagnosing a descent
+
+Open **Graphics & camera → Diagnostics** or add `?debug=1` before `#/sim/earth` to capture startup.
+The panel shows the active renderer, quality tier, resolution, frame rate and terrain tile counts.
+Minimise it to keep recording during a flight. **Export log** downloads a text file and **Copy** puts the
+same report on the clipboard. The report includes the build filename, browser, flight events, terrain cache
+use, tile failures and graphics errors. The last 180 entries stay in the tab's session storage when available.
+Closing the panel stops recording and removes the saved log. No logs are uploaded.
+
+If the browser reloads during a named descent from above 14 km, the same tab can open the
+destination directly once within 90 seconds. Recovery after a reload or graphics reset uses
+the normal quality and renderer settings.
+
 ## Frame of one picture
 
 1. `before(tick)` of the modules: controls move `ctx.view`, the clock sets `ctx.state.date`, the weather sets `env`.

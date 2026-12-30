@@ -14,7 +14,7 @@ The **500 MB cap** (500,000,000 bytes, 476.84 MiB) covers resident asset texture
 
 | Tier | Fanø, MiB | Fanø with local Skråfoto, MiB | Lübbecke, MiB |
 | --- | ---: | ---: | ---: |
-| Eco | 362.22 | 370.22 | 327.71 |
+| Eco | 270.72 | 278.72 | 236.21 |
 | Low | 377.04 | 385.04 | 342.53 |
 | Medium | 412.95 | 428.95 | 378.44 |
 | High | 435.74 | 451.74 | 401.23 |
@@ -472,9 +472,13 @@ The [driving view](../../src/sims/earth/drive/cockpit.js) contains 92,402 triang
 
 **MiB** estimates texel storage at High, using the listed formats and mip levels. Layer counts include both maps in each scan pair. These are resource sizes or pool capacities. Loading depends on mode, location and distance. They exclude driver padding, staging buffers, shadows, post-processing and other frame-dependent allocations.
 
-The five [scan libraries](../../public/earth/materials/materials.json) use **52 MiB** at Eco and Low, **68 MiB** at Medium and **76 MiB** at High and Ultra. The latter two include three 512² pairs for nearby ground surfaces. Their quadrants occupy 24 extra layers of the existing 256² arrays. Plant cards stay at 512² from Medium up. The [terrain streamer](../../src/sims/earth/world/terrain.js) prioritises nearby tiles and uses movement to anticipate the next view.
+The five [scan libraries](../../public/earth/materials/materials.json) use **30 MiB** at Eco, **52 MiB** at Low, **68 MiB** at Medium and **76 MiB** at High and Ultra. The latter two include three 512² pairs for nearby ground surfaces. Their quadrants occupy 24 extra layers of the existing 256² arrays. Plant cards stay at 512² from Medium up. The [terrain streamer](../../src/sims/earth/world/terrain.js) prioritises nearby tiles and uses movement to anticipate the next view.
 
-The two ferries and their mirror views use one sheet at a time. Above 220 projected pixels the nearer hull requests detailed paint. Below 150 pixels both revert to the distant sheet. On High and Ultra, supported devices transcode the [KTX2 assets](../../tools/earth-pipeline/steps/model_ktx2.py) to GPU blocks. The allocation check charges the larger WebP fallback plus the distant sheet. On descent below 2 km in the local area the seasonal globe maps and masks are released. They reload above 2.5 km or on leaving the local area. On ascent distant landmarks release their paint and the tree atlas is discarded. Driving textures live for the duration of a drive.
+Eco keeps 256² scans for ground and grass, with 128² aerial photos, façade, bark and leaf textures. It uses 32² views for distant trees and 1024 × 512 global maps. The automated test checks a 280 MiB asset ceiling for Eco, including the optional local survey.
+
+The two ferries and their mirror views use one sheet at a time. Above 220 projected pixels the nearer hull requests detailed paint. Below 150 pixels both revert to the distant sheet. On High and Ultra, supported devices transcode the [KTX2 assets](../../tools/earth-pipeline/steps/model_ktx2.py) to GPU blocks. The allocation check charges the larger WebP fallback plus the distant sheet.
+
+The ground keeps its seasonal globe maps and masks through landing. Below 2 km in the local area it releases these textures once the flight ends and the terrain upload queue drains. They reload above 2.5 km or on leaving the local area. On ascent distant landmarks release their paint and the tree atlas is discarded. Driving textures live for the duration of a drive.
 
 | Texture or pool | Pixels per layer | Layers | Format | Mip levels | MiB | Used by |
 | --- | --- | ---: | --- | ---: | ---: | --- |

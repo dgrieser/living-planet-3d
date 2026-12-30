@@ -1387,6 +1387,20 @@
         "trees": "Trees"
       },
       "qualityHelp": "Auto adapts to your device. Eco saves memory and targets 30 fps.",
+      "diagnostics": {
+        "title": "Diagnostics",
+        "minimize": "Minimize diagnostics",
+        "expand": "Expand diagnostics",
+        "stop": "Stop diagnostics",
+        "log": "Recent events",
+        "loading": "Starting renderer…",
+        "stats": "{drawn} tiles · {pending} pending · {agl} m above ground",
+        "export": "Export log",
+        "copy": "Copy",
+        "copied": "Copied",
+        "useExport": "Use export",
+        "clear": "Clear"
+      },
       "quality": {
         "eco": "Eco",
         "auto": "Auto",

@@ -19,6 +19,7 @@ import { createClock, placeTimeZone } from './model/clock.js';
 import { PLACES, SPACE, findMoment, resolveMoment } from './model/moments.js';
 import { readLink, writeLink } from './link.js';
 import { createEarthPanel, WATER } from './ui/panel.js';
+import { createDiagnostics } from './ui/diagnostics.js';
 import { createCurtain } from './ui/loading.js';
 import { createCaption, createTools, createStick } from './ui/overlay.js';
 import { createLabels } from './ui/labels.js';
@@ -67,13 +68,40 @@ const placeOf = (id) => {
   return null;
 };
 
+// A tab killed during descent gets no device-loss callback. Keep only the
+// named destination in this tab, and consume it once on the same page.
+const FLIGHT_KEY = 'lp-earth-flight';
+function saveFlight(id) {
+  try {
+    if (id) sessionStorage.setItem(FLIGHT_KEY, JSON.stringify({ id, page: location.href, time: Date.now() }));
+    else sessionStorage.removeItem(FLIGHT_KEY);
+  } catch { /* Storage is optional in private browsing. */ }
+}
+function takeFlight() {
+  try {
+    const data = sessionStorage.getItem(FLIGHT_KEY);
+    if (!data) return null;
+    sessionStorage.removeItem(FLIGHT_KEY);
+    const { id, page, time } = JSON.parse(data);
+    if (page === location.href && Date.now() - time < 90000) return placeOf(id);
+  } catch { /* No usable flight to resume. */ }
+  return null;
+}
+
 export default function mount(container, meta) {
   const query = new URLSearchParams(location.search);
   const link = readLink(query);
+  const forceWebGL = query.get('renderer') === 'webgl';
   const prefs = createViewPrefs(meta.id, VIEW_DEFAULTS);
   const state = { ...DEFAULTS, ...prefs.values, hero: true };
   state.area = link.area ?? (Object.hasOwn(AREAS, state.area) ? state.area : VIEW_DEFAULTS.area);
   state.quality = [query.get('quality'), state.quality].find((q) => QUALITY_IDS.includes(q)) ?? 'auto';
+  const resume = takeFlight();
+  if (resume) {
+    state.area = resume.area;
+    link.pose = resume.place;
+    link.moment = undefined;
+  }
   state.fov = Math.min(90, Math.max(20, state.fov));
   const only = query.get('only')?.split(',');
   const without = query.get('without')?.split(',') ?? [];
@@ -105,6 +133,8 @@ export default function mount(container, meta) {
   container.classList.add('lp-earth');
   const viewport = el('div', 'lp-sim__viewport');
   container.append(viewport);
+  const diagnostics = createDiagnostics(container, () => session, query.get('debug'));
+  if (resume) diagnostics.log(`Resuming interrupted flight to ${resume.place.id}`);
   const labels = createLabels(container, { areas: AREAS, onArea: (id) => goToArea(id) });
   labels.visible = state.labels;
   const attribution = createAttribution(container);
@@ -229,6 +259,8 @@ export default function mount(container, meta) {
 
   function fail(error) {
     if (disposed || failed) return;
+    diagnostics.error('Load', error);
+    diagnostics.attach(null);
     console.error('[living-earth]', error);
     failed = true;
     visit++;
@@ -243,6 +275,7 @@ export default function mount(container, meta) {
   /** The picture stopped. The graphics device may just have been taken away (a phone waking up): once, start over in place. */
   function onStopped(error) {
     if (disposed || !session) return;
+    diagnostics.error('Renderer stopped', error);
     const pose = session.controls.pose;
     if (performance.now() - lastLoss < 60000) {
       fail(error);
@@ -251,12 +284,16 @@ export default function mount(container, meta) {
     lastLoss = performance.now();
     console.warn('[living-earth] starting over:', error.message);
     const { area = state.area, to, moment } = goal ?? {};
-    changeArea(area, { from: moment ? undefined : area === state.area ? pose : HALFWAY, to, moment });
+    // Retry at the destination without replaying a failed descent.
+    const target = to === SPACE ? spacePose() : to ?? pose;
+    changeArea(area, { from: moment ? undefined : target, moment, recovery: true });
   }
 
   /** Opens an area behind the curtain. @returns {Promise<number>} the number of the visit, 0 when it was given up */
   async function open(area, picture) {
     const mine = ++visit;
+    diagnostics.log(`Opening ${area} · ${state.quality} · ${forceWebGL ? 'WebGL2' : 'automatic renderer'}`);
+    diagnostics.attach(null);
     curtain.show(picture);
     session?.dispose();
     session = null;
@@ -271,11 +308,12 @@ export default function mount(container, meta) {
         next?.dispose(); // the visitor chose another quality while this one was loading
         tier = tierOf(state.quality);
         next = await createSession({
-          container: viewport, area, sources: destinations.get(area), quality: state.quality, forceWebGL: query.get('renderer') === 'webgl', parts, clock, state,
+          container: viewport, area, sources: destinations.get(area), quality: state.quality, forceWebGL, parts, clock, state,
           controls: { sound, reducedMotion: () => motion.matches, onMode, onInput },
           cancelled: () => disposed || mine !== visit,
           onProgress: (share, stage) => curtain.progress(share, stage),
-          onBefore, onFrame, onError: onStopped,
+          onDiagnostic: diagnostics.error,
+          onBefore, onFrame, onError: (error) => { if (mine === visit) onStopped(error); },
         });
       } while (next && tierOf(state.quality) !== tier);
     } catch (error) {
@@ -284,6 +322,7 @@ export default function mount(container, meta) {
     }
     if (!next) return 0;
     session = next;
+    diagnostics.attach(session);
     const { engine, controls } = session;
     if (engine.sources.survey) attribution.setArea(area, engine.sources.survey.credit);
     labels.setPlaces(session.modules.landmarks?.list, area);
@@ -317,6 +356,7 @@ export default function mount(container, meta) {
     }
     curtain.progress(1);
     curtain.hide({ immediate: captured });
+    diagnostics.log(`Loaded ${state.area} · ${engine.terrain.stats.drawn} terrain tiles`);
     return true;
   }
   /** Puts the camera somewhere, on foot when that is at eye level. */
@@ -353,10 +393,11 @@ export default function mount(container, meta) {
 
   /**
    * Hands over to the engine of another area. Without `from` the camera first climbs to a point from which both look the same.
-   * @param {{ from?: object, to?: object, moment?: object }} way  poses; a moment cuts straight to its place
+   * @param {{ from?: object, to?: object, moment?: object, recovery?: boolean }} way  poses; a moment cuts straight to its place
    */
-  async function changeArea(area, { from, to, moment } = {}) {
+  async function changeArea(area, { from, to, moment, recovery = false } = {}) {
     if (failed) return;
+    saveFlight(null);
     busy = true;
     const own = ++turn;
     const old = session;
@@ -382,7 +423,7 @@ export default function mount(container, meta) {
     }
     const start = from ?? moment?.camera ?? (motion.matches ? to : { ...HALFWAY, ...pick(old) });
     let picture = null;
-    if (old && !failed) {
+    if (old && !failed && !recovery) {
       try {
         old.engine.step(performance.now()); // the canvas can only be copied right after drawing
         picture = old.engine.renderer.domElement;
@@ -432,8 +473,14 @@ export default function mount(container, meta) {
     const way = { area: state.area, to: target };
     goal = way;
     orbit = 0;
+    diagnostics.log(`Flying to ${target.id} from ${Math.round(controls.pose.agl)} m`);
+    saveFlight(target.id !== 'space' && controls.pose.agl > TAKE_OVER.height ? target.id : null);
     const arrived = await controls.flyTo(target === SPACE ? spacePose() : target);
-    if (goal === way) goal = null;
+    diagnostics.log(`${arrived ? 'Arrived at' : 'Interrupted flight to'} ${target.id}`);
+    if (goal === way) {
+      goal = null;
+      saveFlight(null);
+    }
     if (title) caption.hide(arrived ? 7 : 0, title);
     if (arrived && target.agl < 2.5) controls.setMode('walk', { move: false });
     return arrived;
@@ -466,6 +513,7 @@ export default function mount(container, meta) {
   async function playMoment(id) {
     const moment = findMoment(id);
     if (!session) return;
+    saveFlight(null);
     if (moment.area !== state.area) {
       changeArea(moment.area, { moment });
       return;
@@ -584,7 +632,7 @@ export default function mount(container, meta) {
   }
 
   const panel = createEarthPanel({
-    container, viewport, clock, state, prefs, defaults: { ...DEFAULTS, ...VIEW_DEFAULTS }, place,
+    container, viewport, clock, state, prefs, defaults: { ...DEFAULTS, ...VIEW_DEFAULTS }, place, diagnostics,
     setViewShift(x, { y = 0, animate = true } = {}) {
       Object.assign(shift.to, { x: Number.isFinite(x) ? x : 0, y: Number.isFinite(y) ? y : 0 });
       if (!animate || motion.matches) Object.assign(shift.now, shift.to);
@@ -648,9 +696,11 @@ export default function mount(container, meta) {
 
   return () => {
     disposed = true;
+    saveFlight(null);
     visit++;
     document.removeEventListener('visibilitychange', onVisibility);
     delete window.__lpEarth;
+    diagnostics.dispose();
     destinations.dispose();
     session?.dispose();
     session = null;

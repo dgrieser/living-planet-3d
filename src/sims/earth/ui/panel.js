@@ -45,9 +45,9 @@ function chips(ids, { labelKey, onSelect, className }) {
 
 /**
  * @param {{ container: HTMLElement, viewport: HTMLElement, clock: object, state: object, prefs: object, defaults: object,
- *   place: () => object, setViewShift: (px: number, opts?: object) => void, actions: Record<string, Function> }} opts
+ *   place: () => object, diagnostics: object, setViewShift: (px: number, opts?: object) => void, actions: Record<string, Function> }} opts
  */
-export function createEarthPanel({ container, viewport, clock, state, prefs, defaults, place, setViewShift, actions }) {
+export function createEarthPanel({ container, viewport, clock, state, prefs, defaults, place, diagnostics, setViewShift, actions }) {
   const disposers = [];
   // the shared cinema helper wants a three.js scene for its guide layers; here the guides are page elements
   const stage = { setViewShift, scene: { traverse() {} }, camera: { layers: { enable() {}, disable() {} } }, requestRender() {} };
@@ -113,7 +113,7 @@ export function createEarthPanel({ container, viewport, clock, state, prefs, def
     exposure.row, fov.row,
     bindText(el('p', 'lp-subheading'), `${KEYS}.controls.quality`), quality.el,
     bindText(el('p', 'lp-quality-help'), `${KEYS}.qualityHelp`),
-    ...Object.values(toggles),
+    ...Object.values(toggles), diagnostics.toggle,
   );
 
   // --- readouts ----------------------------------------------------------------------------------------------------------------

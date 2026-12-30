@@ -26,7 +26,7 @@ import { createSurfaces } from '../world/surfaces.js';
 
 const ANCHOR = 1024;
 
-export async function createEngine({ container, area: areaId = 'luebbecke', quality: tier = 'auto', forceWebGL = false, sources, onError }) {
+export async function createEngine({ container, area: areaId = 'luebbecke', quality: tier = 'auto', forceWebGL = false, sources, onError, onDiagnostic }) {
   const quality = tierOf(tier);
   const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, forceWebGL, reversedDepthBuffer: true, powerPreference: 'high-performance', requiredLimits: undefined });
   await renderer.init();
@@ -84,7 +84,11 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     } catch (error) {
       const times = (rest?.times ?? 0) + 1;
       resting.set(mod, { times, until: frames + 60 * 4 ** Math.min(times, 6) });
-      if (times < 4) console.error(error);
+      if (times < 4) {
+        const name = Object.keys(ctx.modules).find((key) => ctx.modules[key] === mod);
+        onDiagnostic?.(name ?? method, error);
+        console.error(error);
+      }
     }
   }
   const anchor = new THREE.Vector3(0, 0, 0);
@@ -269,6 +273,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
       if (!state.paused && (quality.id !== 'eco' || state.fast || cut || now - last >= 1000 / 30 - 1)) step(now);
       failures = 0;
     } catch (error) {
+      onDiagnostic?.('Frame', error);
       console.error(error);
       if (++failures > 3) {
         renderer.setAnimationLoop(null);

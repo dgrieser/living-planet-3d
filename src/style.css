@@ -1145,6 +1145,27 @@ button, a, summary, label, input { -webkit-tap-highlight-color: transparent; }
 .lp-earth-areas, .lp-earth-rates, .lp-earth-quality { margin: 4px 0 0; }
 .lp-quality-help { font-size: 0.78rem; line-height: 1.4; margin: 4px 0 0; color: var(--lp-text-muted); }
 .lp-earth-quality { grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.lp-earth-diagnostics {
+  position: absolute; z-index: 32; top: calc(var(--lp-header-h) + 10px); left: calc(var(--sal) + 12px);
+  width: min(358px, 100% - var(--sal) - var(--sar) - 24px);
+  max-height: calc(100% - var(--lp-header-h) - 24px - var(--sab)); overflow: auto;
+  color: var(--lp-text); background: rgba(8, 14, 26, .95);
+  border: 1px solid var(--lp-border); border-radius: 14px; box-shadow: var(--lp-shadow);
+  font-size: .86rem; font-variant-numeric: tabular-nums; overscroll-behavior: contain;
+}
+.lp-earth-diagnostics__head, .lp-earth-diagnostics__actions { display: flex; align-items: center; gap: 6px; padding: 6px 10px; }
+.lp-earth-diagnostics__head strong { margin-left: 4px; }
+.lp-earth-diagnostics__fps { margin-left: auto; color: #8fe1bf; font-weight: 600; }
+.lp-earth-diagnostics__summary { padding: 0 14px 10px; white-space: pre-line; font-size: .78rem; line-height: 1.65; color: #cedbef; }
+.lp-earth-diagnostics__log {
+  height: clamp(72px, 16dvh, 156px); overflow: auto; overscroll-behavior: contain; margin: 0;
+  padding: 9px 14px; background: #060c16; color: #adbed4; border-block: 1px solid var(--lp-border);
+  font: .73rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; -webkit-user-select: text;
+}
+.lp-earth-diagnostics__log > div + div { margin-top: 5px; }
+.lp-earth-diagnostics__log .is-error { color: #ffb79b; }
+.lp-earth-diagnostics__actions .lp-button { flex: 1 1 auto; padding: 6px; font-size: .8rem; }
+.lp-earth-diagnostics__actions .lp-button:first-child { color: var(--lp-accent-contrast); background: var(--lp-accent); }
 .lp-graphics .lp-presets__btn, .lp-earth-quality .lp-presets__btn { padding: 6px 2px; font-size: 0.74rem; }
 .lp-earth-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .lp-earth-chips[hidden] { display: none; }

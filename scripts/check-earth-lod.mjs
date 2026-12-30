@@ -1,6 +1,12 @@
 // Exercise the streaming queue with deterministic worker completions, then unpack a real road tile.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { PerspectiveCamera, Vector3 } from 'three/webgpu';
+import { createFrame } from '../src/sims/earth/core/frame.js';
+import { QUALITY } from '../src/sims/earth/core/quality.js';
+import { AREAS, inArea } from '../src/sims/earth/data/sources.js';
+import { PLACES } from '../src/sims/earth/model/moments.js';
+import { createTerrain } from '../src/sims/earth/world/terrain.js';
 import { keepSurvey, surface } from '../src/sims/earth/world/houses/parse.js';
 import { createSurvey } from '../src/sims/earth/world/houses/survey.js';
 import { createTileClient } from '../src/sims/earth/data/tileClient.js';
@@ -50,6 +56,44 @@ assert.equal(tiles.pending, 0);
 assert.equal(finished.length, 2);
 console.log('✔ Tile requests respect server limits and priorities, drop stale work and ignore late replies');
 
+const renderer = { initTexture() {}, backend: { isWebGPUBackend: true, get: () => ({}), device: { queue: { writeTexture() {} } } } };
+
+// On the last part of the flight to Fanø the horizontal anchor can stay
+// fixed for hundreds of kilometres of descent. Check the point from which
+// the terrain fits its shader lookups, including after a return to orbit.
+{
+  const area = AREAS.fanoe;
+  const beach = PLACES.fanoe.find((p) => p.id === 'beach');
+  const frame = createFrame(area.origin.lat, area.origin.lon);
+  const center = new Vector3(...frame.fromEcef(0, 0, 0));
+  const camera = new PerspectiveCamera(55, 1, 0.08, 2e7);
+  const state = { hero: false };
+  const empty = () => null;
+  const terrain = createTerrain({ quality: QUALITY.high, frame, state, renderer }, {
+    area, isHero: (z, x, y) => inArea(area, z, x, y), height: empty, photo: empty, cover: empty,
+  });
+  const anchor = new Vector3(-2048, 0, -2048);
+  const toLonLat = frame.toLonLat.bind(frame);
+  let projected;
+  frame.toLonLat = (x, y, z) => {
+    const point = toLonLat(x, y, z);
+    if (x === anchor.x && z === anchor.z) projected = point;
+    return point;
+  };
+  for (const altitude of [560000, 10, 560000, 10]) {
+    const eye = new Vector3(...frame.fromLonLat(beach.lon, beach.lat, altitude));
+    anchor.y = Math.round(eye.y / 1024) * 1024;
+    assert.ok(Math.max(Math.abs(eye.x - anchor.x), Math.abs(eye.z - anchor.z)) < 512);
+    camera.position.copy(eye).sub(anchor);
+    camera.updateMatrixWorld();
+    state.hero = altitude < 30000;
+    terrain.update({ eye, anchor, camera, center, focal: 400, shadowDistance: 0, dt: 1 / 60 });
+    if (state.hero) assert.deepEqual(projected, toLonLat(anchor.x, 0, anchor.z), 'Grass must sample the ground after landing');
+  }
+  terrain.dispose();
+}
+console.log('✔ Fanø beach keeps its ground coordinates on descent from orbit');
+
 const wall = (left) => surface(0, [[[left, 0, 0], [8, 0, 0], [8, 3, 0], [left, 3, 0]]], null);
 const source = wall(0);
 source.bays = [3, 2, 1];
@@ -74,7 +118,7 @@ const pages = Array.from({ length: 7 }, (_, i) => [String(i), i * 100, 0, i * 10
 const survey = createSurvey({
   sources: { survey: { pages, base: 'http://localhost/' } },
   quality: { id: 'low' }, state: { fast: false },
-  renderer: { initTexture() {}, backend: { isWebGPUBackend: true, get: () => ({}), device: { queue: { writeTexture() {} } } } },
+  renderer,
 });
 const move = (x, count) => {
   for (let i = 0; i < count; i++) survey.update({ x, z: 0 }, 0, 1 / 60);

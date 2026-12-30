@@ -255,6 +255,8 @@ export function createTerrain(ctx, sources) {
         slot.job = null;
         if (cancelled) slot.state = 'none';
         else if (error) {
+          stats.errors++;
+          stats.lastError = `${name} ${node.key} · ${error}`;
           slot.state = 'failed';
           slot.tries = (slot.tries ?? 0) + 1;
           slot.retry = tick + 60 * 2 ** Math.min(6, slot.tries);
@@ -513,7 +515,6 @@ export function createTerrain(ctx, sources) {
   const windowData = new Float32Array(WINDOW * TEXELS * WINDOW * WINDOWS.length * 4);
   const windowTexture = new THREE.DataTexture(windowData, WINDOW * TEXELS, WINDOW * WINDOWS.length, THREE.RGBAFormat, THREE.FloatType);
   windowTexture.name = 'tile windows';
-  windowTexture.needsUpdate = true;
   const windows = WINDOWS.map(({ zoom, radius }) => ({
     zoom, radius,
     // tile coordinate minus `base` as a quadratic of positionWorld.xz
@@ -604,23 +605,39 @@ export function createTerrain(ctx, sources) {
     }),
   };
 
-  const eyeTile = [0, 0];
+  // Outside the local area the layers are free to be reused. Invalidate
+  // their indices and force a fresh table even on a return to the same tile.
+  function clearWindows() {
+    for (const w of windows) {
+      w.stateKey = null;
+      w.members = [];
+    }
+    for (let o = 0; o < windowData.length; o += TEXELS * 4) {
+      windowData[o] = windowData[o + 4] = windowData[o + 12] = -1;
+    }
+    windowTexture.needsUpdate = true;
+  }
+  clearWindows();
+
   function updateWindows(eye, anchor, hero) {
+    if (!hero) {
+      if (windows[0].stateKey) clearWindows();
+      return;
+    }
     const g = frame.toLonLat(eye.x, eye.y, eye.z);
+    const k = `${anchor.x},${anchor.z}`;
     let dirty = false;
     for (let l = 0; l < windows.length; l++) {
       const w = windows[l];
-      const at = (x, z) => {
-        // ground positions near the camera; the height changes the tile coordinate by less than a millimetre
-        const p = frame.toLonLat(anchor.x + x, hero ? 0 : eye.y, anchor.z + z);
-        return lonLatToTile(p.lon, p.lat, w.zoom);
-      };
       const [tx, ty] = lonLatToTile(g.lon, g.lat, w.zoom);
-      eyeTile[0] = tx;
-      eyeTile[1] = ty;
-      const k = `${anchor.x},${anchor.z}`;
       if (w.fitKey !== k) {
         w.fitKey = k;
+        // The horizontal anchor can stay fixed from orbit to the beach.
+        // Fit ground coordinates independently of camera altitude.
+        const at = (x, z) => {
+          const p = frame.toLonLat(anchor.x + x, 0, anchor.z + z);
+          return lonLatToTile(p.lon, p.lat, w.zoom);
+        };
         const h = [700, 1800, 9000][l];
         const o = at(0, 0);
         const px = at(h, 0), mx = at(-h, 0), pz = at(0, h), mz = at(0, -h), pp = at(h, h);
@@ -646,7 +663,6 @@ export function createTerrain(ctx, sources) {
       const cx = Math.floor(tx);
       const cy = Math.floor(ty);
       const stateKey = `${cx},${cy},${revision},${l === 0 ? meshRevision : 0}`;
-      if (!hero) continue;
       // keep the window's tiles loaded, nearest first
       for (let dy = -w.radius; dy <= w.radius; dy++) {
         for (let dx = -w.radius; dx <= w.radius; dx++) {
@@ -705,7 +721,7 @@ export function createTerrain(ctx, sources) {
   const frustum = new THREE.Frustum();
   const matrix = new THREE.Matrix4();
   const sphere = new THREE.Sphere();
-  const stats = { selected: 0, drawn: 0, pending: 0 };
+  const stats = { selected: 0, drawn: 0, pending: 0, errors: 0 };
 
   // A stationary view can keep its instance buffers and tile leases. The
   // selection tick does not advance on these frames (meshHeightAt uses it).

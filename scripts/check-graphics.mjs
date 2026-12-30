@@ -14,6 +14,7 @@ for (const [coarse, memory, cores, astronomy, earth] of [
   assert.equal(autoQuality(hints), earth);
   assert.equal(graphicsBudget('high', hints).samples, 4);
 }
+assert.equal(autoQuality({ coarse: true, cores: 6 }), 'low');
 for (const id of QUALITY_IDS.slice(1)) {
   const tier = tierOf(id);
   assert.equal(tier.id, id);
@@ -23,7 +24,7 @@ for (const id of QUALITY_IDS.slice(1)) {
 assert.ok(QUALITY.eco.plantSize < QUALITY.high.plantSize);
 for (const tier of Object.values(QUALITY)) {
   assert.ok(tier.geoLayers <= 128 && tier.orthoLayers <= 128);
-  assert.equal(tier.photoSize, 256);
+  assert.equal(tier.photoSize, tier.id === 'eco' ? 128 : 256);
 }
 for (const id of ['eco', 'medium', 'high']) {
   const budget = graphicsBudget(id);
