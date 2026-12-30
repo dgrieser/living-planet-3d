@@ -20,7 +20,11 @@ for (const id of QUALITY_IDS.slice(1)) {
   assert.ok(['low', 'medium', 'high', 'ultra'].includes(detailTier(tier)));
   assert.ok(Number.isInteger(Math.log2(tier.photoSize ?? 512)));
 }
-assert.ok(QUALITY.eco.materialSize < QUALITY.low.materialSize);
+assert.ok(QUALITY.eco.plantSize < QUALITY.high.plantSize);
+for (const tier of Object.values(QUALITY)) {
+  assert.ok(tier.geoLayers <= 128 && tier.orthoLayers <= 128);
+  assert.equal(tier.photoSize, 256);
+}
 for (const id of ['eco', 'medium', 'high']) {
   const budget = graphicsBudget(id);
   assert.equal(sceneScale(budget, 480, 320), 1);

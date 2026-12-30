@@ -1,5 +1,5 @@
 /** Where the tiles come from: the baked archives inside the hero areas, open tile services elsewhere. */
-import areas from '../shared/areas.json';
+import areas from '../shared/areas.json' with { type: 'json' };
 
 export const DATA_URL = (import.meta.env?.VITE_EARTH_DATA_URL ?? `${import.meta.env?.BASE_URL ?? '/'}earth/`).replace(/\/?$/, '/');
 const absolute = (path) => new URL(path, globalThis.location?.href).href;

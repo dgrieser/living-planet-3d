@@ -31,16 +31,17 @@ export function mirrors(ctx, car) {
   const proxies = new WeakMap();
   // Use the hull's existing paint and geometry. Copy the articulated gates
   // as well, so reversing down the ramp shows whether it is open.
-  let ferry;
+  let ferry, paint;
   function reflectFerry(ship, sheet) {
     if (!ferry) {
       ferry = new THREE.MeshBasicNodeMaterial({ side: THREE.DoubleSide });
       const look = attribute('aLook', 'vec4');
-      const paint = texture(sheet, attribute('aUv', 'vec3').xy);
+      paint = texture(sheet, attribute('aUv', 'vec3').xy);
       ferry.maskNode = look.w.lessThan(KIND.rail - 0.5).or(paint.a.greaterThan(0.5));
       ferry.colorNode = look.w.lessThan(KIND.sheet - 0.5).select(look.rgb, paint.rgb)
         .mul(ctx.env.night.mul(-0.88).add(1));
     }
+    paint.value = sheet;
     let proxy = proxies.get(ship);
     if (!proxy) {
       proxy = new THREE.Mesh(ship.geometry, ferry);

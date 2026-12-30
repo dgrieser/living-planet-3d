@@ -162,6 +162,8 @@ point from the left / bottom of the cell).
 
 ## `models/`
 
+After changing either paint sheet, run `python3 tools/earth-pipeline/steps/model_ktx2.py` with Basis Universal 1.16.3 (`basisu`) on PATH. It creates the mipmapped UASTC versions `ferry.ktx2` and `danibo.ktx2`. Deploy the original WebPs alongside them for lower tiers, distant ferries and devices without a supported compressed format.
+
 `ferry.webp` (step `ferry_paint.py`, drawn from nothing but the measurements in the script): the painted sides, front, tower, deck, seats and
 railings of the ferry on one sheet of 4096 × 2048. RGB albedo sRGB; alpha 1 = glass, 0 = paint, on the railings 1 = solid, 0 = air. The table `REGIONS` with
 the place and size of every part is the same in the step and in `world/landmarks/ferry.js`.

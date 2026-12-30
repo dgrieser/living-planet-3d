@@ -1,5 +1,5 @@
 /** Stream a neighbourhood of local facade and roof atlases. Page 0 is always the regular material. */
-import { detailTier } from '../../core/quality.js';
+import { detailTier, SURVEY_SIZE } from '../../core/quality.js';
 import * as THREE from 'three/webgpu';
 import { createLayerPool } from '../../core/layers.js';
 import { createTileClient } from '../../data/tileClient.js';
@@ -7,8 +7,8 @@ import { createTileClient } from '../../data/tileClient.js';
 export function createSurvey(ctx) {
   const survey = ctx.sources.survey;
   if (!survey?.pages?.length) return null;
-  const capacity = { low: 6, medium: 12, high: 22, ultra: 32 }[detailTier(ctx.quality)] ?? 12;
-  const pool = createLayerPool(ctx.renderer, { name: 'Skråfoto', deferred: true, size: 1024, layers: capacity, srgb: true, mips: 4 });
+  const capacity = { low: 6, medium: 12, high: 12, ultra: 12 }[detailTier(ctx.quality)] ?? 12;
+  const pool = createLayerPool(ctx.renderer, { name: 'Skråfoto', deferred: true, size: SURVEY_SIZE, layers: capacity, srgb: true, mips: 2 });
   const client = createTileClient({ workers: 1, parallel: 2 });
   const pages = survey.pages.map(([name, x0, z0, x1, z1], i) => ({
     name, x0, z0, x1, z1, at: (i + 1) * 4, layer: -1, fade: 0, pending: false, failed: false, wanted: false,
@@ -27,13 +27,13 @@ export function createSurvey(ctx) {
   function load(page) {
     page.pending = true;
     client.request({
-      source: { url: `${survey.base}atlas/${page.name}.webp` }, kind: 'photo', size: 1024, priority: page.distance,
+      source: { url: `${survey.base}atlas/${page.name}.webp` }, kind: 'photo', size: SURVEY_SIZE, priority: page.distance,
       stale: () => !page.wanted,
       done({ result, cancelled }) {
         page.pending = false;
         if (cancelled || !page.wanted) return;
         if (!result) { page.failed = true; return; }
-        ready.set(page, result.levels.slice(0, 4));
+        ready.set(page, result.levels.slice(0, 2));
       },
     });
   }

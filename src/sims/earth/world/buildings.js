@@ -19,8 +19,8 @@ import { advanceFade } from './lod.js';
 export const HOUSE_DETAIL = {
   low: { shell: 3000, middle: 150, near: 40, cascades: { middle: 0, near: 0 }, faces: 7, cells: 12 },
   medium: { shell: 4500, middle: 210, near: 50, cascades: { middle: 1, near: 0 }, faces: 11, cells: 18 },
-  high: { shell: 11000, middle: 480, near: 115, cascades: { middle: 2, near: 1 }, faces: 22, cells: 32 },
-  ultra: { shell: 11000, middle: 700, near: 160, cascades: { middle: 2, near: 1 }, faces: 22, cells: 32 },
+  high: { shell: 11000, middle: 480, near: 115, cascades: { middle: 2, near: 1 }, faces: 11, cells: 18 },
+  ultra: { shell: 11000, middle: 700, near: 160, cascades: { middle: 2, near: 1 }, faces: 11, cells: 18 },
 };
 const LEVELS = ['middle', 'near'];
 /** Height above ground and distance (m) up to which these shadows can be told from those of the plain volumes. */

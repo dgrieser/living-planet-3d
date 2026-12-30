@@ -7,7 +7,7 @@ export default [
   {
     files: ['src/**/*.js'],
     languageOptions: {
-      ecmaVersion: 2022,
+      ecmaVersion: 2025, // JSON import attributes shared by Vite and Node checks
       sourceType: 'module',
       globals: { ...globals.browser },
     },

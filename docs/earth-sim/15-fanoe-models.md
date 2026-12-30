@@ -5,18 +5,20 @@
 [Landmarks and animals](#landmarks-and-animals) · [Shopfronts](#shopfronts) · [Bunkers](#bunkers) · [Buildings](#buildings) · [Props](#props) · [Trees](#trees) · [Ground cover](#ground-cover) · [Roads](#roads) · [Water, terrain, driving and sky](#other-meshes) · [Texture sizes](#texture-sizes)
 
 - **Triangles** are per model at full detail unless the table specifies a different unit. A model includes its attached parts. Smaller meshes replace some models at a distance. Shadow passes, reflections and repeated draws are excluded.
-- **Texture budget** names the maps used. A façade pair is two shared 512 × 512 maps, about **2.67 MiB** together with mipmaps. Named sheets such as Village have their own sizes [below](#texture-sizes). Count each shared resource once, even when many rows reference it. **None** means no model-specific map or scan.
+- **Texture budget** names the maps used. A façade pair is two shared 256 × 256 maps, about **0.67 MiB** together with mipmaps. Named sheets such as Village have their own sizes [below](#texture-sizes). Count each shared resource once, even when many rows reference it. **None** means no model-specific map or scan.
 - **Ranges** give the smallest and largest measured variants. Placement counts show how often a model occurs across the area. A frame draws only the visible subset and can include overlapping detail levels.
 
 ## Texture caps for both areas
 
-The **1 GiB High cap** covers one loaded area, including shared scans, full caches, model textures, driving, sky, weather and orbital maps. The [automated check](../../scripts/check-earth-textures.mjs) includes a 32 MiB allowance for small tables, noise, lighting and working space. It runs with `npm run check:earth`. These estimates exclude driver padding, CPU copies, geometry buffers, shadow maps and screen-space render targets.
+The **500 MB cap** (500,000,000 bytes, 476.84 MiB) covers resident asset textures for one loaded area at every quality level. The [automated check](../../scripts/check-earth-textures.mjs) counts full caches, all model sheets, both ferry sizes during a change, cockpit, sky, weather and orbital maps, plus 32 MiB for smaller tables, noise, lighting and working space. It runs with `npm run check:earth`. These capacity estimates exclude driver padding, CPU copies, geometry buffers, shadow maps and screen-space render targets.
 
-| High configuration | Budgeted MiB including allowance | Remaining MiB |
-| --- | ---: | ---: |
-| Fanø | 869.63 | 154.37 |
-| Fanø with local Skråfoto | 986.96 | 37.04 |
-| Lübbecke | 788.20 | 235.80 |
+| Tier | Fanø, MiB | Fanø with local Skråfoto, MiB | Lübbecke, MiB |
+| --- | ---: | ---: | ---: |
+| Eco | 362.22 | 370.22 | 327.71 |
+| Low | 377.04 | 385.04 | 342.53 |
+| Medium | 412.95 | 428.95 | 378.44 |
+| High | 435.74 | 451.74 | 401.23 |
+| Ultra | 437.85 | 453.85 | 403.34 |
 
 Per-model limits apply to dedicated textures including mipmaps. Shared materials and atlases count once toward the area total. For signs the check also measures each face within the shared sheet. Values below round to two decimals.
 
@@ -24,10 +26,10 @@ Per-model limits apply to dedicated textures including mipmaps. Shared materials
 | --- | ---: | --- |
 | Small props | 1.33 | Standard 256 × 256 sign face, 0.33 MiB |
 | Street furniture | 2.67 | Information board map, 1.76 MiB |
-| Animals | 5.33 | Coats, 3.00 MiB or Seal, 1.33 MiB |
-| Buildings | 10.67 | Danibo, 10.67 MiB |
-| Detailed landmarks | 21.33 | Village sheet shared across landmarks, 21.33 MiB |
-| Hero models | 30.00 | Ferry, 24.00 MiB or cockpit, 9.74 MiB |
+| Animals | 5.33 | Coats, 0.75 MiB or Seal, 1.33 MiB |
+| Buildings | 10.67 | Danibo, up to 2.67 MiB |
+| Detailed landmarks | 21.33 | Village sheet shared across landmarks, 5.33 MiB |
+| Hero models | 30.00 | Ferry, up to 13.33 MiB during a swap or cockpit, 9.74 MiB |
 
 ## Landmarks and animals
 
@@ -350,7 +352,7 @@ Each span carries seven wires with 14 quads each. Towers are included under Obje
 
 ## Trees
 
-The [tree worker](../../src/sims/earth/world/flora/worker.js) selects 25 growth templates for 17 species groups across 1,326,599 placements. The same template can use different leaves and bark. The two names in the texture column each refer to a shared 512 × 512 pair. Seasonal twig and dry-leaf maps also come from the Leaves array.
+The [tree worker](../../src/sims/earth/world/flora/worker.js) selects 25 growth templates for 17 species groups across 1,326,599 placements. The same template can use different leaves and bark. The two names in the texture column each refer to a shared 256 × 256 pair. Seasonal twig and dry-leaf maps also come from the Leaves array.
 
 **Full** counts the generated sprays and branch sections at template size, each with eight triangles at closest detail. **Submitted** counts the fixed-size [instance buffers](../../src/sims/earth/world/trees.js) for that detail level, including unused slots. Actual detail depends on size and distance. A distant tree uses a two-triangle billboard and the shared Tree impostors atlas.
 
@@ -470,36 +472,40 @@ The [driving view](../../src/sims/earth/drive/cockpit.js) contains 92,402 triang
 
 **MiB** estimates texel storage at High, using the listed formats and mip levels. Layer counts include both maps in each scan pair. These are resource sizes or pool capacities. Loading depends on mode, location and distance. They exclude driver padding, staging buffers, shadows, post-processing and other frame-dependent allocations.
 
-The five [scan libraries](../../public/earth/materials/materials.json) use **208 MiB** at Low through High, **52 MiB** at Eco and **832 MiB** at Ultra. The [quality setting](../../src/sims/earth/core/quality.js) limits scan sides to 512, 256 and 1024 pixels respectively. High and Ultra decode the [ferry paint](../../src/sims/earth/world/landmarks/paint.js) at 3072 × 1536. Eco through Medium decode Ferry, Danibo and Coats at half the original width and height. The WebP downloads remain 455.7, 71.7 and 259.3 KiB respectively.
+The five [scan libraries](../../public/earth/materials/materials.json) use **52 MiB** at Eco and Low, **68 MiB** at Medium and **76 MiB** at High and Ultra. The latter two include three 512² pairs for nearby ground surfaces. Their quadrants occupy 24 extra layers of the existing 256² arrays. Plant cards stay at 512² from Medium up. The [terrain streamer](../../src/sims/earth/world/terrain.js) prioritises nearby tiles and uses movement to anticipate the next view.
+
+The two ferries and their mirror views use one sheet at a time. Above 220 projected pixels the nearer hull requests detailed paint. Below 150 pixels both revert to the distant sheet. On High and Ultra, supported devices transcode the [KTX2 assets](../../tools/earth-pipeline/steps/model_ktx2.py) to GPU blocks. The allocation check charges the larger WebP fallback plus the distant sheet. On descent below 2 km in the local area the seasonal globe maps and masks are released. They reload above 2.5 km or on leaving the local area. On ascent distant landmarks release their paint and the tree atlas is discarded. Driving textures live for the duration of a drive.
 
 | Texture or pool | Pixels per layer | Layers | Format | Mip levels | MiB | Used by |
 | --- | --- | ---: | --- | ---: | ---: | --- |
-| Façade | 512 × 512 | 46 | RGBA8 | 10 | 61.33 | Buildings, landmarks and props |
-| Ground | 512 × 512 | 52 | RGBA8 | 10 | 69.33 | Terrain, roads and paths |
-| Leaves | 512 × 512 | 32 | RGBA8 | 10 | 42.67 | Trees, shrubs, hedges and Christmas tree |
-| Bark | 512 × 512 | 10 | RGBA8 | 10 | 13.33 | Trees and shrubs |
+| Façade | 256 × 256 | 46 | RGBA8 | 9 | 15.33 | Buildings, landmarks and props |
+| Ground | 256 × 256 | 76 | RGBA8 | 9 | 25.33 | Terrain, roads and paths |
+| Leaves | 256 × 256 | 32 | RGBA8 | 9 | 10.67 | Trees, shrubs, hedges and Christmas tree |
+| Bark | 256 × 256 | 10 | RGBA8 | 9 | 3.33 | Trees and shrubs |
 | Plants | 512 × 512 | 16 | RGBA8 | 10 | 21.33 | Grass, crops, flowers and scrub |
-| Ferry | 3072 × 1536 | 1 | RGBA8 | 12 | 24.00 | Both hulls and mirror views |
-| Village | 2048 × 2048 | 1 | RGBA8 | 12 | 21.33 | Shopfronts, minigolf, resort and marina |
-| Danibo | 2048 × 1024 | 1 | RGBA8 | 12 | 10.67 | Office signs and windows |
-| Shops | 1536 × 1024 | 1 | RGBA8 | 11 | 8.00 | Five custom shops and restaurants |
-| Pilot | 1024 × 1024 | 1 | RGBA8 | 11 | 5.33 | Kikkebjerg pilot hut |
-| Coats | 768 × 768 | 1 | RGBA8 | 10 | 3.00 | Deer, fawns, rabbits, pheasants and cattle |
+| Ferry, close | 3072 × 1536 | 1 | Compressed | 12 | 6.00 | Both hulls and mirror views |
+| Ferry, close fallback | 2048 × 1024 | 1 | RGBA8 | 12 | 10.67 | Alternative to compressed paint |
+| Ferry, distant | 1024 × 512 | 1 | RGBA8 | 11 | 2.67 | Small projected hulls |
+| Village | 1024 × 1024 | 1 | RGBA8 | 11 | 5.33 | Shopfronts, minigolf, resort and marina |
+| Danibo | 1024 × 512 | 1 | Compressed or RGBA8 | 11 | 0.67 or 2.67 | Office signs and windows |
+| Shops | 768 × 512 | 1 | RGBA8 | 10 | 2.00 | Five custom shops and restaurants |
+| Pilot | 512 × 512 | 1 | RGBA8 | 10 | 1.33 | Kikkebjerg pilot hut |
+| Coats | 384 × 384 | 1 | RGBA8 | 9 | 0.75 | Deer, fawns, rabbits, pheasants and cattle |
 | Seal | 512 × 512 | 1 | RGBA8 | 10 | 1.33 | All harbour seals |
 | Traffic | 2048 × 1024 | 1 | RGBA8 | 12 | 10.67 | Road signs and information boards |
 | House names | 4096 × 512 | 1 | R8 | 13 | 2.67 | Lettering on generated buildings |
-| House faces | 256 × 256 | 22 | RGBA32F | 1 | 22.00 | Walls, roofs and openings |
-| House openings | 256 × 256 | 32 | RGBA8 | 1 | 8.00 | Windows, doors and shopfronts |
-| Survey photos | 1024 × 1024 | 22 | RGBA8 | 11 | 117.33 | Skråfoto cache, four levels uploaded (local only) |
-| Tree impostors | 640 × 640 | 48 | RGBA8 | 10 | 100.00 | Distant tree colour and shape, 24 pairs |
+| House faces | 256 × 256 | 11 | RGBA32F | 1 | 11.00 | Walls, roofs and openings |
+| House openings | 256 × 256 | 18 | RGBA8 | 1 | 4.50 | Windows, doors and shopfronts |
+| Survey photos | 512 × 512 | 12 | RGBA8 | 10 | 16.00 | Skråfoto cache, two levels uploaded (local only) |
+| Tree impostors | 384 × 384 | 32 | RGBA8 | 9 | 24.00 | Distant tree colour and shape, 16 pairs of 36 views |
 | Tree geometry | 185 × 185 | 33 | RGBA32F | 1 | 17.23 | Branches and sprays, one layer per template |
 | Plant mixtures | 66 × 192 | 1 | RGBA32F | 1 | 0.19 | Seasonal ground cover |
 | Plant cards | 3 × 48 | 1 | RGBA32F | 1 | 0.002 | Plant shape and colour records |
 | Surface noise | 256 × 256 | 1 | RGBA8 | 9 | 0.33 | Weathering and fine surface detail |
-| Photos | 512 × 512 | 128 | RGBA8 | 10 | 170.67 | Terrain imagery cache |
+| Photos | 256 × 256 | 128 | RGBA8 | 9 | 42.67 | Terrain imagery cache |
 | Tile grids | 33 × 33 | 256 | RGBA32F | 1 | 4.25 | Terrain and sea coordinates |
-| Heights | 259 × 259 | 224 | RG8 | 1 | 28.66 | Terrain elevations with borders |
-| Surfaces | 257 × 257 | 224 | RGBA8 | 1 | 56.44 | Terrain surface data |
+| Heights | 259 × 259 | 128 | RG8 | 1 | 16.38 | Terrain elevations with borders |
+| Surfaces | 257 × 257 | 128 | RGBA8 | 1 | 32.25 | Terrain surface data |
 | Land cover | 512 × 512 | 64 | RG8 | 1 | 32.00 | Terrain classes and fields |
 | Road markings | 256 × 94 | 1 | RGBA32F | 1 | 0.37 | Nordby paint segments |
 | Foam | 512 × 512 | 1 | RGBA8 | 10 | 1.33 | Sea and inland water |

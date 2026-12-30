@@ -437,6 +437,32 @@ export async function create(ctx) {
     for (let i = 0; i < cascades.length; i++) lastCascades[i].set(cascades[i].center, cascades[i].radius);
   }
 
+  // The atlas is a render target, so hiding its quads alone retains all
+  // layers. Keep the growth recipes and rebuild views on the next descent.
+  function releaseDraws() {
+    if (!draws) return;
+    for (const chunk of chunks.values()) {
+      if (!chunk.mesh) continue;
+      world.remove(chunk.mesh, chunk.shadow);
+      chunk.mesh.geometry.dispose();
+      chunk.mesh = chunk.shadow = null;
+      chunk.fade = 0;
+    }
+    const { materials, impostors, bent, leaves, wood, leafShadows, woodShadows } = draws;
+    for (const list of [bent, ...leaves, ...wood, ...leafShadows, ...woodShadows]) list.dispose();
+    for (const material of Object.values(materials)) material.dispose();
+    impostors.dispose();
+    draws = null;
+    for (const model of tables.models) {
+      model.impostor = -1;
+      model.photographed = null;
+      model.fade = 0;
+      tables.writeInfo(model);
+    }
+    streamed.set(Infinity, Infinity);
+    settled = false;
+  }
+
   let loading = true;
   return {
     stats, tables,
@@ -444,6 +470,7 @@ export async function create(ctx) {
     update(tick) {
       if (!available.size || !scene.environment) { loading = available.size > 0; return; }
       const active = ctx.state.hero && tick.agl < ctx.quality.treeDistance * 1.6;
+      if (tick.height > 20000) releaseDraws();
       if (!draws) {
         if (!active) { loading = false; return; }
         draws = createDraws();
@@ -487,14 +514,8 @@ export async function create(ctx) {
     },
     dispose() {
       pool.dispose();
-      for (const chunk of chunks.values()) if (chunk.mesh) { world.remove(chunk.mesh, chunk.shadow); chunk.mesh.geometry.dispose(); }
+      releaseDraws();
       chunks.clear();
-      if (draws) {
-        const { materials, impostors, bent, leaves, wood, leafShadows, woodShadows } = draws;
-        for (const list of [bent, ...leaves, ...wood, ...leafShadows, ...woodShadows]) list.dispose();
-        for (const material of Object.values(materials)) material.dispose();
-        impostors.dispose();
-      }
       tables.dispose();
     },
   };

@@ -100,6 +100,8 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
   let size = { width: 0, height: 0 };
   const up = new THREE.Vector3();
   const forward = new THREE.Vector3();
+  const motion = new THREE.Vector3();
+  tick.lead = new THREE.Vector3();
   const stats = { cpu: 0, frame: 0, fps: 0 };
   let failures = 0;
 
@@ -194,6 +196,10 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     // Visibility changes with the unjittered view or newly loaded ground under the camera.
     tick.moved = cut || previousAgl !== tick.agl || !previousEye.equals(eye)
       || !previousRotation.equals(camera.quaternion) || !previousProjection.equals(camera.projectionMatrix);
+    // Predict about a second of travel. Cuts and teleports have no velocity.
+    motion.subVectors(eye, previousEye);
+    if (cut || dt <= 0 || motion.lengthSq() > 250 ** 2) tick.lead.setScalar(0);
+    else tick.lead.lerp(motion.divideScalar(dt).clampLength(0, 220), 1 - Math.exp(-dt * 6));
     previousEye.copy(eye);
     previousRotation.copy(camera.quaternion);
     previousProjection.copy(camera.projectionMatrix);
@@ -236,7 +242,7 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     const focal = size.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
     ctx.surfaces.update(tick);
     ctx.lamps.update(tick);
-    ctx.terrain.update({ eye, anchor, camera, focal, center, moved: tick.moved, shadowDistance: sun.shadow.distance * 1.6, dt });
+    ctx.terrain.update({ eye, anchor, camera, focal, center, lead: tick.lead, moved: tick.moved, shadowDistance: sun.shadow.distance * 1.6, dt });
     for (const mod of modules) attempt(mod, 'update', tick);
     ctx.enclosure.update({ eye, anchor, forward: forward.set(0, 0, -1).applyQuaternion(camera.quaternion), agl: tick.agl, ground: eye.y - tick.agl });
 

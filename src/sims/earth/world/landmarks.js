@@ -3,10 +3,12 @@
  * All share one material; each is one mesh, plus the moving parts of the mills. And the two ferries of Fanø on their route.
  */
 import * as THREE from 'three/webgpu';
+import { texture } from 'three/tsl';
+import { highDetail } from '../core/quality.js';
 import { landmarkContact } from './landmarks/contact.js';
 import { Model } from './landmarks/kit.js';
 import { FRONTS, frontage } from './landmarks/frontages.js';
-import { CANVASES, SHEETS, paintSize } from './landmarks/paint.js';
+import { CANVASES, SHEETS, distantFerry, paintSize } from './landmarks/paint.js';
 import { MARINA, marina, marinaAt } from './landmarks/marina.js';
 import { RESORT, resort } from './landmarks/resort.js';
 import { GOLF, golf } from './landmarks/golf.js';
@@ -123,35 +125,91 @@ export async function create(ctx) {
   };
 
   // --- painted sheets --------------------------------------------------------------------------------------------------------
-  /** name → null (on its way) or { sheet, material that shows it } */
   const paints = {};
-  let gone = false;
-  function loadPaint(name) {
-    paints[name] = null;
-    const use = (sheet, options) => {
-      Object.assign(sheet, { name, flipY: false, colorSpace: THREE.SRGBColorSpace, needsUpdate: true, ...options });
-      if (name === 'coats') wildlife = createWildlife(ctx, sheet);
-      else paints[name] = { sheet, material: createLandmarkMaterial(ctx, sheet) };
-    };
-    if (CANVASES[name]) return use(new THREE.CanvasTexture(CANVASES[name]()), { anisotropy: ctx.quality.anisotropy });
-    const { blank } = SHEETS[name];
-    const load = async () => {
-      const res = await fetch(`${DATA_URL}models/${name}.webp`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const [resizeWidth, resizeHeight] = paintSize(name, ctx.quality);
-      const image = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth, resizeHeight, resizeQuality: 'high' });
-      if (gone) { image.close(); return; }
-      use(new THREE.Texture(image), { anisotropy: ctx.quality.anisotropy, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
-    };
-    load().catch((error) => {
-      console.warn(`earth ${name}:`, error);
-      if (!gone) use(new THREE.DataTexture(new Uint8Array(blank), 1, 1), {});
+  const pending = new Map();
+  let decoder;
+
+  async function decode(name, distant, signal) {
+    const spec = SHEETS[name];
+    const { renderer, quality } = ctx;
+    const base = `${DATA_URL}models/${name}`;
+    if (!distant && spec.compressed && highDetail(quality) &&
+        ['bc', 'astc', 'etc2', 's3tc'].some((format) => renderer.hasFeature('texture-compression-' + format))) {
+      try {
+        const { createDecoder } = await import('./landmarks/compressed.js');
+        if (signal.aborted) return;
+        decoder ??= createDecoder(renderer);
+        return await decoder.load(base + '.ktx2', spec.compressed);
+      } catch (error) {
+        if (signal.aborted) return;
+        console.warn('earth compressed paint:', error);
+      }
+    }
+    const res = await fetch(base + '.webp', { signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const [resizeWidth, resizeHeight] = paintSize(name, quality, distant, false);
+    const image = await createImageBitmap(await res.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth, resizeHeight, resizeQuality: 'high' });
+    return new THREE.Texture(image);
+  }
+
+  function discard(sheet) {
+    sheet.image.close?.();
+    sheet.dispose();
+  }
+
+  function install(name, sheet, distant) {
+    Object.assign(sheet, {
+      name, flipY: false, colorSpace: THREE.SRGBColorSpace, needsUpdate: true,
+      anisotropy: ctx.quality.anisotropy, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: !sheet.isCompressedTexture,
+    });
+    if (name === 'coats') {
+      wildlife = createWildlife(ctx, sheet);
+      return;
+    }
+    const existing = paints[name];
+    if (existing) {
+      const old = existing.binding.value;
+      existing.binding.value = sheet;
+      existing.distant = distant;
+      discard(old);
+    } else {
+      const binding = texture(sheet);
+      paints[name] = { binding, distant, material: createLandmarkMaterial(ctx, binding) };
+    }
+  }
+
+  function loadPaint(name, distant = false) {
+    if (pending.has(name) || paints[name]?.distant === distant) return;
+    if (CANVASES[name]) return install(name, new THREE.CanvasTexture(CANVASES[name]()), distant);
+    const request = new AbortController();
+    pending.set(name, request);
+    decode(name, distant, request.signal).catch((error) => {
+      if (request.signal.aborted) return;
+      console.warn('earth paint:', error);
+      return new THREE.DataTexture(new Uint8Array(SHEETS[name].blank), 1, 1);
+    }).then((sheet) => {
+      if (!sheet) return;
+      if (request.signal.aborted) discard(sheet);
+      else install(name, sheet, distant);
+    }).finally(() => {
+      if (pending.get(name) === request) pending.delete(name);
     });
   }
-  /** true when the sheet of the model is there; asks for it the first time */
+
+  function releasePaint(name) {
+    pending.get(name)?.abort();
+    pending.delete(name);
+    const paint = paints[name];
+    if (paint) {
+      paint.material.dispose();
+      discard(paint.binding.value);
+      delete paints[name];
+    }
+  }
+
   function painted({ sheet }) {
     if (!sheet) return true;
-    if (!(sheet in paints)) loadPaint(sheet);
+    loadPaint(sheet);
     return !!paints[sheet];
   }
 
@@ -189,19 +247,21 @@ export async function create(ctx) {
   const course = route && createRoute(route.points);
   const ships = [];
   const where = {};
-  if (course) loadPaint('ferry');
-  if (ctx.areaId === 'fanoe') loadPaint('coats');
+  let distant = true;
   const decks = [];
-  function sail({ time }) {
+  function sail({ time, height }) {
     const eye = ctx.view.position;
     const minutes = env.localMinutes.value;
+    let nearest = Infinity;
     for (let i = 0; i < 2; i++) {
       timetable(minutes % 1440, i, where);
       course.at(where.way, where);
       // ships pass each other port to port
       const aside = 26 * Math.min(1, where.way * 8, (1 - where.way) * 8) * where.direction;
       const [x, z] = [where.x - where.dz * aside, where.z + where.dx * aside];
-      const near = Math.hypot(x - eye.x, z - eye.z) < RANGE && !!paints.ferry; // (no wake without a ship)
+      const distance = Math.hypot(x - eye.x, z - eye.z, height);
+      nearest = Math.min(nearest, distance);
+      const near = distance < RANGE && !!paints.ferry; // (no wake without a ship)
       env.ships.array[i].set(x, z, near ? where.moving : 0, near ? FERRY.length / 2 : 0);
       env.shipCourses.array[i].set(where.dx * where.direction, where.dz * where.direction, 0, 0);
       if (!ships[i]) {
@@ -218,6 +278,7 @@ export async function create(ctx) {
       }
       const ship = ships[i];
       ship.visible = near;
+      if (near) ship.material = paints.ferry.material;
       decks[i] = null;
       if (!near) continue;
       const swell = Math.min(1, env.wind.value.length() / 14) * (0.35 + 0.65 * where.moving);
@@ -241,6 +302,12 @@ export async function create(ctx) {
         ramp.scale.z = Math.hypot(span, rise);
       });
     }
+    if (nearest > RANGE * 1.25) releasePaint('ferry');
+    else if (nearest < RANGE * 1.1) {
+      const focal = ctx.renderer.domElement.height / (2 * Math.tan(ctx.camera.fov * Math.PI / 360));
+      distant = distantFerry(FERRY.length * focal / Math.max(1, nearest), distant);
+      loadPaint('ferry', distant);
+    }
   }
 
   return {
@@ -251,14 +318,21 @@ export async function create(ctx) {
       if (Number.isFinite(quayWalkAt(x, z)) || Number.isFinite(deckAt(x, z))) return 'paving';
     },
     ships, seals, decks, sail: course ? sail : null,
-    get ferrySheet() { return paints.ferry?.sheet; },
+    get ferrySheet() { return paints.ferry?.binding.value; },
     /** for labels: { id, name: { en, de }, info: { en, de }, x, y, z, top } */
     list: named,
     /** true when a building of the house data is drawn here instead */
     draws: (name) => models.has(REPLACES[name]),
-    get idle() { return (!course || !!paints.ferry) && places.every((p) => p.root || p.far); },
+    get idle() { return !pending.size && places.every((p) => p.root || p.far); },
     update(tick) {
       const { dt, eye, date, cut } = tick;
+      // Keep local paint through short climbs, then free it in orbit.
+      if (ctx.areaId === 'fanoe' && tick.height < 12000 && !wildlife) loadPaint('coats');
+      if (tick.height > 20000) {
+        releasePaint('coats');
+        wildlife?.dispose();
+        wildlife = null;
+      }
       seals?.update(tick);
       kites?.update(tick);
       wildlife?.update(tick);
@@ -290,6 +364,11 @@ export async function create(ctx) {
         p.angle = (p.angle + p.speed * dt) % (2 * Math.PI);
         p.sails.rotation.z = -p.angle;
       }
+      if (tick.height > 20000) {
+        for (const name of [...Object.keys(CANVASES), 'danibo']) {
+          if (!places.some((p) => p.root && MODELS[p.model]?.sheet === name)) releasePaint(name);
+        }
+      }
       if (lightsChanged) {
         ctx.lamps.set('landmarks', places.flatMap((p) => p.lamps ?? []));
         lightsChanged = false;
@@ -304,12 +383,9 @@ export async function create(ctx) {
       group.removeFromParent();
       group.traverse((o) => o.geometry?.dispose());
       material.dispose();
-      gone = true;
-      for (const paint of Object.values(paints)) {
-        paint?.material.dispose();
-        paint?.sheet.image.close?.();
-        paint?.sheet.dispose();
-      }
+      for (const request of pending.values()) request.abort();
+      for (const name of Object.keys(paints)) releasePaint(name);
+      decoder?.dispose();
     },
   };
 }

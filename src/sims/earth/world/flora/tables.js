@@ -28,11 +28,16 @@ const onTheTree = ([r, g, b]) => [r * 1.12 + 0.004, g * 0.93 + 0.003, b * 1.12 +
 
 const mix3 = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
-export function createPlantTables(ctx) {
-  const limits = LIMITS[detailTier(ctx.quality)] ?? LIMITS.high;
+export function plantLayout(quality) {
+  const limits = LIMITS[detailTier(quality)] ?? LIMITS.high;
   const offsets = { cards: 0, wood: limits.cards * CARD_TEXELS, woodFar: limits.cards * CARD_TEXELS + limits.wood * PATCH_TEXELS };
   const size = Math.ceil(Math.sqrt(offsets.woodFar + limits.woodFar * PATCH_TEXELS));
-  const pool = createLayerPool(ctx.renderer, { name: 'plant models', deferred: true, size, layers: MODELS.length, type: 'f32', filter: 'nearest' });
+  return { limits, offsets, size, layers: MODELS.length };
+}
+
+export function createPlantTables(ctx) {
+  const { limits, offsets, size, layers } = plantLayout(ctx.quality);
+  const pool = createLayerPool(ctx.renderer, { name: 'plant models', deferred: true, size, layers, type: 'f32', filter: 'nearest' });
 
   // --- models: size of the box around the grown tree, layer of its impostor
   const infoData = new Float32Array(MODELS.length * 2 * 4);

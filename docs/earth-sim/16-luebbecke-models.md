@@ -1,6 +1,6 @@
 # Lübbecke model budgets in Earth Explorer
 
-**High quality · 30 December 2026.** The [same texture caps](15-fanoe-models.md#texture-caps-for-both-areas) apply to Lübbecke and Fanø. Lübbecke budgets **788.20 MiB of 1,024 MiB** including a 32 MiB reserve. Most models use shared maps or vertex colours. A façade pair occupies 2.67 MiB in the shared arrays, including mipmaps. Count it once across all instances.
+**High quality · 30 December 2026.** The [same texture caps](15-fanoe-models.md#texture-caps-for-both-areas) apply to Lübbecke and Fanø. Lübbecke budgets **401.23 MiB of 476.84 MiB (500 MB)** including a 32 MiB reserve. Most models use shared maps or vertex colours. A façade pair occupies 0.67 MiB in the shared arrays, including mipmaps. Count it once across all instances.
 
 [Landmarks](#landmarks) · [Buildings](#buildings) · [Props](#props) · [Trees](#trees) · [Ground cover](#ground-cover) · [Roads](#roads) · [Water](#water) · [Shared models](#shared-models)
 
@@ -154,9 +154,9 @@ These are the [local placements](../../public/earth/luebbecke/props.meta.json) a
 
 ## Trees
 
-The [tree worker](../../src/sims/earth/world/flora/worker.js) uses 30 growth templates for 19 species groups across [1,273,292 placements](../../public/earth/luebbecke/trees.meta.json). Each leaf and bark name refers to a shared 512 × 512 pair. Seasonal maps also come from the Leaves array.
+The [tree worker](../../src/sims/earth/world/flora/worker.js) uses 30 growth templates for 19 species groups across [1,273,292 placements](../../public/earth/luebbecke/trees.meta.json). Each leaf and bark name refers to a shared 256 × 256 pair. Seasonal maps also come from the Leaves array.
 
-Full counts the branches and sprays at template size. Submitted includes unused slots in the closest-detail instance buffers. Distant trees and shrubs use two triangles and the shared 100 MiB impostor atlases.
+Full counts the branches and sprays at template size. Submitted includes unused slots in the closest-detail instance buffers. Distant trees and shrubs use two triangles and the shared 24 MiB impostor atlases.
 
 | Model name | Template and form | Leaf / bark | Full triangles | Submitted triangles | Placements |
 | --- | --- | --- | ---: | ---: | ---: |

@@ -5,7 +5,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Discard, Fn, If, attribute, bool, cameraPosition, cameraViewMatrix, clamp, cross, dFdx, dFdy, dot, exp, float, floor, fract, int, length, mat4, max, min, sqrt, mix, modelWorldMatrix,
-  normalLocal, normalize, positionLocal, positionWorld, saturate, select, sin, smoothstep, step, texture, uniform, varying, vec2, vec3, vec4,
+  normalLocal, normalize, positionLocal, positionWorld, saturate, select, sin, smoothstep, step, uniform, varying, vec2, vec3, vec4,
 } from 'three/tsl';
 import { temporalNoise } from '../../core/noise.js';
 import { KIND, LAYING } from './kit.js';
@@ -170,7 +170,7 @@ export function createLandmarkMaterial(ctx, sheet = null) {
       });
     }).ElseIf(sheet ? kind.greaterThanEqual(KIND.sheet) : bool(false), () => {
       if (!sheet) return;
-      const s = texture(sheet, uv).grad(dx, dy).toVar();
+      const s = sheet.sample(uv).grad(dx, dy).toVar();
       const isRail = kind.equal(KIND.rail).toVar();
       Discard(isRail.and(s.a.lessThan(temporalNoise(env, 3).mul(0.86).add(0.07))));
       const glass = select(isRail, float(0), s.a).toVar();
@@ -211,7 +211,7 @@ export function createLandmarkMaterial(ctx, sheet = null) {
   material.receivedShadowNode = (shadow) => shadow.mul(shade.element(3).x);
   material.emissiveNode = shade.element(2).xyz;
   if (sheet) {
-    material.maskShadowNode = Fn(() => look.w.sub(KIND.rail).abs().greaterThan(0.5).or(texture(sheet, uvl.xy).a.greaterThan(temporalNoise(env, 3).mul(0.86).add(0.07))))();
+    material.maskShadowNode = Fn(() => look.w.sub(KIND.rail).abs().greaterThan(0.5).or(sheet.sample(uvl.xy).a.greaterThan(temporalNoise(env, 3).mul(0.86).add(0.07))))();
   }
   return material;
 }

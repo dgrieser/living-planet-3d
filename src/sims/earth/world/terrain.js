@@ -353,6 +353,7 @@ export function createTerrain(ctx, sources) {
     const horizon = Math.acos(Math.min(1, r / d)) + Math.acos(Math.min(1, r / (r + 9000)));
     return dir.angleTo(e) > horizon + (node.size * 0.75) / r;
   }
+  const ahead = new THREE.Vector3();
   function visit(node, view) {
     node.used = tick;
     if (hidden(node, view.eye, view.center)) return;
@@ -371,8 +372,12 @@ export function createTerrain(ctx, sources) {
     node.detail = THREE.MathUtils.smoothstep(error, 0.9, 1.22);
     // A tile without data of its own shows its ancestor's, so splitting never has to wait. A few levels are loaded before
     // everything else, so that there always is an ancestor; then what is drawn, near first.
-    const priority = d / node.size + (seen ? 0 : 4) + (wantsSplit ? node.z * 0.1 - 20 : 0);
-    const extra = !seen && !(wantsSplit && KEY_ZOOMS.has(node.z));
+    // Reserve the first uploads for the ground underfoot. Give tiles
+    // we are approaching a head start, even just outside the frustum.
+    const approaching = view.predict && node.z >= 13 && d < 800 && distanceTo(node, ahead) < d - 2;
+    const priority = d / node.size + (seen ? 0 : 4) + (wantsSplit ? node.z * 0.1 - 20 : 0)
+      - (approaching ? 3 : 0) - (d < 30 && node.z >= 15 ? 6 : 0);
+    const extra = !seen && !approaching && !(wantsSplit && KEY_ZOOMS.has(node.z));
     if (extra && !wantsSplit) demand.unseen++;
     if ((!wantsSplit || KEY_ZOOMS.has(node.z)) && (!extra || room)) {
       request(node, 'height', priority, extra);
@@ -717,7 +722,7 @@ export function createTerrain(ctx, sources) {
     }
     return true;
   }
-  function update({ eye, anchor, camera, focal, center, moved = true, shadowDistance, dt }) {
+  function update({ eye, anchor, camera, focal, center, lead, moved = true, shadowDistance, dt }) {
     elapsed += dt;
     if (!moved && settled && reuse < 15 && focal === previousFocal && shadowDistance === previousShadow
       && previousHero === ctx.state.hero && previousFast === ctx.state.fast && sameSurfaces()) {
@@ -738,7 +743,9 @@ export function createTerrain(ctx, sources) {
     frustum.setFromProjectionMatrix(matrix, camera.coordinateSystem, camera.reversedDepth);
     frustum.planes[5].constant = Infinity; // no far plane
     selected.length = 0;
-    const view = { eye, focal, center, anchor };
+    const predict = ctx.state.hero && lead?.lengthSq() > 4;
+    if (predict) ahead.addVectors(eye, lead);
+    const view = { eye, focal, center, anchor, predict };
     for (const root of roots) visit(root, view);
     updateWindows(eye, anchor, ctx.state.hero);
     // Don't decode faster than we can drain the upload queue.

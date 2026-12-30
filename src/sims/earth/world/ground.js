@@ -315,6 +315,11 @@ export async function create(ctx) {
           color.assign(kit.tarmac({ color, ratio: s.ratio, p, footprint: max(length(dx), length(dy)), n2: kit.noiseAt(p, 2).toVar(), n8: warp, n64: kit.noiseAt(p, 64).toVar() }));
         });
         color.assign(mottled(cls, p, warp, color, float(1).sub(smoothstep(35, 160, distance))));
+        // Sub-centimetre grain from the existing repeating noise. Fade it
+        // before grazing angles or distance can turn it into shimmer.
+        const micro = kit.noiseAt(p, 0.65).toVar();
+        const fine = smoothstep(0.012, 0.002, max(length(dx), length(dy))).mul(b.y);
+        color.mulAssign(micro.b.sub(0.5).mul(fine).mul(0.2).add(1));
         // blades and the gaps between them, where the scan is seen from too close to be sharp
         If(cls.equal(10).or(cls.equal(11)).or(cls.equal(13)).or(cls.equal(15)), () => {
           const pixel = max(length(dx), length(dy)).toVar();
@@ -363,6 +368,7 @@ export async function create(ctx) {
           color.mulAssign(mix(float(1), float(0.78).add(tread.mul(0.12)), rut));
           swell.addAssign(vec2(along.y.negate(), along.x).mul(from.sign()).mul(smoothstep(0.02, 0.12, from.abs())).mul(rut).mul(0.32));
         });
+        swell.addAssign(micro.rg.sub(0.5).mul(fine).mul(0.1));
         shore.assign(step(43, cover.x).mul(step(cover.x, 53.5)).mul(step(cover.x, 47.5).add(step(52.5, cover.x))));
         const t = vec3(s.normal.xy, s.normal.z);
         const turned = select(b.w.greaterThan(0.5), vec2(dot(vec2(t.x, t.y), vec2(across.x, along.x)), dot(vec2(t.x, t.y), vec2(across.y, along.y)).negate()), t.xy);
@@ -483,11 +489,41 @@ export async function create(ctx) {
     },
   });
 
+  // Probe the walking surface first, then the path ahead and its sides.
+  const nearby = [];
+  let probeX = Infinity, probeZ = Infinity, revision = -1;
+  function focus({ eye, lead, agl, dt }) {
+    if (!scans.slots) return;
+    if (!ctx.state.hero || agl > 45) {
+      nearby.length = 0;
+      revision = -1;
+    } else if (revision !== terrain.revision || Math.hypot(eye.x - probeX, eye.z - probeZ) > 2) {
+      probeX = eye.x;
+      probeZ = eye.z;
+      revision = terrain.revision;
+      nearby.length = 0;
+      const probe = (x, z) => {
+        const cls = terrain.coverAt(eye.x + x, eye.z + z);
+        if (cls < 0) return;
+        const i = scans.index(nameOf(cls) === 'photo' ? 'dirt' : nameOf(cls));
+        if (i >= 0 && !nearby.includes(i)) nearby.push(i);
+      };
+      probe(0, 0);
+      probe(lead.x, lead.z);
+      for (const d of [4, 12]) {
+        probe(d, 0); probe(-d, 0); probe(0, d); probe(0, -d);
+      }
+    }
+    scans.focus(nearby, dt);
+  }
+
   return {
     mesh, shadow, seasonOf, tint, globe,
     get idle() { return globe.idle; },
-    update({ date, height }) {
-      globe.update({ height, date });
+    update(tick) {
+      const { date } = tick;
+      globe.update(tick);
+      focus(tick);
       const day = (date.getTime() - Date.UTC(date.getUTCFullYear(), 0, 0)) / 86400000;
       refreshSeasons(day);
       const ramp = (a, b) => Math.min(1, Math.max(0, (day - a) / (b - a)));

@@ -645,10 +645,10 @@ export function createHouseMaterials(ctx, tables, survey) {
         // Keep the 3D reveals and interior lighting at street level and after dark.
         // At aerial distances the actual openings, tiles and paint replace the generic grid.
         const weight = projected.w.mul(smoothstep(3, 14, distance)).mul(smoothstep(390, 240, distance)).mul(env.night.oneMinus()).toVar();
-        const footprint = max(length(dFdx(projected.xy)), length(dFdy(projected.xy))).mul(1024).toVar();
+        const footprint = max(length(dFdx(projected.xy)), length(dFdy(projected.xy))).mul(survey.texture.image.width).toVar();
         If(weight.greaterThan(0.001), () => {
-          // A five-texel gutter isolates neighbouring faces through mip 2.
-          const lod = clamp(log2(max(footprint, 1)), 0, 2);
+          // The original five-texel gutter halves at 512 px.
+          const lod = clamp(log2(max(footprint, 1)), 0, 1);
           const sample = texture(survey.texture, projected.xy).depth(int(projected.z.add(0.5))).level(lod).toVar();
           const blend = weight.mul(sample.a).mul(0.96).toVar();
           color.assign(mix(color, sample.rgb.mul(clamp(s.ratio, 0.6, 1.5).mul(0.18).add(0.82)), blend));

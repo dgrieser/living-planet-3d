@@ -7,7 +7,7 @@
  * `below` / `above` the exponents of the outline towards the base and the top (0.5 round, 1 conical). `lai` leaf area per ground area,
  * `coverage` share of its square that the picture of a spray fills, `fill` how far the sprays stand off the modelled wood.
  */
-import table from '../../shared/species.json';
+import table from '../../shared/species.json' with { type: 'json' };
 
 /** Edge of the squares in which the trees of a chunk are looked up (m). */
 export const BIN = 32;
