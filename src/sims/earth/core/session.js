@@ -3,7 +3,7 @@
  * the visitor's choices live longer than that and are handed in.
  */
 import { t, formatNumber } from '../../../lib/i18n.js';
-import { createEngine } from './engine.js';
+import { createEngine, disposeResources } from './engine.js';
 import { createControls } from './controls.js';
 import { createFanoeWater } from '../data/fanoeWater.js';
 
@@ -104,9 +104,7 @@ export async function createSession({ container, area, sources, quality, forceWe
       return engine.terrain.idle && engine.materials.idle && Object.values(modules).every((m) => m?.idle !== false);
     },
     dispose() {
-      controls.dispose();
-      water?.dispose();
-      engine.dispose();
+      disposeResources([controls, water, engine], onDiagnostic);
     },
   };
   if (cancelled()) {

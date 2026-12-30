@@ -18,8 +18,13 @@ use, tile failures and graphics errors. The last 180 entries stay in the tab's s
 Closing the panel stops recording and removes the saved log. No logs are uploaded.
 
 If the browser reloads during a named descent from above 14 km, the same tab can open the
-destination directly once within 90 seconds. Recovery after a reload or graphics reset uses
-the normal quality and renderer settings.
+destination directly once within 90 seconds. Recovery keeps the selected quality. If WebGPU
+stops, automatic rendering retries with WebGL2 for the rest of the visit. A reload uses normal
+renderer selection again. The diagnostic option `?renderer=webgpu` disables the switch on retry.
+
+The cascade shadow maps use `depth24plus` on WebGPU devices without `float32-filterable`.
+With float depth on those devices, Three r187 emits a shadow comparison without declaring
+its sampler. The log records this feature flag when WebGPU starts.
 
 ## Frame of one picture
 

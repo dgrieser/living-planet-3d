@@ -91,7 +91,7 @@ function takeFlight() {
 export default function mount(container, meta) {
   const query = new URLSearchParams(location.search);
   const link = readLink(query);
-  const forceWebGL = query.get('renderer') === 'webgl';
+  let forceWebGL = query.get('renderer') === 'webgl';
   const prefs = createViewPrefs(meta.id, VIEW_DEFAULTS);
   const state = { ...DEFAULTS, ...prefs.values, hero: true };
   state.area = link.area ?? (Object.hasOwn(AREAS, state.area) ? state.area : VIEW_DEFAULTS.area);
@@ -283,6 +283,10 @@ export default function mount(container, meta) {
     }
     lastLoss = performance.now();
     console.warn('[living-earth] starting over:', error.message);
+    if (session.engine.renderer.backend.isWebGPUBackend && query.get('renderer') !== 'webgpu') {
+      forceWebGL = true;
+      diagnostics.log('Retrying with WebGL2 after WebGPU stopped');
+    }
     const { area = state.area, to, moment } = goal ?? {};
     // Retry at the destination without replaying a failed descent.
     const target = to === SPACE ? spacePose() : to ?? pose;

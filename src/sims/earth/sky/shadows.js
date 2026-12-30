@@ -77,11 +77,14 @@ class CascadeShadowNode extends THREE.ShadowNode {
   }
 
   setupRenderTarget(shadow, builder) {
-    const depthTexture = new THREE.DepthTexture(this.size, this.size, THREE.FloatType, undefined, undefined, undefined, undefined, undefined, undefined, undefined, this.count);
+    // Three r187 omits the comparison sampler for FloatType depth maps
+    // without float32-filterable, but still emits textureSampleCompare.
+    // Use depth24plus for the cascades on those WebGPU devices.
+    const { renderer } = builder;
+    const type = renderer.backend.isWebGPUBackend && !renderer.hasFeature('float32-filterable') ? THREE.UnsignedIntType : THREE.FloatType;
+    const depthTexture = new THREE.DepthTexture(this.size, this.size, type, undefined, undefined, undefined, THREE.LinearFilter, THREE.LinearFilter, undefined, undefined, this.count);
     depthTexture.name = 'cascade depth';
-    depthTexture.compareFunction = builder.renderer.reversedDepthBuffer ? THREE.GreaterEqualCompare : THREE.LessEqualCompare;
-    depthTexture.minFilter = THREE.LinearFilter;
-    depthTexture.magFilter = THREE.LinearFilter;
+    depthTexture.compareFunction = renderer.reversedDepthBuffer ? THREE.GreaterEqualCompare : THREE.LessEqualCompare;
     const shadowMap = builder.createRenderTarget(this.size, this.size, { count: 0, format: THREE.RedFormat, depth: this.count, useArrayDepthTexture: true });
     shadowMap.depthTexture = depthTexture;
     return { shadowMap, depthTexture };

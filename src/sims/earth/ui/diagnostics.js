@@ -104,7 +104,8 @@ export function createDiagnostics(container, current, debug) {
     const { renderer, quality, areaId } = session.engine;
     const { device, gl } = renderer.backend;
     const limit = gl ? gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) : device?.limits.maxSampledTexturesPerShaderStage;
-    log(`${areaId} · ${gl ? 'WebGL2' : 'WebGPU'} · ${quality.id} | ${limit} fragment textures · modules ${Object.keys(session.modules).join(', ')}`);
+    const filtering = gl ? '' : ` · float32-filterable ${renderer.hasFeature('float32-filterable')}`;
+    log(`${areaId} · ${gl ? 'WebGL2' : 'WebGPU'} · ${quality.id} | ${limit} fragment textures${filtering} · modules ${Object.keys(session.modules).join(', ')}`);
     const gpuError = (event) => error('WebGPU', event.error);
     device?.addEventListener('uncapturederror', gpuError);
     const previous = renderer.debug.onShaderError;

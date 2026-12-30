@@ -26,6 +26,19 @@ import { createSurfaces } from '../world/surfaces.js';
 
 const ANCHOR = 1024;
 
+// A failed GPU allocation can leave an attribute only partly registered
+// with Three. Its disposal must not strand the other resources or the retry.
+export function disposeResources(resources, onDiagnostic) {
+  for (const resource of resources) {
+    try {
+      resource?.dispose?.();
+    } catch (error) {
+      onDiagnostic?.('Dispose', error);
+      console.warn('[living-earth] disposal:', error);
+    }
+  }
+}
+
 export async function createEngine({ container, area: areaId = 'luebbecke', quality: tier = 'auto', forceWebGL = false, sources, onError, onDiagnostic }) {
   const quality = tierOf(tier);
   const renderer = new THREE.WebGPURenderer({ antialias: false, alpha: false, forceWebGL, reversedDepthBuffer: true, powerPreference: 'high-performance', requiredLimits: undefined });
@@ -298,18 +311,19 @@ export async function createEngine({ container, area: areaId = 'luebbecke', qual
     },
     dispose() {
       renderer.setAnimationLoop(null);
-      for (const mod of [...modules].reverse()) mod.dispose?.();
-      ctx.terrain.dispose();
-      ctx.materials.dispose();
-      ctx.surfaces.dispose();
-      ctx.lamps.dispose();
-      ctx.enclosure.dispose();
-      ctx.post.dispose();
-      ctx.environment.dispose();
-      ctx.atmosphere.dispose();
-      sun.light.dispose();
+      disposeResources([...modules].reverse(), onDiagnostic);
+      disposeResources([
+        ctx.terrain, ctx.materials, ctx.surfaces, ctx.lamps,
+        ctx.enclosure, ctx.post, ctx.environment, ctx.atmosphere, sun.light,
+      ], onDiagnostic);
       renderer.domElement.remove();
-      renderer.dispose();
+      renderer.dispose().catch((error) => {
+        onDiagnostic?.('Dispose renderer', error);
+        console.warn('[living-earth] renderer disposal:', error);
+        // This engine owns the device. Three may have stopped before
+        // reaching backend.dispose() when freeing incomplete buffers.
+        renderer.backend.device?.destroy();
+      });
     },
   });
   return ctx;

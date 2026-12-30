@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { FloatType, GreaterEqualCompare, UnsignedIntType, WebGPUCoordinateSystem, WGSLNodeBuilder } from 'three/webgpu';
 import { createFrameGate, graphicsBudget, sceneScale } from '../src/lib/graphics.js';
 import { createGovernor } from '../src/lib/pipeline.js';
+import { disposeResources } from '../src/sims/earth/core/engine.js';
 import { QUALITY, QUALITY_IDS, autoQuality, createResolutionControl, detailTier, tierOf } from '../src/sims/earth/core/quality.js';
 import { coverClass, packCover } from '../src/sims/earth/data/cover.js';
 import { createLayerPool } from '../src/sims/earth/core/layers.js';
+import { createSunLight } from '../src/sims/earth/sky/shadows.js';
 
 for (const [coarse, memory, cores, astronomy, earth] of [
   [true, 2, 8, 'eco', 'eco'], [true, 4, 4, 'eco', 'eco'], [false, 8, 2, 'eco', 'eco'],
@@ -33,6 +36,39 @@ for (const id of ['eco', 'medium', 'high']) {
   assert.ok(scale <= 1 && scale ** 2 * 2048 * 1536 <= budget.pixels + 1);
 }
 console.log('✔ Device budgets, manual overrides and pixel ceilings');
+
+// Exercise the real shadow target and Three's sampler decision without a GPU.
+for (const [webgpu, filterable, type] of [[true, false, UnsignedIntType], [true, true, FloatType], [false, false, FloatType]]) {
+  const renderer = {
+    backend: { isWebGPUBackend: webgpu, utils: { getTextureSampleData: () => ({ primarySamples: 1 }) } },
+    coordinateSystem: WebGPUCoordinateSystem, reversedDepthBuffer: true,
+    hasFeature: (name) => name === 'float32-filterable' && filterable, hasCompatibility: () => true,
+  };
+  const { light, shadow } = createSunLight({ quality: QUALITY.low, renderer });
+  const builder = new WGSLNodeBuilder(null, renderer);
+  const { shadowMap, depthTexture } = shadow.setupRenderTarget(light.shadow, builder);
+  assert.equal(depthTexture.type, type);
+  assert.equal(depthTexture.image.depth, QUALITY.low.cascades);
+  assert.equal(depthTexture.compareFunction, GreaterEqualCompare);
+  if (webgpu && !filterable) assert.equal(builder.isUnfilterable(depthTexture), false, 'Comparison sampler must be declared');
+  shadowMap.dispose();
+  light.dispose();
+}
+console.log('✔ Shadow comparisons retain their sampler without float32 filtering');
+
+const cleanup = [];
+const warn = console.warn;
+try {
+  console.warn = () => {};
+  disposeResources([
+    { dispose() { throw new TypeError('incomplete attribute'); } },
+    { dispose() { cleanup.push('released'); } },
+  ], (source, error) => cleanup.push(source, error.message));
+} finally {
+  console.warn = warn;
+}
+assert.deepEqual(cleanup, ['Dispose', 'incomplete attribute', 'released']);
+console.log('✔ An incomplete GPU resource cannot block cleanup of the remaining session');
 
 const adapt = createResolutionControl();
 const run = (n, ms) => {
